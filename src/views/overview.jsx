@@ -1,10 +1,46 @@
-/** Displays the financial health workspace. */
+/** Links to cash movements and invoices with their current totals. */
 export default function Overview() {
+    const [cashbook] = useApi('/api/transactions');
+    const [invoices] = useApi('/api/invoices');
+    const unpaidInvoices = invoices.filter((invoice) => !invoice.paid_on);
+    const outstandingCents = unpaidInvoices.reduce((total, invoice) => total + invoice.amount_cents, 0);
+
     return (
         <Stack gap={4} paddingInline={8} paddingBlock={2}>
             <Heading level={1}>Overview</Heading>
-            <Text color="secondary">Financial health</Text>
-            <EmptyState title="Financial overview is not configured yet" />
+            <Grid columns={{ minWidth: 280, max: 2 }} gap={4} align="stretch">
+                <Card href="/banking" label="View money in and out" height="100%">
+                    <Stack gap={4}>
+                        <Heading level={2}>Money in / out</Heading>
+                        <Stack gap={1}>
+                            <Text color="secondary">Net movement · all time</Text>
+                            <Heading level={3}>{(cashbook.net_cents / 100).toFixed(2)}</Heading>
+                        </Stack>
+                        <Stack gap={2}>
+                            <Stack direction="horizontal" justify="between" gap={3}>
+                                <Text color="secondary">Money in</Text>
+                                <Text>{(cashbook.total_in_cents / 100).toFixed(2)}</Text>
+                            </Stack>
+                            <Stack direction="horizontal" justify="between" gap={3}>
+                                <Text color="secondary">Money out</Text>
+                                <Text>{(cashbook.total_out_cents / 100).toFixed(2)}</Text>
+                            </Stack>
+                        </Stack>
+                    </Stack>
+                </Card>
+                <Card href="/sales" label="View customer invoices" height="100%">
+                    <Stack gap={4}>
+                        <Heading level={2}>Invoices</Heading>
+                        <Stack gap={1}>
+                            <Text color="secondary">Awaiting payment</Text>
+                            <Heading level={3}>{(outstandingCents / 100).toFixed(2)}</Heading>
+                        </Stack>
+                        <Text color="secondary">
+                            {unpaidInvoices.length} unpaid {unpaidInvoices.length === 1 ? 'invoice' : 'invoices'}
+                        </Text>
+                    </Stack>
+                </Card>
+            </Grid>
         </Stack>
     );
 }

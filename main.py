@@ -1,10 +1,13 @@
 from longlink import LongLink
+from src.routes import invoices, transactions
 
 app = LongLink()
+app.include_router(invoices.router)
+app.include_router(transactions.router)
 app.include_view("overview.jsx", label="Overview", icon="layout-dashboard")
-app.include_view("sales.jsx", label="Sales", icon="receipt")
+app.include_view("banking.jsx", label="Money in / out", icon="landmark")
+app.include_view("sales.jsx", label="Invoices", icon="receipt")
 app.include_view("purchases.jsx", label="Purchases", icon="shopping-cart")
-app.include_view("banking.jsx", label="Banking", icon="landmark")
 app.include_view("contacts.jsx", label="Contacts", icon="contact")
 app.include_view("accounting.jsx", label="Accounting", icon="book-open")
 app.include_view("taxes.jsx", label="Taxes", icon="percent")

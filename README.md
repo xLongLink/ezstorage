@@ -31,7 +31,9 @@ Open http://127.0.0.1:1707 to preview the application.
 - Reports: Financial statements
 - Documents: Receipts and files
 
-These sections are empty starting points. Accounting models, workflows, and reports are not implemented yet.
+Banking records money in and money out, with totals and net movement. Sales registers customer invoices and records full payments as linked money-in transactions. Registering an unpaid invoice does not change cash totals.
+
+Use one bookkeeping currency for all amounts, with up to two decimal places. Partial payments, tax calculations, invoice generation, and double-entry accounting are not implemented. The remaining sections are placeholders.
 
 <br />
 
