@@ -1,18 +1,30 @@
-# Revision ID: 04c69b5c6c27
-# Revises: 20260713_0001
-# Create Date: 2026-11-09 19:48:52.503339
 import sqlalchemy as sa
 import sqlmodel.sql.sqltypes
 from alembic import op
 
 revision = "04c69b5c6c27"
-down_revision = "20260713_0001"
+down_revision = None
 branch_labels = None
 depends_on = None
 
 
 def upgrade() -> None:
-    """Apply this migration."""
+    """Create user profiles, customer invoices, and cash transactions."""
+
+    op.create_table(
+        "users",
+        sa.Column("id", sa.Uuid(), nullable=False),
+        sa.Column("name", sqlmodel.sql.sqltypes.AutoString(length=255), nullable=False),
+        sa.Column(
+            "email", sqlmodel.sql.sqltypes.AutoString(length=254), nullable=False
+        ),
+        sa.Column(
+            "avatar", sqlmodel.sql.sqltypes.AutoString(length=2048), nullable=False
+        ),
+        sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
+        sa.PrimaryKeyConstraint("id"),
+        if_not_exists=True,
+    )
 
     op.create_table(
         "invoice",
@@ -65,7 +77,8 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    """Revert this migration."""
+    """Remove cash transactions, customer invoices, and user profiles."""
 
     op.drop_table("transaction")
     op.drop_table("invoice")
+    op.drop_table("users")
