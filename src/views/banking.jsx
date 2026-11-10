@@ -1,33 +1,58 @@
-/** Lists money received and paid in a single bookkeeping currency. */
+/** Lists external transactions and internal transfers in one cash activity table. */
 export default function Banking() {
     const [cashbook] = useApi('/api/transactions');
+    const [accounts] = useApi('/api/accounts');
+    const [transfers] = useApi('/api/transfers');
     const [isOpen, setIsOpen] = useState(false);
+    const [transferOpen, setTransferOpen] = useState(false);
+    const [voidTransaction, setVoidTransaction] = useState(null);
+    const [voidTransfer, setVoidTransfer] = useState(null);
+    const accountOptions = accounts.map((account) => ({ value: String(account.id), label: account.name }));
+    const accountNames = new Map(accounts.map((account) => [account.id, account.name]));
+    const entries = [
+        ...cashbook.entries.map((record) => ({ id: `transaction-${record.id}`, kind: 'transaction', record })),
+        ...transfers.map((record) => ({ id: `transfer-${record.id}`, kind: 'transfer', record })),
+    ].sort((left, right) => (
+        right.record.date.localeCompare(left.record.date)
+        || right.record.id - left.record.id
+        || left.kind.localeCompare(right.kind)
+    ));
 
     return (
         <Stack gap={4} paddingInline={8} paddingBlock={2}>
             <Stack direction="horizontal" align="center" justify="between" gap={3}>
                 <Heading level={1}>Money in / out</Heading>
-                <Button label="Add transaction" icon="plus" variant="primary" onClick={() => setIsOpen(true)} />
-            </Stack>
-            <Stack direction="horizontal" gap={6}>
-                <Text>Money in: {(cashbook.total_in_cents / 100).toFixed(2)}</Text>
-                <Text>Money out: {(cashbook.total_out_cents / 100).toFixed(2)}</Text>
-                <Text>Net movement: {(cashbook.net_cents / 100).toFixed(2)}</Text>
+                <Stack direction="horizontal" gap={2}>
+                    <Button label="Transfer money" disabled={accounts.length < 2} onClick={() => setTransferOpen(true)} />
+                    <Button label="Add transaction" icon="plus" variant="primary" disabled={accounts.length === 0} onClick={() => setIsOpen(true)} />
+                </Stack>
             </Stack>
             <Table
-                data={cashbook.entries}
+                data={entries}
                 columns={[
-                    { key: 'date', header: 'Date' },
-                    { key: 'description', header: 'Description' },
+                    { key: 'date', header: 'Date', renderCell: ({ record }) => record.date },
+                    { key: 'kind', header: 'Type', renderCell: ({ kind, record }) => kind === 'transfer' ? 'Transfer' : record.direction === 'in' ? 'Money in' : 'Money out' },
                     {
-                        key: 'money_in',
-                        header: 'Money in',
-                        renderCell: (entry) => entry.direction === 'in' ? (entry.amount_cents / 100).toFixed(2) : '—',
+                        key: 'account',
+                        header: 'Account',
+                        renderCell: ({ kind, record }) => kind === 'transfer'
+                            ? `${accountNames.get(record.source_id)} → ${accountNames.get(record.destination_id)}`
+                            : accountNames.get(record.account_id),
                     },
+                    { key: 'description', header: 'Description', renderCell: ({ record }) => record.description },
+                    { key: 'amount_cents', header: 'Amount', renderCell: ({ record }) => (record.amount_cents / 100).toFixed(2) },
+                    { key: 'status', header: 'Status', renderCell: ({ record }) => record.voided_at ? 'Voided' : 'Recorded' },
+                    { key: 'void_reason', header: 'Void reason', renderCell: ({ record }) => record.void_reason || '—' },
                     {
-                        key: 'money_out',
-                        header: 'Money out',
-                        renderCell: (entry) => entry.direction === 'out' ? (entry.amount_cents / 100).toFixed(2) : '—',
+                        key: 'void',
+                        header: 'Correction',
+                        renderCell: ({ kind, record }) => record.voided_at ? null : (
+                            <Button
+                                label={kind === 'transfer' ? 'Void transfer' : 'Void'}
+                                variant="destructive"
+                                onClick={() => kind === 'transfer' ? setVoidTransfer(record) : setVoidTransaction(record)}
+                            />
+                        ),
                     },
                 ]}
             />
@@ -35,6 +60,7 @@ export default function Banking() {
                 {isOpen && (
                     <Form action="/api/transactions" onSuccess={() => setIsOpen(false)}>
                         <DateInput name="date" label="Date" required />
+                        <Selector name="account_id" label="Account" options={accountOptions} defaultValue={accounts.length === 1 ? String(accounts[0].id) : undefined} required />
                         <TextInput name="description" label="Description" maxLength={255} required />
                         <Selector
                             name="direction"
@@ -46,6 +72,48 @@ export default function Banking() {
                         <Stack direction="horizontal" justify="end" gap={2}>
                             <Button label="Cancel" onClick={() => setIsOpen(false)} />
                             <Button label="Save transaction" type="submit" variant="primary" />
+                        </Stack>
+                    </Form>
+                )}
+            </Dialog>
+            <Dialog title="Void transaction" isOpen={voidTransaction !== null} onOpenChange={(open) => { if (!open) setVoidTransaction(null); }}>
+                {voidTransaction !== null && (
+                    <Form action={`/api/transactions/${voidTransaction.id}/void`} onSuccess={() => setVoidTransaction(null)}>
+                        <Text>{voidTransaction.date} · {voidTransaction.description} · {(voidTransaction.amount_cents / 100).toFixed(2)}</Text>
+                        <Text>The original record will be kept but excluded from cash totals. Use this only to correct a mistake, not to record a refund.</Text>
+                        {voidTransaction.invoice_id !== null && <Text>The linked invoice's outstanding amount will increase by this payment.</Text>}
+                        <TextInput name="reason" label="Reason" maxLength={500} required />
+                        <Stack direction="horizontal" justify="end" gap={2}>
+                            <Button label="Cancel" onClick={() => setVoidTransaction(null)} />
+                            <Button label="Void transaction" type="submit" variant="destructive" />
+                        </Stack>
+                    </Form>
+                )}
+            </Dialog>
+            <Dialog title="Transfer money" isOpen={transferOpen} onOpenChange={setTransferOpen}>
+                {transferOpen && (
+                    <Form action="/api/transfers" onSuccess={() => setTransferOpen(false)}>
+                        <DateInput name="date" label="Date" required />
+                        <Selector name="source_id" label="From account" options={accountOptions} required />
+                        <Selector name="destination_id" label="To account" options={accountOptions} required />
+                        <TextInput name="description" label="Description" defaultValue="Internal transfer" maxLength={255} required />
+                        <NumberInput name="amount" label="Amount" min={0.01} max={999999999.99} step={0.01} required />
+                        <Stack direction="horizontal" justify="end" gap={2}>
+                            <Button label="Cancel" onClick={() => setTransferOpen(false)} />
+                            <Button label="Transfer money" type="submit" variant="primary" />
+                        </Stack>
+                    </Form>
+                )}
+            </Dialog>
+            <Dialog title="Void transfer" isOpen={voidTransfer !== null} onOpenChange={(open) => { if (!open) setVoidTransfer(null); }}>
+                {voidTransfer !== null && (
+                    <Form action={`/api/transfers/${voidTransfer.id}/void`} onSuccess={() => setVoidTransfer(null)}>
+                        <Text>{voidTransfer.date} · {accountNames.get(voidTransfer.source_id)} → {accountNames.get(voidTransfer.destination_id)} · {(voidTransfer.amount_cents / 100).toFixed(2)}</Text>
+                        <Text>Both account effects will be removed together. The original transfer will be kept.</Text>
+                        <TextInput name="reason" label="Reason" maxLength={500} required />
+                        <Stack direction="horizontal" justify="end" gap={2}>
+                            <Button label="Cancel" onClick={() => setVoidTransfer(null)} />
+                            <Button label="Void transfer" type="submit" variant="destructive" />
                         </Stack>
                     </Form>
                 )}

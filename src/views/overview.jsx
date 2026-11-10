@@ -2,8 +2,10 @@
 export default function Overview() {
     const [cashbook] = useApi('/api/transactions');
     const [invoices] = useApi('/api/invoices');
-    const unpaidInvoices = invoices.filter((invoice) => !invoice.paid_on);
-    const outstandingCents = unpaidInvoices.reduce((total, invoice) => total + invoice.amount_cents, 0);
+    const [accounts] = useApi('/api/accounts');
+    const balanceCents = accounts.reduce((total, account) => total + account.balance_cents, 0);
+    const openInvoices = invoices.filter((invoice) => invoice.outstanding_cents > 0);
+    const outstandingCents = openInvoices.reduce((total, invoice) => total + invoice.outstanding_cents, 0);
 
     return (
         <Stack gap={4} paddingInline={8} paddingBlock={2}>
@@ -17,6 +19,10 @@ export default function Overview() {
                             <Heading level={3}>{(cashbook.net_cents / 100).toFixed(2)}</Heading>
                         </Stack>
                         <Stack gap={2}>
+                            <Stack direction="horizontal" justify="between" gap={3}>
+                                <Text color="secondary">Account balances</Text>
+                                <Text>{(balanceCents / 100).toFixed(2)}</Text>
+                            </Stack>
                             <Stack direction="horizontal" justify="between" gap={3}>
                                 <Text color="secondary">Money in</Text>
                                 <Text>{(cashbook.total_in_cents / 100).toFixed(2)}</Text>
@@ -36,7 +42,7 @@ export default function Overview() {
                             <Heading level={3}>{(outstandingCents / 100).toFixed(2)}</Heading>
                         </Stack>
                         <Text color="secondary">
-                            {unpaidInvoices.length} unpaid {unpaidInvoices.length === 1 ? 'invoice' : 'invoices'}
+                            {openInvoices.length} open {openInvoices.length === 1 ? 'invoice' : 'invoices'}
                         </Text>
                     </Stack>
                 </Card>
