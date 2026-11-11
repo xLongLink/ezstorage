@@ -29,8 +29,5 @@ app.include_view("reconciliation.jsx", label="Reconciliation", icon="list-check"
 app.include_view("sales.jsx", label="Invoices", icon="receipt")
 app.include_view("purchases.jsx", label="Purchases", icon="shopping-cart")
 app.include_view("contacts.jsx", label="Contacts", icon="contact")
-app.include_view("accounting.jsx", label="Accounting", icon="book-open")
-app.include_view("taxes.jsx", label="Taxes", icon="percent")
 app.include_view("reports.jsx", label="Reports", icon="chart-no-axes-combined")
-app.include_view("documents.jsx", label="Documents", icon="files")
 app.include_view("settings.jsx", label="Settings", icon="settings")

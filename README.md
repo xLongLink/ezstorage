@@ -25,11 +25,9 @@ Open http://127.0.0.1:1707 to preview the application.
 - Sales: Invoices and customers
 - Purchases: Bills and expenses
 - Banking: Transactions and matching
+- Reconciliation: Bank statement checks
 - Contacts: Customers and suppliers
-- Accounting: Accounts and journals
-- Taxes: VAT and tax summaries
 - Reports: Categorized cash summaries
-- Documents: Receipts and files
 - Settings: Bank/cash accounts and categories
 
 Banking records money in and money out, with totals and net movement. Sales registers customer invoices and records full or partial payments as linked money-in transactions. Purchases registers supplier bills and records full or partial payments as linked money-out transactions. Registering an unpaid invoice or bill does not change cash totals.
@@ -70,7 +68,7 @@ Create simple cash categories such as Sales, Rent, Loans, or Owner funds in **Se
 
 **Reports** shows a cash summary with inclusive date filters and an optional account filter. It groups actual non-voided external movements by their current category and shows the underlying movements. Opening balances, internal transfers, unpaid invoices/bills, and voided movements are excluded. Changing a category updates historical-period summaries; reports are not frozen accounting statements. **Export CSV** downloads the category totals and grand total for the applied filters, with exact two-place amounts and spreadsheet-safe labels. API endpoints are `GET /api/reports/cash` and `GET /api/reports/cash.csv`, with optional `from_date`, `to_date`, and `account_id` query parameters. Cash movement is not accrual profit, a balance sheet, or a tax return.
 
-Use one bookkeeping currency for all amounts, with up to two decimal places. Tax calculations, invoice generation, and double-entry accounting are not implemented. Accounting, Taxes, and Documents remain placeholders. Purchase orders, inventory, and other ERP workflows are out of scope.
+Use one bookkeeping currency for all amounts, with up to two decimal places. Tax calculations, invoice generation, double-entry accounting, and document attachments are not implemented. Purchase orders, inventory, and other ERP workflows are out of scope.
 
 <br />
 

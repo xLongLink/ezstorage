@@ -12,8 +12,7 @@ export default function Settings() {
                 <MenuSection title="Banking">
                     <MenuItem label="Accounts" icon="landmark">
                         <Stack gap={4}>
-                            <Stack direction="horizontal" align="center" justify="between" gap={3}>
-                                <Heading level={2}>Accounts</Heading>
+                            <Stack direction="horizontal" justify="end" gap={3}>
                                 <Button label="Add account" icon="plus" variant="primary" onClick={() => setAccountOpen(true)} />
                             </Stack>
                             <Table
@@ -28,7 +27,7 @@ export default function Settings() {
                                 {accountOpen && (
                                     <Form action="/api/accounts" onSuccess={() => setAccountOpen(false)}>
                                         <TextInput name="name" label="Account name" maxLength={100} required />
-                                        <NumberInput name="opening" label="Opening balance" description="Balance before any transactions you record here. Not income or spending." defaultValue={0} min={-999999999.99} max={999999999.99} step={0.01} required />
+                                        <NumberInput name="opening" label="Opening balance" defaultValue={0} min={-999999999.99} max={999999999.99} step={0.01} required />
                                         <Stack direction="horizontal" justify="end" gap={2}>
                                             <Button label="Cancel" onClick={() => setAccountOpen(false)} />
                                             <Button label="Add account" type="submit" variant="primary" />
@@ -42,15 +41,10 @@ export default function Settings() {
                 <MenuSection title="Cash reporting">
                     <MenuItem label="Categories" icon="tags">
                         <Stack gap={4}>
-                            <Stack direction="horizontal" align="center" justify="between" gap={3}>
-                                <Heading level={2}>Categories</Heading>
+                            <Stack direction="horizontal" justify="end" gap={3}>
                                 <Button label="Add category" icon="plus" variant="primary" onClick={() => setCategoryOpen(true)} />
                             </Stack>
-                            {categories.length === 0 ? (
-                                <Text>No categories yet. Add one to organize money in and out in cash reports.</Text>
-                            ) : (
-                                <Table data={categories} columns={[{ key: 'name', header: 'Category' }]} />
-                            )}
+                            <Table data={categories} columns={[{ key: 'name', header: 'Category' }]} />
                             <Dialog title="Add category" isOpen={categoryOpen} onOpenChange={setCategoryOpen}>
                                 {categoryOpen && (
                                     <Form action="/api/categories" onSuccess={() => setCategoryOpen(false)}>

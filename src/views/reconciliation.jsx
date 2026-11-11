@@ -90,29 +90,26 @@ export default function Reconciliation() {
                     />
                 </Stack>
             </Stack>
-            {accounts.length === 0 && <Text>Add a bank account before reconciling a statement.</Text>}
-            {history.length === 0 ? <Text>No statements reconciled yet.</Text> : (
-                <Table
-                    data={history}
-                    columns={[
-                        { key: 'account', header: 'Account', renderCell: (record) => accountNames.get(record.account_id) },
-                        { key: 'date', header: 'Statement date' },
-                        { key: 'opening', header: 'Opening', align: 'end', renderCell: (record) => money(record.opening_cents) },
-                        { key: 'closing', header: 'Closing', align: 'end', renderCell: (record) => money(record.closing_cents) },
-                        { key: 'status', header: 'Status', renderCell: (record) => record.voided_at ? 'Undone' : 'Reconciled' },
-                        {
-                            key: 'actions', header: 'Actions', renderCell: (record) => (
-                                <Stack direction="horizontal" gap={2}>
-                                    <Button label="View" onClick={() => setDetailId(record.id)} />
-                                    {latestByAccount.get(record.account_id)?.id === record.id && (
-                                        <Button label="Undo" variant="destructive" onClick={() => setUndoId(record.id)} />
-                                    )}
-                                </Stack>
-                            ),
-                        },
-                    ]}
-                />
-            )}
+            <Table
+                data={history}
+                columns={[
+                    { key: 'account', header: 'Account', renderCell: (record) => accountNames.get(record.account_id) },
+                    { key: 'date', header: 'Statement date' },
+                    { key: 'opening', header: 'Opening', align: 'end', renderCell: (record) => money(record.opening_cents) },
+                    { key: 'closing', header: 'Closing', align: 'end', renderCell: (record) => money(record.closing_cents) },
+                    { key: 'status', header: 'Status', renderCell: (record) => record.voided_at ? 'Undone' : 'Reconciled' },
+                    {
+                        key: 'actions', header: 'Actions', renderCell: (record) => (
+                            <Stack direction="horizontal" gap={2}>
+                                <Button label="View" onClick={() => setDetailId(record.id)} />
+                                {latestByAccount.get(record.account_id)?.id === record.id && (
+                                    <Button label="Undo" variant="destructive" onClick={() => setUndoId(record.id)} />
+                                )}
+                            </Stack>
+                        ),
+                    },
+                ]}
+            />
             <Dialog title="Reconcile statement" isOpen={editor !== null} onOpenChange={(open) => { if (!open) setEditor(null); }}>
                 {editor !== null && (
                     <Form action={`/api/reconciliations?request_id=${editor.requestId}`} onSuccess={() => setEditor(null)}>
@@ -133,7 +130,6 @@ export default function Reconciliation() {
                             onChange={(date) => setEditor({ ...editor, date, transactionIds: [], transferIds: [] })}
                             required
                         />
-                        {latest && <Text type="supporting">Previous statement: {latest.date}. Choose a later date.</Text>}
                         {editor.date && !dateValid && <Text>Choose a statement date after the previous statement and no later than today.</Text>}
                         <NumberInput
                             name="closing"
@@ -168,15 +164,12 @@ export default function Reconciliation() {
                             disabled={!account || !dateValid}
                             hasSearch
                         />
-                        {account && dateValid && eligibleTransactions.length === 0 && eligibleTransfers.length === 0 && (
-                            <Text type="supporting">No uncleared movements through this date. You can reconcile an unchanged balance.</Text>
-                        )}
-                        <Stack gap={2}>
-                            <Text>Opening balance: {account ? money(opening) : '—'}</Text>
-                            <Text>Cleared total: {money(cleared)}</Text>
-                            <Text>Statement closing: {closing === null ? '—' : money(closing)}</Text>
-                            <Text weight="semibold">Difference: {difference === null ? '—' : money(difference)}</Text>
-                        </Stack>
+                        <MetadataList>
+                            <MetadataListItem label="Opening balance">{account ? money(opening) : '—'}</MetadataListItem>
+                            <MetadataListItem label="Cleared total">{money(cleared)}</MetadataListItem>
+                            <MetadataListItem label="Statement closing">{closing === null ? '—' : money(closing)}</MetadataListItem>
+                            <MetadataListItem label="Difference">{difference === null ? '—' : money(difference)}</MetadataListItem>
+                        </MetadataList>
                         {staleSelection && <Text>Some selected movements are no longer eligible. Change the account or date to reset your selection.</Text>}
                         <Stack direction="horizontal" justify="end" gap={2}>
                             <Button label="Cancel" onClick={() => setEditor(null)} />
@@ -188,21 +181,23 @@ export default function Reconciliation() {
             <Dialog title="Statement details" isOpen={detail !== undefined} onOpenChange={(open) => { if (!open) setDetailId(null); }}>
                 {detail && (
                     <Stack gap={3}>
-                        <Text>{accountNames.get(detail.account_id)} · {detail.date} · {detail.voided_at ? 'Undone' : 'Reconciled'}</Text>
-                        <Text>Opening balance: {money(detail.opening_cents)}</Text>
-                        <Text>Closing balance: {money(detail.closing_cents)}</Text>
-                        {detail.voided_at && <Text>Undo reason: {detail.void_reason}</Text>}
-                        {detailEntries.length === 0 ? <Text>No cleared movements.</Text> : (
-                            <Table
-                                data={detailEntries}
-                                columns={[
-                                    { key: 'date', header: 'Date' },
-                                    { key: 'kind', header: 'Type' },
-                                    { key: 'description', header: 'Description' },
-                                    { key: 'amount', header: 'Signed amount', align: 'end', renderCell: (entry) => money(entry.amount) },
-                                ]}
-                            />
-                        )}
+                        <MetadataList>
+                            <MetadataListItem label="Account">{accountNames.get(detail.account_id)}</MetadataListItem>
+                            <MetadataListItem label="Statement date">{detail.date}</MetadataListItem>
+                            <MetadataListItem label="Status">{detail.voided_at ? 'Undone' : 'Reconciled'}</MetadataListItem>
+                            <MetadataListItem label="Opening balance">{money(detail.opening_cents)}</MetadataListItem>
+                            <MetadataListItem label="Closing balance">{money(detail.closing_cents)}</MetadataListItem>
+                            {detail.voided_at && <MetadataListItem label="Undo reason">{detail.void_reason}</MetadataListItem>}
+                        </MetadataList>
+                        <Table
+                            data={detailEntries}
+                            columns={[
+                                { key: 'date', header: 'Date' },
+                                { key: 'kind', header: 'Type' },
+                                { key: 'description', header: 'Description' },
+                                { key: 'amount', header: 'Signed amount', align: 'end', renderCell: (entry) => money(entry.amount) },
+                            ]}
+                        />
                         <Stack direction="horizontal" justify="end">
                             <Button label="Close" onClick={() => setDetailId(null)} />
                         </Stack>
@@ -212,8 +207,11 @@ export default function Reconciliation() {
             <Dialog title="Undo reconciliation" isOpen={undo !== undefined} onOpenChange={(open) => { if (!open) setUndoId(null); }}>
                 {undo && (
                     <Form action={`/api/reconciliations/${undo.id}/void`} onSuccess={() => setUndoId(null)}>
-                        <Text>{accountNames.get(undo.account_id)} · {undo.date} · {money(undo.closing_cents)}</Text>
-                        <Text>This releases the cleared movements without changing money. The statement and reason remain in history.</Text>
+                        <MetadataList>
+                            <MetadataListItem label="Account">{accountNames.get(undo.account_id)}</MetadataListItem>
+                            <MetadataListItem label="Statement date">{undo.date}</MetadataListItem>
+                            <MetadataListItem label="Closing balance">{money(undo.closing_cents)}</MetadataListItem>
+                        </MetadataList>
                         <TextInput name="reason" label="Reason" maxLength={500} required />
                         <Stack direction="horizontal" justify="end" gap={2}>
                             <Button label="Cancel" onClick={() => setUndoId(null)} />

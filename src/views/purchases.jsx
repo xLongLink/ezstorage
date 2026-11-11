@@ -14,8 +14,17 @@ export default function Purchases() {
     const [unmatchPayment, setUnmatchPayment] = useState(null);
     const historyBill = bills.find((bill) => bill.id === historyBillId) || null;
     const suppliers = contacts.filter((contact) => contact.archived_at === null && (contact.role === 'supplier' || contact.role === 'both'));
-    const billPayments = historyBill === null ? [] : cashbook.entries.filter((entry) => entry.bill_id === historyBill.id);
-    const billUnmatches = unmatches.filter((event) => event.bill_id === historyBillId);
+    const paymentHistory = historyBill === null ? [] : [
+        ...cashbook.entries.filter((entry) => entry.bill_id === historyBill.id).flatMap((entry) => [
+            { id: `payment-${entry.id}`, date: entry.date, status: 'Paid', entry, reason: null, canUnmatch: entry.voided_at === null },
+            ...(entry.voided_at === null ? [] : [{ id: `void-${entry.id}`, date: entry.voided_at, status: 'Voided', entry, reason: entry.void_reason, canUnmatch: false }]),
+        ]),
+        ...unmatches.filter((event) => event.bill_id === historyBill.id).map((event) => ({
+            id: `unmatch-${event.id}`, date: event.created_at, status: 'Unmatched',
+            entry: cashbook.entries.find((entry) => entry.id === event.transaction_id),
+            transaction_id: event.transaction_id, reason: event.reason, canUnmatch: false,
+        })),
+    ].sort((left, right) => new Date(left.date).getTime() - new Date(right.date).getTime());
     const payments = matchBill === null ? [] : cashbook.entries.filter((entry) => (
         entry.direction === 'out'
         && entry.voided_at === null
@@ -32,12 +41,6 @@ export default function Purchases() {
                 <Heading level={1}>Bills</Heading>
                 <Button label="Register bill" icon="plus" variant="primary" disabled={suppliers.length === 0} onClick={() => setIsOpen(true)} />
             </Stack>
-            {suppliers.length === 0 && (
-                <Stack gap={2}>
-                    <EmptyState title="No active suppliers" />
-                    <Button label="Manage contacts" href="/contacts" />
-                </Stack>
-            )}
             <Table
                 data={bills}
                 columns={[
@@ -73,7 +76,7 @@ export default function Purchases() {
                         <NumberInput name="amount" label="Total amount" min={0.01} max={999999999.99} step={0.01} required />
                         <Stack direction="horizontal" justify="end" gap={2}>
                             <Button label="Cancel" onClick={() => setIsOpen(false)} />
-                            <Button label="Register bill" type="submit" variant="primary" />
+                            <Button label="Register bill" type="submit" variant="primary" disabled={suppliers.length === 0} />
                         </Stack>
                     </Form>
                 )}
@@ -81,7 +84,10 @@ export default function Purchases() {
             <Dialog title="Record payment" isOpen={paymentBill !== null} onOpenChange={(open) => { if (!open) setPaymentBill(null); }}>
                 {paymentBill !== null && (
                     <Form action={`/api/bills/${paymentBill.id}/payment?request_id=${paymentBill.request_id}`} onSuccess={() => setPaymentBill(null)}>
-                        <Text>Bill {paymentBill.number} · Outstanding: {(paymentBill.outstanding_cents / 100).toFixed(2)}</Text>
+                        <MetadataList>
+                            <MetadataListItem label="Bill">{paymentBill.number}</MetadataListItem>
+                            <MetadataListItem label="Outstanding">{(paymentBill.outstanding_cents / 100).toFixed(2)}</MetadataListItem>
+                        </MetadataList>
                         <NumberInput name="amount" label="Payment amount" defaultValue={paymentBill.outstanding_cents / 100} min={0.01} max={paymentBill.outstanding_cents / 100} step={0.01} required />
                         <DateInput name="paid_on" label="Payment date" min={paymentBill.issued_on} max={today} required />
                         <Selector
@@ -101,59 +107,46 @@ export default function Purchases() {
             </Dialog>
             <Dialog title="Match existing payment" isOpen={matchBill !== null} onOpenChange={(open) => { if (!open) setMatchBill(null); }}>
                 {matchBill !== null && (
-                    payments.length === 0 ? (
-                        <EmptyState title="No matching payments" />
-                    ) : (
-                        <Form action={`/api/bills/${matchBill.id}/match`} onSuccess={() => setMatchBill(null)}>
-                            <Text>Bill {matchBill.number} · Outstanding: {(matchBill.outstanding_cents / 100).toFixed(2)}</Text>
-                            <Selector
-                                name="transaction_id"
-                                label="Payment"
-                                options={payments.map((entry) => ({ value: String(entry.id), label: `${entry.date} · ${accounts.find((account) => account.id === entry.account_id)?.name} · ${entry.description} · ${(entry.amount_cents / 100).toFixed(2)} (#${entry.id})` }))}
-                                required
-                            />
-                            <Stack direction="horizontal" justify="end" gap={2}>
-                                <Button label="Cancel" onClick={() => setMatchBill(null)} />
-                                <Button label="Match payment" type="submit" variant="primary" />
-                            </Stack>
-                        </Form>
-                    )
+                    <Form action={`/api/bills/${matchBill.id}/match`} onSuccess={() => setMatchBill(null)}>
+                        <MetadataList>
+                            <MetadataListItem label="Bill">{matchBill.number}</MetadataListItem>
+                            <MetadataListItem label="Outstanding">{(matchBill.outstanding_cents / 100).toFixed(2)}</MetadataListItem>
+                        </MetadataList>
+                        <Selector
+                            name="transaction_id"
+                            label="Payment"
+                            options={payments.map((entry) => ({ value: String(entry.id), label: `${entry.date} · ${accounts.find((account) => account.id === entry.account_id)?.name} · ${entry.description} · ${(entry.amount_cents / 100).toFixed(2)} (#${entry.id})` }))}
+                            required
+                        />
+                        <Stack direction="horizontal" justify="end" gap={2}>
+                            <Button label="Cancel" onClick={() => setMatchBill(null)} />
+                            <Button label="Match payment" type="submit" variant="primary" disabled={payments.length === 0} />
+                        </Stack>
+                    </Form>
                 )}
             </Dialog>
             <Dialog title={historyBill === null ? 'Details and payments' : `Bill ${historyBill.number}`} isOpen={historyBill !== null} onOpenChange={(open) => { if (!open) setHistoryBillId(null); }}>
                 {historyBill !== null && (
                     <Stack gap={3}>
-                        <Text>Supplier: {historyBill.supplier}</Text>
-                        <Text>Email: {historyBill.email || '—'}</Text>
-                        <Text>Tax ID: {historyBill.tax_id || '—'}</Text>
-                        <Text>Billing address: {historyBill.billing_address || '—'}</Text>
+                        <MetadataList>
+                            <MetadataListItem label="Supplier">{historyBill.supplier}</MetadataListItem>
+                            <MetadataListItem label="Email">{historyBill.email || '—'}</MetadataListItem>
+                            <MetadataListItem label="Tax ID">{historyBill.tax_id || '—'}</MetadataListItem>
+                            <MetadataListItem label="Billing address">{historyBill.billing_address || '—'}</MetadataListItem>
+                        </MetadataList>
                         <Table
-                            data={billPayments}
+                            data={paymentHistory}
                             columns={[
                                 { key: 'date', header: 'Date' },
-                                { key: 'id', header: 'Transaction', renderCell: (entry) => `#${entry.id} · ${entry.description}` },
-                                { key: 'account_id', header: 'Account', renderCell: (entry) => accounts.find((account) => account.id === entry.account_id)?.name },
-                                { key: 'category_id', header: 'Category', renderCell: (entry) => categories.find((category) => category.id === entry.category_id)?.name || 'Uncategorized' },
-                                { key: 'amount_cents', header: 'Amount', renderCell: (entry) => (entry.amount_cents / 100).toFixed(2) },
-                                { key: 'status', header: 'Status', renderCell: (entry) => entry.voided_at ? 'Voided' : 'Paid' },
-                                { key: 'void_reason', header: 'Void reason', renderCell: (entry) => entry.void_reason || '—' },
-                                { key: 'unmatch', header: 'Allocation', renderCell: (entry) => entry.voided_at !== null ? null : <Button label="Unmatch" onClick={() => setUnmatchPayment({ ...entry, request_id: crypto.randomUUID() })} /> },
+                                { key: 'transaction', header: 'Transaction', renderCell: (record) => `#${record.entry?.id ?? record.transaction_id} · ${record.entry?.description || '—'}` },
+                                { key: 'account', header: 'Account', renderCell: (record) => accounts.find((account) => account.id === record.entry?.account_id)?.name || '—' },
+                                { key: 'category', header: 'Category', renderCell: (record) => categories.find((category) => category.id === record.entry?.category_id)?.name || 'Uncategorized' },
+                                { key: 'amount', header: 'Amount', renderCell: (record) => record.entry ? (record.entry.amount_cents / 100).toFixed(2) : '—' },
+                                { key: 'status', header: 'Status' },
+                                { key: 'reason', header: 'Reason', renderCell: (record) => record.reason || '—' },
+                                { key: 'unmatch', header: 'Allocation', renderCell: (record) => record.canUnmatch ? <Button label="Unmatch" onClick={() => setUnmatchPayment({ ...record.entry, request_id: crypto.randomUUID() })} /> : null },
                             ]}
                         />
-                        {billUnmatches.length > 0 && (
-                            <Stack gap={2}>
-                                <Heading level={2}>Unmatched payments</Heading>
-                                <Table
-                                    data={billUnmatches}
-                                    columns={[
-                                        { key: 'created_at', header: 'Unmatched at' },
-                                        { key: 'transaction_id', header: 'Transaction', renderCell: (event) => `#${event.transaction_id} · ${cashbook.entries.find((entry) => entry.id === event.transaction_id)?.description || '—'}` },
-                                        { key: 'amount', header: 'Amount', renderCell: (event) => { const entry = cashbook.entries.find((entry) => entry.id === event.transaction_id); return entry ? (entry.amount_cents / 100).toFixed(2) : '—'; } },
-                                        { key: 'reason', header: 'Reason' },
-                                    ]}
-                                />
-                            </Stack>
-                        )}
                         <Button label="Correct payments in Money in / out" href="/banking" />
                     </Stack>
                 )}
@@ -162,7 +155,6 @@ export default function Purchases() {
                 {unmatchPayment !== null && (
                     <Form action={`/api/bills/${unmatchPayment.bill_id}/unmatch?request_id=${unmatchPayment.request_id}&transaction_id=${unmatchPayment.id}&version=${unmatchPayment.allocation_version}`} onSuccess={() => setUnmatchPayment(null)}>
                         <Text>Transaction #{unmatchPayment.id} · {unmatchPayment.description} · {(unmatchPayment.amount_cents / 100).toFixed(2)}</Text>
-                        <Text>Unmatching reopens the bill balance. The cash amount, date, account, category, and bank reconciliation stay unchanged. Match this existing payment again instead of recording another payment.</Text>
                         <TextInput name="reason" label="Reason" maxLength={500} required />
                         <Stack direction="horizontal" justify="end" gap={2}>
                             <Button label="Cancel" onClick={() => setUnmatchPayment(null)} />

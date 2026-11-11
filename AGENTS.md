@@ -9,11 +9,21 @@
 - Sales: Invoices and customers
 - Purchases: Bills and expenses
 - Banking: Transactions and matching
+- Reconciliation: Statement history and reconciliation
 - Contacts: Customers and suppliers
-- Accounting: Accounts and journals
-- Taxes: VAT and tax summaries
-- Reports: Financial statements
-- Documents: Receipts and files
+- Reports: Cash summaries
+- Settings: Accounts and categories
+
+## Interface
+
+- Each view MUST own one scope and one primary presentation: a table, a menu, or a card collection.
+- DON'T stack independent datasets, dashboards, menus, or card sections in the same view.
+- Filters, actions, forms, and detail dialogs MUST belong to the view's scope.
+- Menu views MUST show only the selected section's content, not every section at once.
+- DON'T add standalone explanatory, onboarding, or empty-state sentences around the primary content.
+- DON'T replace those sentences with an EmptyState, alert, or decorative card.
+- Empty datasets MUST render the empty table, menu, or card collection without filler.
+- Labels, actual record values, and actionable validation errors are allowed.
 
 <!-- LONGLINK:START -->
 LongLink v0.9.3

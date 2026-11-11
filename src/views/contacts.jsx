@@ -17,33 +17,29 @@ export default function Contacts() {
                 <Button label="Add contact" icon="plus" variant="primary" onClick={() => setEditor({ contact: null })} />
             </Stack>
             <TextInput label="Search contacts" placeholder="Name, email, tax ID or address" value={search} onChange={setSearch} />
-            {filteredContacts.length === 0 ? (
-                <EmptyState title={contacts.length === 0 ? 'No contacts yet' : 'No matching contacts'} />
-            ) : (
-                <Table
-                    data={filteredContacts}
-                    columns={[
-                        { key: 'name', header: 'Name' },
-                        { key: 'role', header: 'Type', renderCell: (contact) => roleLabels[contact.role] },
-                        { key: 'email', header: 'Email', renderCell: (contact) => contact.email || '—' },
-                        { key: 'tax_id', header: 'Tax ID', renderCell: (contact) => contact.tax_id || '—' },
-                        { key: 'billing_address', header: 'Billing address', renderCell: (contact) => contact.billing_address || '—' },
-                        {
-                            key: 'actions',
-                            header: 'Actions',
-                            renderCell: (contact) => (
-                                <MoreMenu
-                                    label={`Actions for ${contact.name}`}
-                                    items={[
-                                        { id: 'edit', label: 'Edit', onClick: () => setEditor({ contact }) },
-                                        { id: 'archive', label: contact.archived_at ? 'Restore' : 'Archive', onClick: () => setStatusContact(contact) },
-                                    ]}
-                                />
-                            ),
-                        },
-                    ]}
-                />
-            )}
+            <Table
+                data={filteredContacts}
+                columns={[
+                    { key: 'name', header: 'Name' },
+                    { key: 'role', header: 'Type', renderCell: (contact) => roleLabels[contact.role] },
+                    { key: 'email', header: 'Email', renderCell: (contact) => contact.email || '—' },
+                    { key: 'tax_id', header: 'Tax ID', renderCell: (contact) => contact.tax_id || '—' },
+                    { key: 'billing_address', header: 'Billing address', renderCell: (contact) => contact.billing_address || '—' },
+                    {
+                        key: 'actions',
+                        header: 'Actions',
+                        renderCell: (contact) => (
+                            <MoreMenu
+                                label={`Actions for ${contact.name}`}
+                                items={[
+                                    { id: 'edit', label: 'Edit', onClick: () => setEditor({ contact }) },
+                                    { id: 'archive', label: contact.archived_at ? 'Restore' : 'Archive', onClick: () => setStatusContact(contact) },
+                                ]}
+                            />
+                        ),
+                    },
+                ]}
+            />
             <Dialog title={editor?.contact ? 'Edit contact' : 'Add contact'} isOpen={editor !== null} onOpenChange={(open) => { if (!open) setEditor(null); }}>
                 {editor !== null && (
                     <Form action={editor.contact ? `/api/contacts/${editor.contact.id}` : '/api/contacts'} method={editor.contact ? 'put' : 'post'} onSuccess={() => setEditor(null)}>
@@ -69,7 +65,6 @@ export default function Contacts() {
                 {statusContact !== null && (
                     <Form action={`/api/contacts/${statusContact.id}/${statusContact.archived_at ? 'restore' : 'archive'}`} onSuccess={() => setStatusContact(null)}>
                         <Text>{statusContact.name}</Text>
-                        {!statusContact.archived_at && <Text>The contact will be kept and can be restored later.</Text>}
                         <Stack direction="horizontal" justify="end" gap={2}>
                             <Button label="Cancel" onClick={() => setStatusContact(null)} />
                             <Button label={statusContact.archived_at ? 'Restore contact' : 'Archive contact'} type="submit" variant="primary" />

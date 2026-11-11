@@ -94,10 +94,11 @@ export default function Banking() {
             <Dialog title="Void transaction" isOpen={voidTransaction !== null} onOpenChange={(open) => { if (!open) setVoidTransaction(null); }}>
                 {voidTransaction !== null && (
                     <Form action={`/api/transactions/${voidTransaction.id}/void`} onSuccess={() => setVoidTransaction(null)}>
-                        <Text>{voidTransaction.date} · {voidTransaction.description} · {(voidTransaction.amount_cents / 100).toFixed(2)}</Text>
-                        <Text>The original record will be kept but excluded from cash totals. Use this only to correct a mistake, not to record a refund.</Text>
-                        {voidTransaction.invoice_id !== null && <Text>The linked invoice's outstanding amount will increase by this payment.</Text>}
-                        {voidTransaction.bill_id !== null && <Text>The linked bill's outstanding amount will increase by this payment.</Text>}
+                        <MetadataList>
+                            <MetadataListItem label="Date">{voidTransaction.date}</MetadataListItem>
+                            <MetadataListItem label="Description">{voidTransaction.description}</MetadataListItem>
+                            <MetadataListItem label="Amount">{(voidTransaction.amount_cents / 100).toFixed(2)}</MetadataListItem>
+                        </MetadataList>
                         <TextInput name="reason" label="Reason" maxLength={500} required />
                         <Stack direction="horizontal" justify="end" gap={2}>
                             <Button label="Cancel" onClick={() => setVoidTransaction(null)} />
@@ -124,8 +125,12 @@ export default function Banking() {
             <Dialog title="Void transfer" isOpen={voidTransfer !== null} onOpenChange={(open) => { if (!open) setVoidTransfer(null); }}>
                 {voidTransfer !== null && (
                     <Form action={`/api/transfers/${voidTransfer.id}/void`} onSuccess={() => setVoidTransfer(null)}>
-                        <Text>{voidTransfer.date} · {accountNames.get(voidTransfer.source_id)} → {accountNames.get(voidTransfer.destination_id)} · {(voidTransfer.amount_cents / 100).toFixed(2)}</Text>
-                        <Text>Both account effects will be removed together. The original transfer will be kept.</Text>
+                        <MetadataList>
+                            <MetadataListItem label="Date">{voidTransfer.date}</MetadataListItem>
+                            <MetadataListItem label="From account">{accountNames.get(voidTransfer.source_id)}</MetadataListItem>
+                            <MetadataListItem label="To account">{accountNames.get(voidTransfer.destination_id)}</MetadataListItem>
+                            <MetadataListItem label="Amount">{(voidTransfer.amount_cents / 100).toFixed(2)}</MetadataListItem>
+                        </MetadataList>
                         <TextInput name="reason" label="Reason" maxLength={500} required />
                         <Stack direction="horizontal" justify="end" gap={2}>
                             <Button label="Cancel" onClick={() => setVoidTransfer(null)} />
@@ -137,7 +142,10 @@ export default function Banking() {
             <Dialog title="Categorize transaction" isOpen={categoryTransaction !== null} onOpenChange={(open) => { if (!open) setCategoryTransaction(null); }}>
                 {categoryTransaction !== null && (
                     <Form action={`/api/transactions/${categoryTransaction.id}/category`} onSuccess={() => setCategoryTransaction(null)}>
-                        <Text>{categoryTransaction.date} · {categoryTransaction.description}</Text>
+                        <MetadataList>
+                            <MetadataListItem label="Date">{categoryTransaction.date}</MetadataListItem>
+                            <MetadataListItem label="Description">{categoryTransaction.description}</MetadataListItem>
+                        </MetadataList>
                         <Selector name="category_id" label="Category" options={categoryOptions} defaultValue={categoryTransaction.category_id === null ? '' : String(categoryTransaction.category_id)} />
                         <Stack direction="horizontal" justify="end" gap={2}>
                             <Button label="Cancel" onClick={() => setCategoryTransaction(null)} />

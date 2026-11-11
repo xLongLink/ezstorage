@@ -15,8 +15,17 @@ export default function Sales() {
     const [detailsInvoice, setDetailsInvoice] = useState(null);
     const historyInvoice = invoices.find((invoice) => invoice.id === historyInvoiceId) || null;
     const customers = contacts.filter((contact) => contact.archived_at === null && (contact.role === 'customer' || contact.role === 'both'));
-    const invoicePayments = historyInvoice === null ? [] : cashbook.entries.filter((entry) => entry.invoice_id === historyInvoice.id);
-    const invoiceUnmatches = unmatches.filter((event) => event.invoice_id === historyInvoiceId);
+    const paymentHistory = historyInvoice === null ? [] : [
+        ...cashbook.entries.filter((entry) => entry.invoice_id === historyInvoice.id).flatMap((entry) => [
+            { id: `payment-${entry.id}`, date: entry.date, status: 'Received', entry, reason: null, canUnmatch: entry.voided_at === null },
+            ...(entry.voided_at === null ? [] : [{ id: `void-${entry.id}`, date: entry.voided_at, status: 'Voided', entry, reason: entry.void_reason, canUnmatch: false }]),
+        ]),
+        ...unmatches.filter((event) => event.invoice_id === historyInvoice.id).map((event) => ({
+            id: `unmatch-${event.id}`, date: event.created_at, status: 'Unmatched',
+            entry: cashbook.entries.find((entry) => entry.id === event.transaction_id),
+            transaction_id: event.transaction_id, reason: event.reason, canUnmatch: false,
+        })),
+    ].sort((left, right) => new Date(left.date).getTime() - new Date(right.date).getTime());
     const receipts = matchInvoice === null ? [] : cashbook.entries.filter((entry) => (
         entry.direction === 'in'
         && entry.voided_at === null
@@ -33,12 +42,6 @@ export default function Sales() {
                 <Heading level={1}>Invoices</Heading>
                 <Button label="Register invoice" icon="plus" variant="primary" disabled={customers.length === 0} onClick={() => setIsOpen(true)} />
             </Stack>
-            {customers.length === 0 && (
-                <Stack gap={2}>
-                    <EmptyState title="Add an active customer before registering invoices" />
-                    <Button label="Manage contacts" href="/contacts" />
-                </Stack>
-            )}
             <Table
                 data={invoices}
                 columns={[
@@ -89,7 +92,10 @@ export default function Sales() {
             <Dialog title="Record payment" isOpen={paymentInvoice !== null} onOpenChange={(open) => { if (!open) setPaymentInvoice(null); }}>
                 {paymentInvoice !== null && (
                     <Form action={`/api/invoices/${paymentInvoice.id}/payment?request_id=${paymentInvoice.request_id}`} onSuccess={() => setPaymentInvoice(null)}>
-                        <Text>Invoice {paymentInvoice.number} · Outstanding: {(paymentInvoice.outstanding_cents / 100).toFixed(2)}</Text>
+                        <MetadataList>
+                            <MetadataListItem label="Invoice">{paymentInvoice.number}</MetadataListItem>
+                            <MetadataListItem label="Outstanding">{(paymentInvoice.outstanding_cents / 100).toFixed(2)}</MetadataListItem>
+                        </MetadataList>
                         <NumberInput name="amount" label="Payment amount" defaultValue={paymentInvoice.outstanding_cents / 100} min={0.01} max={paymentInvoice.outstanding_cents / 100} step={0.01} required />
                         <DateInput name="paid_on" label="Payment date" min={paymentInvoice.issued_on} max={today} required />
                         <Selector
@@ -115,69 +121,55 @@ export default function Sales() {
             <Dialog title={detailsInvoice === null ? 'Invoice details' : `Invoice ${detailsInvoice.number}`} isOpen={detailsInvoice !== null} onOpenChange={(open) => { if (!open) setDetailsInvoice(null); }}>
                 {detailsInvoice !== null && (
                     <Stack gap={2}>
-                        <Heading level={2}>Customer at registration</Heading>
-                        <Text>{detailsInvoice.customer}</Text>
-                        <Text>Email: {detailsInvoice.email || '—'}</Text>
-                        <Text>Tax ID: {detailsInvoice.tax_id || '—'}</Text>
-                        <Text>Billing address: {detailsInvoice.billing_address || '—'}</Text>
-                        <Text>Issue date: {detailsInvoice.issued_on}</Text>
-                        <Text>Due date: {detailsInvoice.due_on}</Text>
-                        <Text>Total: {(detailsInvoice.amount_cents / 100).toFixed(2)}</Text>
-                        <Text>Outstanding: {(detailsInvoice.outstanding_cents / 100).toFixed(2)}</Text>
+                        <MetadataList>
+                            <MetadataListItem label="Customer at registration">{detailsInvoice.customer}</MetadataListItem>
+                            <MetadataListItem label="Email">{detailsInvoice.email || '—'}</MetadataListItem>
+                            <MetadataListItem label="Tax ID">{detailsInvoice.tax_id || '—'}</MetadataListItem>
+                            <MetadataListItem label="Billing address">{detailsInvoice.billing_address || '—'}</MetadataListItem>
+                            <MetadataListItem label="Issue date">{detailsInvoice.issued_on}</MetadataListItem>
+                            <MetadataListItem label="Due date">{detailsInvoice.due_on}</MetadataListItem>
+                            <MetadataListItem label="Total">{(detailsInvoice.amount_cents / 100).toFixed(2)}</MetadataListItem>
+                            <MetadataListItem label="Outstanding">{(detailsInvoice.outstanding_cents / 100).toFixed(2)}</MetadataListItem>
+                        </MetadataList>
                         <Button label="Close" onClick={() => setDetailsInvoice(null)} />
                     </Stack>
                 )}
             </Dialog>
             <Dialog title="Match existing receipt" isOpen={matchInvoice !== null} onOpenChange={(open) => { if (!open) setMatchInvoice(null); }}>
                 {matchInvoice !== null && (
-                    receipts.length === 0 ? (
-                        <EmptyState title="No matching receipts" />
-                    ) : (
-                        <Form action={`/api/invoices/${matchInvoice.id}/match`} onSuccess={() => setMatchInvoice(null)}>
-                            <Text>Invoice {matchInvoice.number} · Outstanding: {(matchInvoice.outstanding_cents / 100).toFixed(2)}</Text>
-                            <Selector
-                                name="transaction_id"
-                                label="Receipt"
-                                options={receipts.map((entry) => ({ value: String(entry.id), label: `${entry.date} · ${accounts.find((account) => account.id === entry.account_id)?.name} · ${entry.description} · ${(entry.amount_cents / 100).toFixed(2)} (#${entry.id})` }))}
-                                required
-                            />
-                            <Stack direction="horizontal" justify="end" gap={2}>
-                                <Button label="Cancel" onClick={() => setMatchInvoice(null)} />
-                                <Button label="Match receipt" type="submit" variant="primary" />
-                            </Stack>
-                        </Form>
-                    )
+                    <Form action={`/api/invoices/${matchInvoice.id}/match`} onSuccess={() => setMatchInvoice(null)}>
+                        <MetadataList>
+                            <MetadataListItem label="Invoice">{matchInvoice.number}</MetadataListItem>
+                            <MetadataListItem label="Outstanding">{(matchInvoice.outstanding_cents / 100).toFixed(2)}</MetadataListItem>
+                        </MetadataList>
+                        <Selector
+                            name="transaction_id"
+                            label="Receipt"
+                            options={receipts.map((entry) => ({ value: String(entry.id), label: `${entry.date} · ${accounts.find((account) => account.id === entry.account_id)?.name} · ${entry.description} · ${(entry.amount_cents / 100).toFixed(2)} (#${entry.id})` }))}
+                            required
+                        />
+                        <Stack direction="horizontal" justify="end" gap={2}>
+                            <Button label="Cancel" onClick={() => setMatchInvoice(null)} />
+                            <Button label="Match receipt" type="submit" variant="primary" disabled={receipts.length === 0} />
+                        </Stack>
+                    </Form>
                 )}
             </Dialog>
             <Dialog title={historyInvoice === null ? 'Payments' : `Payments · ${historyInvoice.number}`} isOpen={historyInvoice !== null} onOpenChange={(open) => { if (!open) setHistoryInvoiceId(null); }}>
                 {historyInvoice !== null && (
                     <Stack gap={3}>
                         <Table
-                            data={invoicePayments}
+                            data={paymentHistory}
                             columns={[
                                 { key: 'date', header: 'Date' },
-                                { key: 'id', header: 'Transaction', renderCell: (entry) => `#${entry.id} · ${entry.description}` },
-                                { key: 'account_id', header: 'Account', renderCell: (entry) => accounts.find((account) => account.id === entry.account_id)?.name },
-                                { key: 'amount_cents', header: 'Amount', renderCell: (entry) => (entry.amount_cents / 100).toFixed(2) },
-                                { key: 'status', header: 'Status', renderCell: (entry) => entry.voided_at ? 'Voided' : 'Received' },
-                                { key: 'void_reason', header: 'Void reason', renderCell: (entry) => entry.void_reason || '—' },
-                                { key: 'unmatch', header: 'Allocation', renderCell: (entry) => entry.voided_at !== null ? null : <Button label="Unmatch" onClick={() => setUnmatchPayment({ ...entry, request_id: crypto.randomUUID() })} /> },
+                                { key: 'transaction', header: 'Transaction', renderCell: (record) => `#${record.entry?.id ?? record.transaction_id} · ${record.entry?.description || '—'}` },
+                                { key: 'account', header: 'Account', renderCell: (record) => accounts.find((account) => account.id === record.entry?.account_id)?.name || '—' },
+                                { key: 'amount', header: 'Amount', renderCell: (record) => record.entry ? (record.entry.amount_cents / 100).toFixed(2) : '—' },
+                                { key: 'status', header: 'Status' },
+                                { key: 'reason', header: 'Reason', renderCell: (record) => record.reason || '—' },
+                                { key: 'unmatch', header: 'Allocation', renderCell: (record) => record.canUnmatch ? <Button label="Unmatch" onClick={() => setUnmatchPayment({ ...record.entry, request_id: crypto.randomUUID() })} /> : null },
                             ]}
                         />
-                        {invoiceUnmatches.length > 0 && (
-                            <Stack gap={2}>
-                                <Heading level={2}>Unmatched payments</Heading>
-                                <Table
-                                    data={invoiceUnmatches}
-                                    columns={[
-                                        { key: 'created_at', header: 'Unmatched at' },
-                                        { key: 'transaction_id', header: 'Transaction', renderCell: (event) => `#${event.transaction_id} · ${cashbook.entries.find((entry) => entry.id === event.transaction_id)?.description || '—'}` },
-                                        { key: 'amount', header: 'Amount', renderCell: (event) => { const entry = cashbook.entries.find((entry) => entry.id === event.transaction_id); return entry ? (entry.amount_cents / 100).toFixed(2) : '—'; } },
-                                        { key: 'reason', header: 'Reason' },
-                                    ]}
-                                />
-                            </Stack>
-                        )}
                         <Button label="Correct payments in Money in / out" href="/banking" />
                     </Stack>
                 )}
@@ -186,7 +178,6 @@ export default function Sales() {
                 {unmatchPayment !== null && (
                     <Form action={`/api/invoices/${unmatchPayment.invoice_id}/unmatch?request_id=${unmatchPayment.request_id}&transaction_id=${unmatchPayment.id}&version=${unmatchPayment.allocation_version}`} onSuccess={() => setUnmatchPayment(null)}>
                         <Text>Transaction #{unmatchPayment.id} · {unmatchPayment.description} · {(unmatchPayment.amount_cents / 100).toFixed(2)}</Text>
-                        <Text>Unmatching reopens the invoice balance. The cash amount, date, account, category, and bank reconciliation stay unchanged. Match this existing receipt again instead of recording another payment.</Text>
                         <TextInput name="reason" label="Reason" maxLength={500} required />
                         <Stack direction="horizontal" justify="end" gap={2}>
                             <Button label="Cancel" onClick={() => setUnmatchPayment(null)} />

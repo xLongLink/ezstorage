@@ -1,4 +1,4 @@
-/** Links to cash movements and invoices with their current totals. */
+/** Presents the current financial summary as one card collection. */
 export default function Overview() {
     const [cashbook] = useApi('/api/transactions');
     const [invoices] = useApi('/api/invoices');
@@ -15,50 +15,32 @@ export default function Overview() {
             <Heading level={1}>Overview</Heading>
             <Grid columns={{ minWidth: 280, max: 3 }} gap={4} align="stretch">
                 <Card href="/banking" label="View money in and out" height="100%">
-                    <Stack gap={4}>
+                    <Stack gap={3}>
                         <Heading level={2}>Money in / out</Heading>
-                        <Stack gap={1}>
-                            <Text color="secondary">Net movement · all time</Text>
-                            <Heading level={3}>{(cashbook.net_cents / 100).toFixed(2)}</Heading>
-                        </Stack>
-                        <Stack gap={2}>
-                            <Stack direction="horizontal" justify="between" gap={3}>
-                                <Text color="secondary">Account balances</Text>
-                                <Text>{(balanceCents / 100).toFixed(2)}</Text>
-                            </Stack>
-                            <Stack direction="horizontal" justify="between" gap={3}>
-                                <Text color="secondary">Money in</Text>
-                                <Text>{(cashbook.total_in_cents / 100).toFixed(2)}</Text>
-                            </Stack>
-                            <Stack direction="horizontal" justify="between" gap={3}>
-                                <Text color="secondary">Money out</Text>
-                                <Text>{(cashbook.total_out_cents / 100).toFixed(2)}</Text>
-                            </Stack>
-                        </Stack>
+                        <MetadataList>
+                            <MetadataListItem label="Net movement · all time">{(cashbook.net_cents / 100).toFixed(2)}</MetadataListItem>
+                            <MetadataListItem label="Account balances">{(balanceCents / 100).toFixed(2)}</MetadataListItem>
+                            <MetadataListItem label="Money in">{(cashbook.total_in_cents / 100).toFixed(2)}</MetadataListItem>
+                            <MetadataListItem label="Money out">{(cashbook.total_out_cents / 100).toFixed(2)}</MetadataListItem>
+                        </MetadataList>
                     </Stack>
                 </Card>
                 <Card href="/sales" label="View customer invoices" height="100%">
-                    <Stack gap={4}>
+                    <Stack gap={3}>
                         <Heading level={2}>Invoices</Heading>
-                        <Stack gap={1}>
-                            <Text color="secondary">Awaiting payment</Text>
-                            <Heading level={3}>{(outstandingCents / 100).toFixed(2)}</Heading>
-                        </Stack>
-                        <Text color="secondary">
-                            {openInvoices.length} open {openInvoices.length === 1 ? 'invoice' : 'invoices'}
-                        </Text>
+                        <MetadataList>
+                            <MetadataListItem label="Awaiting payment">{(outstandingCents / 100).toFixed(2)}</MetadataListItem>
+                            <MetadataListItem label="Open invoices">{openInvoices.length}</MetadataListItem>
+                        </MetadataList>
                     </Stack>
                 </Card>
                 <Card href="/purchases" label="View supplier bills" height="100%">
-                    <Stack gap={4}>
+                    <Stack gap={3}>
                         <Heading level={2}>Bills</Heading>
-                        <Stack gap={1}>
-                            <Text color="secondary">To pay</Text>
-                            <Heading level={3}>{(payableCents / 100).toFixed(2)}</Heading>
-                        </Stack>
-                        <Text color="secondary">
-                            {openBills.length} open {openBills.length === 1 ? 'bill' : 'bills'}
-                        </Text>
+                        <MetadataList>
+                            <MetadataListItem label="To pay">{(payableCents / 100).toFixed(2)}</MetadataListItem>
+                            <MetadataListItem label="Open bills">{openBills.length}</MetadataListItem>
+                        </MetadataList>
                     </Stack>
                 </Card>
             </Grid>
