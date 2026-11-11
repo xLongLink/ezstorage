@@ -1,8 +1,11 @@
+from src import dates, reconciliations
+from uuid import UUID
 from typing import Annotated
 from fastapi import Form, HTTPException
 from datetime import UTC, datetime
 from longlink import Context, APIRouter
 from sqlmodel import col, select, update
+from sqlalchemy.exc import IntegrityError
 from collections.abc import Sequence
 from src.models.accounts import Account
 from src.models.transfers import Transfer
@@ -24,29 +27,55 @@ async def transfers_get_endpoint(ctx: Context) -> Sequence[Transfer]:
 
 @router.post("", response_model=TransferRead, status_code=201)
 async def transfer_post_endpoint(
-    data: Annotated[TransferCreate, Form()], ctx: Context
+    request_id: UUID, data: Annotated[TransferCreate, Form()], ctx: Context
 ) -> Transfer:
-    """Record both account effects as one indivisible transfer."""
+    """Record both account effects once, including when a request is retried."""
 
+    dates.validate_completed_date(data.date)
     result = await ctx.database.exec(
-        select(Account).where(
-            col(Account.id).in_([data.source_id, data.destination_id])
-        )
+        select(Transfer).where(Transfer.creation_request_id == request_id)
     )
-    accounts = result.all()
-    if len(accounts) != 2:
-        raise HTTPException(
-            status_code=404, detail="Source or destination account not found"
+    transfer = result.one_or_none()
+    amount_cents = int(data.amount * 100)
+    if transfer is None:
+        result = await ctx.database.exec(
+            select(Account).where(
+                col(Account.id).in_([data.source_id, data.destination_id])
+            )
         )
-    transfer = Transfer(
-        date=data.date,
-        source_id=data.source_id,
-        description=data.description,
-        amount_cents=int(data.amount * 100),
-        destination_id=data.destination_id,
-    )
-    ctx.database.add(transfer)
-    await ctx.database.commit()
+        accounts = result.all()
+        if len(accounts) != 2:
+            raise HTTPException(
+                status_code=404, detail="Source or destination account not found"
+            )
+        transfer = Transfer(
+            date=data.date,
+            source_id=data.source_id,
+            description=data.description,
+            amount_cents=amount_cents,
+            destination_id=data.destination_id,
+            creation_request_id=request_id,
+        )
+        ctx.database.add(transfer)
+        try:
+            await ctx.database.commit()
+        except IntegrityError:
+            await ctx.database.rollback()
+            result = await ctx.database.exec(
+                select(Transfer).where(Transfer.creation_request_id == request_id)
+            )
+            transfer = result.one_or_none()
+            if transfer is None:
+                raise
+    if (
+        transfer.date != data.date
+        or transfer.source_id != data.source_id
+        or transfer.destination_id != data.destination_id
+        or transfer.description != data.description
+        or transfer.amount_cents != amount_cents
+        or transfer.voided_at is not None
+    ):
+        raise HTTPException(status_code=409, detail="Transfer request ID already used")
     return transfer
 
 
@@ -64,6 +93,9 @@ async def transfer_void_endpoint(
             raise HTTPException(status_code=409, detail="Transfer already voided")
         return transfer
 
+    for account_id in sorted((transfer.source_id, transfer.destination_id)):
+        await reconciliations.lock_account(ctx.database, account_id)
+    await reconciliations.ensure_unreconciled(ctx.database, transfer)
     voided_at = datetime.now(UTC)
     result = await ctx.database.exec(
         update(Transfer)

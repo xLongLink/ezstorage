@@ -1,6 +1,7 @@
 # Blackhole
 
 - A simple, general-purpose accounting application for small businesses
+- MVP mode, collapse migrations and no need for backward compatiblity
 
 ## Views
 

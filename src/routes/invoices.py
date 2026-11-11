@@ -1,15 +1,18 @@
-from src import payments
+from src import dates, payments, unmatches, categories
 from uuid import UUID
 from typing import Annotated
-from fastapi import Form, HTTPException
+from fastapi import Form, Path, Query, HTTPException
 from longlink import Context, APIRouter
 from sqlmodel import col, select, update
 from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from collections.abc import Sequence
 from src.models.accounts import Account
+from src.models.contacts import Contact
 from src.models.invoices import Invoice
+from src.models.unmatches import Unmatch
 from src.schemas.invoices import InvoiceRead, PaymentMatch, InvoiceCreate, PaymentCreate
+from src.schemas.unmatches import UnmatchRead, UnmatchCreate
 from src.models.transactions import Transaction
 from src.schemas.transactions import TransactionRead
 
@@ -52,12 +55,26 @@ async def invoice_post_endpoint(
 ) -> Invoice:
     """Register a uniquely numbered customer invoice without recording cash."""
 
+    contact = await ctx.database.get(Contact, data.contact_id)
+    if contact is None:
+        raise HTTPException(status_code=404, detail="Contact not found")
+    if contact.archived_at is not None:
+        raise HTTPException(
+            status_code=422, detail="Archived contacts cannot be invoiced"
+        )
+    if contact.role not in ("customer", "both"):
+        raise HTTPException(status_code=422, detail="Contact must be a customer")
+
     invoice = Invoice(
+        email=contact.email,
+        tax_id=contact.tax_id,
         number=data.number,
         due_on=data.due_on,
-        customer=data.customer,
+        customer=contact.name,
         issued_on=data.issued_on,
+        contact_id=data.contact_id,
         amount_cents=int(data.amount * 100),
+        billing_address=contact.billing_address,
     )
     ctx.database.add(invoice)
     try:
@@ -79,6 +96,7 @@ async def payment_post_endpoint(
 ) -> Transaction:
     """Record one payment attempt without overpaying or duplicating retries."""
 
+    dates.validate_completed_date(data.paid_on)
     invoice = await payments.lock_invoice(ctx.database, invoice_id)
     if invoice is None:
         raise HTTPException(status_code=404, detail="Invoice not found")
@@ -90,7 +108,10 @@ async def payment_post_endpoint(
     if existing is not None:
         if (
             existing.invoice_id != invoice_id
+            or existing.allocation_version != 1
+            or existing.bill_id is not None
             or existing.account_id != data.account_id
+            or existing.initial_category_id != data.category_id
             or existing.date != data.paid_on
             or existing.amount_cents != amount_cents
             or existing.voided_at is not None
@@ -100,6 +121,7 @@ async def payment_post_endpoint(
             )
         return existing
 
+    await categories.validate_category(ctx.database, data.category_id)
     if data.paid_on < invoice.issued_on:
         raise HTTPException(
             status_code=422, detail="Payment cannot precede the issue date"
@@ -119,9 +141,12 @@ async def payment_post_endpoint(
         direction="in",
         account_id=data.account_id,
         invoice_id=invoice_id,
+        category_id=data.category_id,
         request_id=request_id,
         description=f"Invoice {invoice.number} — {invoice.customer}"[:255],
         amount_cents=amount_cents,
+        initial_category_id=data.category_id,
+        allocation_version=1,
     )
     ctx.database.add(transaction)
     try:
@@ -154,12 +179,13 @@ async def payment_match_endpoint(
         raise HTTPException(status_code=404, detail="Transaction not found")
     if transaction.voided_at is not None:
         raise HTTPException(status_code=409, detail="Voided receipts cannot be matched")
-    if transaction.invoice_id is not None:
+    if transaction.invoice_id is not None or transaction.bill_id is not None:
         raise HTTPException(status_code=409, detail="Receipt already matched")
     if transaction.direction != "in":
         raise HTTPException(
             status_code=422, detail="Only incoming receipts can be matched"
         )
+    dates.validate_completed_date(transaction.date)
     outstanding = await payments.outstanding_cents(ctx.database, invoice)
     if transaction.amount_cents > outstanding:
         raise HTTPException(
@@ -176,13 +202,35 @@ async def payment_match_endpoint(
         .where(
             col(Transaction.id) == data.transaction_id,
             col(Transaction.invoice_id).is_(None),
+            col(Transaction.bill_id).is_(None),
             col(Transaction.voided_at).is_(None),
         )
-        .values(invoice_id=invoice_id)
+        .values(id=data.transaction_id)
         .execution_options(synchronize_session=False)
     )
     if result.rowcount != 1:
         raise HTTPException(status_code=409, detail="Receipt already matched or voided")
+    await ctx.database.refresh(transaction)
     transaction.invoice_id = invoice_id
+    transaction.allocation_version += 1
     await ctx.database.commit()
     return transaction
+
+
+@router.post("/{invoice_id}/unmatch", response_model=UnmatchRead)
+async def payment_unmatch_endpoint(
+    invoice_id: Annotated[int, Path(gt=0, le=2**31 - 1)],
+    request_id: UUID,
+    transaction_id: Annotated[int, Query(gt=0, le=2**31 - 1)],
+    version: Annotated[int, Query(gt=0, le=2**31 - 1)],
+    data: Annotated[UnmatchCreate, Form()],
+    ctx: Context,
+) -> Unmatch:
+    """Correct an invoice allocation without voiding the genuine receipt."""
+
+    invoice = await payments.lock_invoice(ctx.database, invoice_id)
+    if invoice is None:
+        raise HTTPException(status_code=404, detail="Invoice not found")
+    return await unmatches.release_allocation(
+        ctx.database, invoice, request_id, transaction_id, version, data.reason
+    )

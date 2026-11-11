@@ -18,4 +18,10 @@ class Invoice(Audit, table=True):
     due_on: date
     customer: str = Field(max_length=255)
     issued_on: date
+    contact_id: int = Field(foreign_key="contact.id")
     amount_cents: int = Field(sa_type=BigInteger)
+
+    # Customer snapshot
+    email: str | None = Field(default=None, max_length=254)
+    tax_id: str | None = Field(default=None, max_length=100)
+    billing_address: str | None = Field(default=None, max_length=2000)

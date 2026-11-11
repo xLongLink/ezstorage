@@ -1,7 +1,8 @@
+from uuid import UUID
 from datetime import date, datetime
 from longlink import Audit
 from sqlmodel import Field
-from sqlalchemy import BigInteger, CheckConstraint
+from sqlalchemy import Index, BigInteger, CheckConstraint
 
 
 class Transfer(Audit, table=True):
@@ -10,6 +11,7 @@ class Transfer(Audit, table=True):
     __table_args__ = (
         CheckConstraint("amount_cents > 0"),
         CheckConstraint("source_id <> destination_id"),
+        Index("uq_transfer_creation_request", "creation_request_id", unique=True),
     )
 
     # Transfer details
@@ -19,6 +21,7 @@ class Transfer(Audit, table=True):
     description: str = Field(max_length=255)
     amount_cents: int = Field(sa_type=BigInteger)
     destination_id: int = Field(foreign_key="account.id")
+    creation_request_id: UUID | None = None
 
     # Void details
     voided_at: datetime | None = None

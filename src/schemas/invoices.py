@@ -1,7 +1,14 @@
 from typing import Literal
 from decimal import Decimal
 from datetime import UTC, date, datetime
-from pydantic import Field, BaseModel, ConfigDict, computed_field, model_validator
+from pydantic import (
+    Field,
+    BaseModel,
+    ConfigDict,
+    computed_field,
+    field_validator,
+    model_validator,
+)
 
 
 class InvoiceCreate(BaseModel):
@@ -13,8 +20,8 @@ class InvoiceCreate(BaseModel):
     amount: Decimal = Field(gt=0, max_digits=11, decimal_places=2, allow_inf_nan=False)
     number: str = Field(min_length=1, max_length=100)
     due_on: date
-    customer: str = Field(min_length=1, max_length=255)
     issued_on: date
+    contact_id: int = Field(gt=0)
 
     @model_validator(mode="after")
     def validate_dates(self) -> "InvoiceCreate":
@@ -37,7 +44,13 @@ class InvoiceRead(BaseModel):
     paid_on: date | None = None
     customer: str
     issued_on: date
+    contact_id: int
     amount_cents: int
+
+    # Customer snapshot
+    email: str | None
+    tax_id: str | None
+    billing_address: str | None
 
     # Payment details
     paid_cents: int = 0
@@ -75,6 +88,14 @@ class PaymentCreate(BaseModel):
     amount: Decimal = Field(gt=0, max_digits=11, decimal_places=2, allow_inf_nan=False)
     paid_on: date
     account_id: int = Field(gt=0)
+    category_id: int | None = Field(default=None, gt=0)
+
+    @field_validator("category_id", mode="before")
+    @classmethod
+    def normalize_category(cls, value: object) -> object:
+        """Treat an empty category selection as uncategorized."""
+
+        return None if value == "" else value
 
 
 class PaymentMatch(BaseModel):
