@@ -1,8 +1,6 @@
-/** Submits native fields through the scoped SDK and retains failed drafts.
- * @param {{ action: string, onSuccess: () => void, children?: ViewNode }} props
- */
-function SubmissionForm({ action, onSuccess, children }) {
-    const form = useForm(action, { onSuccess });
+/** Registers an invoice. */
+function InvoiceForm({ customers, onClose }) {
+    const form = useForm('/api/invoices', { onSuccess: onClose });
 
     /** Keeps rejected submissions in the form's error state. */
     async function submit(event) {
@@ -17,7 +15,211 @@ function SubmissionForm({ action, onSuccess, children }) {
     return (
         <Form onSubmit={submit}>
             <Stack gap={3} inert={form.formState.isSubmitting}>
-                {children}
+                <Input name="number" label="Invoice number" maxLength={100} required type="text" />
+                <Select
+                    name="contact_id"
+                    label="Customer"
+                    options={customers.map((contact) => ({ value: String(contact.id), label: contact.name }))}
+                    defaultValue={customers.length === 1 ? String(customers[0].id) : undefined}
+                    required
+                />
+                <Input name="issued_on" label="Issue date" required type="date" />
+                <Input name="due_on" label="Due date" required type="date" />
+                <Input
+                    name="amount"
+                    label="Total amount"
+                    min={0.01}
+                    max={999999999.99}
+                    step={0.01}
+                    required
+                    type="number"
+                />
+                <Stack direction="horizontal" justify="end" gap={2}>
+                    <Button onClick={onClose} variant="outline">
+                        Cancel
+                    </Button>
+                    <Button type="submit" variant="primary" disabled={customers.length === 0}>
+                        Register invoice
+                    </Button>
+                </Stack>
+                {form.formState.errors.root?.message && (
+                    <Text tone="destructive" role="alert">
+                        {form.formState.errors.root.message}
+                    </Text>
+                )}
+            </Stack>
+        </Form>
+    );
+}
+
+/** Records an invoice payment. */
+function InvoicePaymentForm({ paymentInvoice, today, accounts, categories, onClose }) {
+    const form = useForm(`/api/invoices/${paymentInvoice.id}/payment?request_id=${paymentInvoice.request_id}`, {
+        onSuccess: onClose
+    });
+
+    /** Keeps rejected submissions in the form's error state. */
+    async function submit(event) {
+        event.preventDefault();
+        try {
+            await form.submit(new FormData(event.currentTarget));
+        } catch {
+            // The SDK reports failures and stores the message in formState.
+        }
+    }
+
+    return (
+        <Form onSubmit={submit}>
+            <Stack gap={3} inert={form.formState.isSubmitting}>
+                <Stack gap={2}>
+                    <Stack direction="horizontal" justify="between" gap={3}>
+                        <Text tone="muted">Invoice</Text>
+                        <Text>{paymentInvoice.number}</Text>
+                    </Stack>
+                    <Stack direction="horizontal" justify="between" gap={3}>
+                        <Text tone="muted">Outstanding</Text>
+                        <Text>{(paymentInvoice.outstanding_cents / 100).toFixed(2)}</Text>
+                    </Stack>
+                </Stack>
+                <Input
+                    name="amount"
+                    label="Payment amount"
+                    defaultValue={paymentInvoice.outstanding_cents / 100}
+                    min={0.01}
+                    max={paymentInvoice.outstanding_cents / 100}
+                    step={0.01}
+                    required
+                    type="number"
+                />
+                <Input
+                    name="paid_on"
+                    label="Payment date"
+                    min={paymentInvoice.issued_on}
+                    max={today}
+                    required
+                    type="date"
+                />
+                <Select
+                    name="account_id"
+                    label="Receiving account"
+                    options={accounts.map((account) => ({ value: String(account.id), label: account.name }))}
+                    defaultValue={accounts.length === 1 ? String(accounts[0].id) : undefined}
+                    required
+                />
+                <Select
+                    name="category_id"
+                    label="Category"
+                    options={[
+                        { value: '', label: 'Uncategorized' },
+                        ...categories.map((category) => ({ value: String(category.id), label: category.name }))
+                    ]}
+                    defaultValue=""
+                />
+                <Stack direction="horizontal" justify="end" gap={2}>
+                    <Button onClick={onClose} variant="outline">
+                        Cancel
+                    </Button>
+                    <Button type="submit" variant="primary">
+                        Record payment
+                    </Button>
+                </Stack>
+                {form.formState.errors.root?.message && (
+                    <Text tone="destructive" role="alert">
+                        {form.formState.errors.root.message}
+                    </Text>
+                )}
+            </Stack>
+        </Form>
+    );
+}
+
+/** Matches a receipt to an invoice. */
+function InvoiceMatchForm({ matchInvoice, receipts, accounts, onClose }) {
+    const form = useForm(`/api/invoices/${matchInvoice.id}/match`, { onSuccess: onClose });
+
+    /** Keeps rejected submissions in the form's error state. */
+    async function submit(event) {
+        event.preventDefault();
+        try {
+            await form.submit(new FormData(event.currentTarget));
+        } catch {
+            // The SDK reports failures and stores the message in formState.
+        }
+    }
+
+    return (
+        <Form onSubmit={submit}>
+            <Stack gap={3} inert={form.formState.isSubmitting}>
+                <Stack gap={2}>
+                    <Stack direction="horizontal" justify="between" gap={3}>
+                        <Text tone="muted">Invoice</Text>
+                        <Text>{matchInvoice.number}</Text>
+                    </Stack>
+                    <Stack direction="horizontal" justify="between" gap={3}>
+                        <Text tone="muted">Outstanding</Text>
+                        <Text>{(matchInvoice.outstanding_cents / 100).toFixed(2)}</Text>
+                    </Stack>
+                </Stack>
+                <Select
+                    name="transaction_id"
+                    label="Receipt"
+                    options={receipts.map((entry) => ({
+                        value: String(entry.id),
+                        label: `${entry.date} · ${accounts.find((account) => account.id === entry.account_id)?.name} · ${entry.description} · ${(entry.amount_cents / 100).toFixed(2)} (#${entry.id})`
+                    }))}
+                    required
+                />
+                <Stack direction="horizontal" justify="end" gap={2}>
+                    <Button onClick={onClose} variant="outline">
+                        Cancel
+                    </Button>
+                    <Button type="submit" variant="primary" disabled={receipts.length === 0}>
+                        Match receipt
+                    </Button>
+                </Stack>
+                {form.formState.errors.root?.message && (
+                    <Text tone="destructive" role="alert">
+                        {form.formState.errors.root.message}
+                    </Text>
+                )}
+            </Stack>
+        </Form>
+    );
+}
+
+/** Unmatches a payment from an invoice. */
+function InvoiceUnmatchForm({ unmatchPayment, onClose }) {
+    const form = useForm(
+        `/api/invoices/${unmatchPayment.invoice_id}/unmatch?request_id=${unmatchPayment.request_id}&transaction_id=${unmatchPayment.id}&version=${unmatchPayment.allocation_version}`,
+        { onSuccess: onClose }
+    );
+
+    /** Keeps rejected submissions in the form's error state. */
+    async function submit(event) {
+        event.preventDefault();
+        try {
+            await form.submit(new FormData(event.currentTarget));
+        } catch {
+            // The SDK reports failures and stores the message in formState.
+        }
+    }
+
+    return (
+        <Form onSubmit={submit}>
+            <Stack gap={3} inert={form.formState.isSubmitting}>
+                <Text>
+                    Transaction #{unmatchPayment.id} · {unmatchPayment.description} ·{' '}
+                    {(unmatchPayment.amount_cents / 100).toFixed(2)}
+                </Text>
+                <Input name="reason" label="Reason" maxLength={500} required type="text" />
+                <Stack direction="horizontal" justify="end" gap={2}>
+                    <Button onClick={onClose} variant="outline">
+                        Cancel
+                    </Button>
+                    <Button type="submit" variant="primary">
+                        Unmatch payment
+                    </Button>
+                </Stack>
                 {form.formState.errors.root?.message && (
                     <Text tone="destructive" role="alert">
                         {form.formState.errors.root.message}
@@ -171,37 +373,7 @@ export default function Sales() {
                 </TableBody>
             </Table>
             <Dialog title="Register invoice" onOpenChange={setIsOpen} open={isOpen}>
-                {isOpen && (
-                    <SubmissionForm action="/api/invoices" onSuccess={() => setIsOpen(false)}>
-                        <Input name="number" label="Invoice number" maxLength={100} required type="text" />
-                        <Select
-                            name="contact_id"
-                            label="Customer"
-                            options={customers.map((contact) => ({ value: String(contact.id), label: contact.name }))}
-                            defaultValue={customers.length === 1 ? String(customers[0].id) : undefined}
-                            required
-                        />
-                        <Input name="issued_on" label="Issue date" required type="date" />
-                        <Input name="due_on" label="Due date" required type="date" />
-                        <Input
-                            name="amount"
-                            label="Total amount"
-                            min={0.01}
-                            max={999999999.99}
-                            step={0.01}
-                            required
-                            type="number"
-                        />
-                        <Stack direction="horizontal" justify="end" gap={2}>
-                            <Button onClick={() => setIsOpen(false)} variant="outline">
-                                Cancel
-                            </Button>
-                            <Button type="submit" variant="primary" disabled={customers.length === 0}>
-                                Register invoice
-                            </Button>
-                        </Stack>
-                    </SubmissionForm>
-                )}
+                {isOpen && <InvoiceForm customers={customers} onClose={() => setIsOpen(false)} />}
             </Dialog>
             <Dialog
                 title="Record payment"
@@ -211,63 +383,13 @@ export default function Sales() {
                 open={paymentInvoice !== null}
             >
                 {paymentInvoice !== null && (
-                    <SubmissionForm
-                        action={`/api/invoices/${paymentInvoice.id}/payment?request_id=${paymentInvoice.request_id}`}
-                        onSuccess={() => setPaymentInvoice(null)}
-                    >
-                        <Stack gap={2}>
-                            <Stack direction="horizontal" justify="between" gap={3}>
-                                <Text tone="muted">Invoice</Text>
-                                <Text>{paymentInvoice.number}</Text>
-                            </Stack>
-                            <Stack direction="horizontal" justify="between" gap={3}>
-                                <Text tone="muted">Outstanding</Text>
-                                <Text>{(paymentInvoice.outstanding_cents / 100).toFixed(2)}</Text>
-                            </Stack>
-                        </Stack>
-                        <Input
-                            name="amount"
-                            label="Payment amount"
-                            defaultValue={paymentInvoice.outstanding_cents / 100}
-                            min={0.01}
-                            max={paymentInvoice.outstanding_cents / 100}
-                            step={0.01}
-                            required
-                            type="number"
-                        />
-                        <Input
-                            name="paid_on"
-                            label="Payment date"
-                            min={paymentInvoice.issued_on}
-                            max={today}
-                            required
-                            type="date"
-                        />
-                        <Select
-                            name="account_id"
-                            label="Receiving account"
-                            options={accounts.map((account) => ({ value: String(account.id), label: account.name }))}
-                            defaultValue={accounts.length === 1 ? String(accounts[0].id) : undefined}
-                            required
-                        />
-                        <Select
-                            name="category_id"
-                            label="Category"
-                            options={[
-                                { value: '', label: 'Uncategorized' },
-                                ...categories.map((category) => ({ value: String(category.id), label: category.name }))
-                            ]}
-                            defaultValue=""
-                        />
-                        <Stack direction="horizontal" justify="end" gap={2}>
-                            <Button onClick={() => setPaymentInvoice(null)} variant="outline">
-                                Cancel
-                            </Button>
-                            <Button type="submit" variant="primary">
-                                Record payment
-                            </Button>
-                        </Stack>
-                    </SubmissionForm>
+                    <InvoicePaymentForm
+                        paymentInvoice={paymentInvoice}
+                        today={today}
+                        accounts={accounts}
+                        categories={categories}
+                        onClose={() => setPaymentInvoice(null)}
+                    />
                 )}
             </Dialog>
             <Dialog
@@ -327,38 +449,12 @@ export default function Sales() {
                 open={matchInvoice !== null}
             >
                 {matchInvoice !== null && (
-                    <SubmissionForm
-                        action={`/api/invoices/${matchInvoice.id}/match`}
-                        onSuccess={() => setMatchInvoice(null)}
-                    >
-                        <Stack gap={2}>
-                            <Stack direction="horizontal" justify="between" gap={3}>
-                                <Text tone="muted">Invoice</Text>
-                                <Text>{matchInvoice.number}</Text>
-                            </Stack>
-                            <Stack direction="horizontal" justify="between" gap={3}>
-                                <Text tone="muted">Outstanding</Text>
-                                <Text>{(matchInvoice.outstanding_cents / 100).toFixed(2)}</Text>
-                            </Stack>
-                        </Stack>
-                        <Select
-                            name="transaction_id"
-                            label="Receipt"
-                            options={receipts.map((entry) => ({
-                                value: String(entry.id),
-                                label: `${entry.date} · ${accounts.find((account) => account.id === entry.account_id)?.name} · ${entry.description} · ${(entry.amount_cents / 100).toFixed(2)} (#${entry.id})`
-                            }))}
-                            required
-                        />
-                        <Stack direction="horizontal" justify="end" gap={2}>
-                            <Button onClick={() => setMatchInvoice(null)} variant="outline">
-                                Cancel
-                            </Button>
-                            <Button type="submit" variant="primary" disabled={receipts.length === 0}>
-                                Match receipt
-                            </Button>
-                        </Stack>
-                    </SubmissionForm>
+                    <InvoiceMatchForm
+                        matchInvoice={matchInvoice}
+                        receipts={receipts}
+                        accounts={accounts}
+                        onClose={() => setMatchInvoice(null)}
+                    />
                 )}
             </Dialog>
             <Dialog
@@ -429,24 +525,7 @@ export default function Sales() {
                 open={unmatchPayment !== null}
             >
                 {unmatchPayment !== null && (
-                    <SubmissionForm
-                        action={`/api/invoices/${unmatchPayment.invoice_id}/unmatch?request_id=${unmatchPayment.request_id}&transaction_id=${unmatchPayment.id}&version=${unmatchPayment.allocation_version}`}
-                        onSuccess={() => setUnmatchPayment(null)}
-                    >
-                        <Text>
-                            Transaction #{unmatchPayment.id} · {unmatchPayment.description} ·{' '}
-                            {(unmatchPayment.amount_cents / 100).toFixed(2)}
-                        </Text>
-                        <Input name="reason" label="Reason" maxLength={500} required type="text" />
-                        <Stack direction="horizontal" justify="end" gap={2}>
-                            <Button onClick={() => setUnmatchPayment(null)} variant="outline">
-                                Cancel
-                            </Button>
-                            <Button type="submit" variant="primary">
-                                Unmatch payment
-                            </Button>
-                        </Stack>
-                    </SubmissionForm>
+                    <InvoiceUnmatchForm unmatchPayment={unmatchPayment} onClose={() => setUnmatchPayment(null)} />
                 )}
             </Dialog>
         </Stack>

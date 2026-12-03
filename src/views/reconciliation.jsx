@@ -1,8 +1,66 @@
-/** Submits native fields through the scoped SDK and retains failed drafts.
- * @param {{ action: string, onSuccess: () => void, children?: ViewNode }} props
- */
-function SubmissionForm({ action, onSuccess, children }) {
-    const form = useForm(action, { onSuccess });
+/** Reconciles the selected movements against a statement. */
+function ReconciliationForm({
+    accounts,
+    reconciliations,
+    cashbook,
+    transfers,
+    latestByAccount,
+    accountNames,
+    onClose
+}) {
+    const today = new Date().toISOString().slice(0, 10);
+    const [editor, setEditor] = useState(() => ({
+        requestId: crypto.randomUUID(),
+        account: accounts.length === 1 ? String(accounts[0].id) : null,
+        date: undefined,
+        closing: null,
+        transactionIds: [],
+        transferIds: []
+    }));
+    const form = useForm(`/api/reconciliations?request_id=${editor.requestId}`, { onSuccess: onClose });
+    const account = accounts.find((record) => String(record.id) === editor.account);
+    const latest = account ? latestByAccount.get(account.id) : null;
+    const opening = latest?.closing_cents ?? account?.opening_cents ?? 0;
+    const minimumDate = latest
+        ? new Date(Date.parse(`${latest.date}T00:00:00Z`) + 86400000).toISOString().slice(0, 10)
+        : undefined;
+    const dateValid = Boolean(editor.date && editor.date <= today && (!latest || editor.date > latest.date));
+    const active = reconciliations.filter((record) => !record.voided_at && record.account_id === account?.id);
+    const clearedTransactions = new Set(active.flatMap((record) => record.transaction_ids));
+    const clearedTransfers = new Set(active.flatMap((record) => record.transfer_ids));
+    const eligibleTransactions = cashbook.entries.filter(
+        (entry) =>
+            account &&
+            dateValid &&
+            entry.account_id === account.id &&
+            !entry.voided_at &&
+            entry.date <= editor.date &&
+            !clearedTransactions.has(entry.id)
+    );
+    const eligibleTransfers = transfers.filter(
+        (entry) =>
+            account &&
+            dateValid &&
+            (entry.source_id === account.id || entry.destination_id === account.id) &&
+            !entry.voided_at &&
+            entry.date <= editor.date &&
+            !clearedTransfers.has(entry.id)
+    );
+    const selectedTransactions = eligibleTransactions.filter((entry) =>
+        editor.transactionIds.includes(String(entry.id))
+    );
+    const selectedTransfers = eligibleTransfers.filter((entry) => editor.transferIds.includes(String(entry.id)));
+    const staleSelection =
+        selectedTransactions.length !== editor.transactionIds.length ||
+        selectedTransfers.length !== editor.transferIds.length;
+    const cleared =
+        selectedTransactions.reduce((total, entry) => total + transactionAmount(entry), 0) +
+        selectedTransfers.reduce((total, entry) => total + transferAmount(entry, account.id), 0);
+    const closing = editor.closing === null ? null : Math.round(editor.closing * 100);
+    const difference = closing === null ? null : closing - opening - cleared;
+    const canSubmit = Boolean(
+        account && dateValid && Number.isSafeInteger(closing) && difference === 0 && !staleSelection
+    );
 
     /** Keeps rejected submissions in the form's error state. */
     async function submit(event) {
@@ -17,7 +75,157 @@ function SubmissionForm({ action, onSuccess, children }) {
     return (
         <Form onSubmit={submit}>
             <Stack gap={3} inert={form.formState.isSubmitting}>
-                {children}
+                <Select
+                    name="account_id"
+                    label="Account"
+                    options={accounts.map((record) => ({ value: String(record.id), label: record.name }))}
+                    value={editor.account}
+                    required
+                    onValueChange={(account) => setEditor({ ...editor, account, transactionIds: [], transferIds: [] })}
+                />
+                <Input
+                    name="date"
+                    label="Statement date"
+                    min={minimumDate}
+                    max={today}
+                    required
+                    type="date"
+                    onChange={(event) =>
+                        setEditor({ ...editor, date: event.currentTarget.value, transactionIds: [], transferIds: [] })
+                    }
+                    value={editor.date ?? ''}
+                />
+                {editor.date && !dateValid && (
+                    <Text>Choose a statement date after the previous statement and no later than today.</Text>
+                )}
+                <Input
+                    name="closing"
+                    label="Statement closing balance"
+                    min={-999999999.99}
+                    max={999999999.99}
+                    step={0.01}
+                    required
+                    type="number"
+                    onChange={(event) =>
+                        setEditor({
+                            ...editor,
+                            closing: event.currentTarget.value === '' ? null : event.currentTarget.valueAsNumber
+                        })
+                    }
+                    value={editor.closing ?? ''}
+                />
+                <Combobox
+                    name="transaction_ids"
+                    label="Cleared transactions"
+                    options={eligibleTransactions.map((entry) => ({
+                        value: String(entry.id),
+                        label: `${entry.date} · ${entry.description} · ${money(transactionAmount(entry))}`
+                    }))}
+                    value={editor.transactionIds}
+                    disabled={!account || !dateValid}
+                    multiple
+                    emptyText=""
+                    onValueChange={(transactionIds) => setEditor({ ...editor, transactionIds })}
+                />
+                <Combobox
+                    name="transfer_ids"
+                    label="Cleared transfers"
+                    options={eligibleTransfers.map((entry) => ({
+                        value: String(entry.id),
+                        label: `${entry.date} · ${entry.description} · ${accountNames.get(entry.source_id)} → ${accountNames.get(entry.destination_id)} · ${money(transferAmount(entry, account.id))}`
+                    }))}
+                    value={editor.transferIds}
+                    disabled={!account || !dateValid}
+                    multiple
+                    emptyText=""
+                    onValueChange={(transferIds) => setEditor({ ...editor, transferIds })}
+                />
+                <Stack gap={2}>
+                    <Stack direction="horizontal" justify="between" gap={3}>
+                        <Text tone="muted">Opening balance</Text>
+                        <Text>{account ? money(opening) : '—'}</Text>
+                    </Stack>
+                    <Stack direction="horizontal" justify="between" gap={3}>
+                        <Text tone="muted">Cleared total</Text>
+                        <Text>{money(cleared)}</Text>
+                    </Stack>
+                    <Stack direction="horizontal" justify="between" gap={3}>
+                        <Text tone="muted">Statement closing</Text>
+                        <Text>{closing === null ? '—' : money(closing)}</Text>
+                    </Stack>
+                    <Stack direction="horizontal" justify="between" gap={3}>
+                        <Text tone="muted">Difference</Text>
+                        <Text>{difference === null ? '—' : money(difference)}</Text>
+                    </Stack>
+                </Stack>
+                {staleSelection && (
+                    <Text>
+                        Some selected movements are no longer eligible. Change the account or date to reset your
+                        selection.
+                    </Text>
+                )}
+                <Stack direction="horizontal" justify="end" gap={2}>
+                    <Button onClick={onClose} variant="outline">
+                        Cancel
+                    </Button>
+                    <Button type="submit" variant="primary" disabled={!canSubmit}>
+                        Complete reconciliation
+                    </Button>
+                </Stack>
+                {form.formState.errors.root?.message && (
+                    <Text tone="destructive" role="alert">
+                        {form.formState.errors.root.message}
+                    </Text>
+                )}
+            </Stack>
+        </Form>
+    );
+}
+
+/** Undoes the latest statement for an account. */
+function UndoReconciliationForm({ undo, accountNames, latestByAccount, onClose }) {
+    const form = useForm(`/api/reconciliations/${undo.id}/void`, { onSuccess: onClose });
+
+    /** Keeps rejected submissions in the form's error state. */
+    async function submit(event) {
+        event.preventDefault();
+        try {
+            await form.submit(new FormData(event.currentTarget));
+        } catch {
+            // The SDK reports failures and stores the message in formState.
+        }
+    }
+
+    return (
+        <Form onSubmit={submit}>
+            <Stack gap={3} inert={form.formState.isSubmitting}>
+                <Stack gap={2}>
+                    <Stack direction="horizontal" justify="between" gap={3}>
+                        <Text tone="muted">Account</Text>
+                        <Text>{accountNames.get(undo.account_id)}</Text>
+                    </Stack>
+                    <Stack direction="horizontal" justify="between" gap={3}>
+                        <Text tone="muted">Statement date</Text>
+                        <Text>{undo.date}</Text>
+                    </Stack>
+                    <Stack direction="horizontal" justify="between" gap={3}>
+                        <Text tone="muted">Closing balance</Text>
+                        <Text>{money(undo.closing_cents)}</Text>
+                    </Stack>
+                </Stack>
+                <Input name="reason" label="Reason" maxLength={500} required type="text" />
+                <Stack direction="horizontal" justify="end" gap={2}>
+                    <Button onClick={onClose} variant="outline">
+                        Cancel
+                    </Button>
+                    <Button
+                        type="submit"
+                        variant="destructive"
+                        disabled={latestByAccount.get(undo.account_id)?.id !== undo.id}
+                    >
+                        Undo reconciliation
+                    </Button>
+                </Stack>
                 {form.formState.errors.root?.message && (
                     <Text tone="destructive" role="alert">
                         {form.formState.errors.root.message}
@@ -45,69 +253,23 @@ function transferAmount(entry, accountId) {
 
 /** Reconciles selected cash movements against a bank statement without changing money. */
 export default function Reconciliation() {
-    const today = new Date().toISOString().slice(0, 10);
     const [reconciliations] = useApi('/api/reconciliations');
     const [accounts] = useApi('/api/accounts');
     const [cashbook] = useApi('/api/transactions');
     const [transfers] = useApi('/api/transfers');
-    const [editor, setEditor] = useState(null);
+    const [isOpen, setIsOpen] = useState(false);
     const [detailId, setDetailId] = useState(null);
     const [undoId, setUndoId] = useState(null);
-    const accountNames = new Map(accounts.map((account) => [account.id, account.name]));
+    const accountNames = new globalThis.Map(accounts.map((account) => [account.id, account.name]));
     const history = [...reconciliations].sort(
         (left, right) => right.date.localeCompare(left.date) || right.id - left.id
     );
-    const latestByAccount = new Map();
+    const latestByAccount = new globalThis.Map();
     for (const record of history) {
         if (!record.voided_at && !latestByAccount.has(record.account_id)) {
             latestByAccount.set(record.account_id, record);
         }
     }
-    const account = accounts.find((record) => String(record.id) === editor?.account);
-    const latest = account ? latestByAccount.get(account.id) : null;
-    const opening = latest?.closing_cents ?? account?.opening_cents ?? 0;
-    const minimumDate = latest
-        ? new Date(Date.parse(`${latest.date}T00:00:00Z`) + 86400000).toISOString().slice(0, 10)
-        : undefined;
-    const dateValid = Boolean(editor?.date && editor.date <= today && (!latest || editor.date > latest.date));
-    const active = reconciliations.filter((record) => !record.voided_at && record.account_id === account?.id);
-    const clearedTransactions = new Set(active.flatMap((record) => record.transaction_ids));
-    const clearedTransfers = new Set(active.flatMap((record) => record.transfer_ids));
-    const eligibleTransactions = cashbook.entries.filter(
-        (entry) =>
-            account &&
-            dateValid &&
-            entry.account_id === account.id &&
-            !entry.voided_at &&
-            entry.date <= editor.date &&
-            !clearedTransactions.has(entry.id)
-    );
-    const eligibleTransfers = transfers.filter(
-        (entry) =>
-            account &&
-            dateValid &&
-            (entry.source_id === account.id || entry.destination_id === account.id) &&
-            !entry.voided_at &&
-            entry.date <= editor.date &&
-            !clearedTransfers.has(entry.id)
-    );
-    const selectedTransactions = eligibleTransactions.filter((entry) =>
-        editor.transactionIds.includes(String(entry.id))
-    );
-    const selectedTransfers = eligibleTransfers.filter((entry) => editor.transferIds.includes(String(entry.id)));
-    const staleSelection = Boolean(
-        editor &&
-        (selectedTransactions.length !== editor.transactionIds.length ||
-            selectedTransfers.length !== editor.transferIds.length)
-    );
-    const cleared =
-        selectedTransactions.reduce((total, entry) => total + transactionAmount(entry), 0) +
-        selectedTransfers.reduce((total, entry) => total + transferAmount(entry, account.id), 0);
-    const closing = editor?.closing === null || !editor ? null : Math.round(editor.closing * 100);
-    const difference = closing === null ? null : closing - opening - cleared;
-    const canSubmit = Boolean(
-        account && dateValid && Number.isSafeInteger(closing) && difference === 0 && !staleSelection
-    );
     const detail = reconciliations.find((record) => record.id === detailId);
     const undo = reconciliations.find((record) => record.id === undoId);
     const detailEntries = detail
@@ -140,20 +302,7 @@ export default function Reconciliation() {
                     <Link href="/banking" variant="outline">
                         Banking
                     </Link>
-                    <Button
-                        variant="primary"
-                        disabled={accounts.length === 0}
-                        onClick={() =>
-                            setEditor({
-                                requestId: crypto.randomUUID(),
-                                account: accounts.length === 1 ? String(accounts[0].id) : null,
-                                date: undefined,
-                                closing: null,
-                                transactionIds: [],
-                                transferIds: []
-                            })
-                        }
-                    >
+                    <Button variant="primary" disabled={accounts.length === 0} onClick={() => setIsOpen(true)}>
                         Reconcile statement
                     </Button>
                 </Stack>
@@ -197,123 +346,17 @@ export default function Reconciliation() {
                     ))}
                 </TableBody>
             </Table>
-            <Dialog
-                title="Reconcile statement"
-                onOpenChange={(open) => {
-                    if (!open) setEditor(null);
-                }}
-                open={editor !== null}
-            >
-                {editor !== null && (
-                    <SubmissionForm
-                        action={`/api/reconciliations?request_id=${editor.requestId}`}
-                        onSuccess={() => setEditor(null)}
-                    >
-                        <Select
-                            name="account_id"
-                            label="Account"
-                            options={accounts.map((record) => ({ value: String(record.id), label: record.name }))}
-                            value={editor.account}
-                            required
-                            onValueChange={(account) =>
-                                setEditor({ ...editor, account, transactionIds: [], transferIds: [] })
-                            }
-                        />
-                        <Input
-                            name="date"
-                            label="Statement date"
-                            min={minimumDate}
-                            max={today}
-                            required
-                            type="date"
-                            onChange={(event) =>
-                                setEditor({
-                                    ...editor,
-                                    date: event.currentTarget.value,
-                                    transactionIds: [],
-                                    transferIds: []
-                                })
-                            }
-                            value={editor.date ?? ''}
-                        />
-                        {editor.date && !dateValid && (
-                            <Text>Choose a statement date after the previous statement and no later than today.</Text>
-                        )}
-                        <Input
-                            name="closing"
-                            label="Statement closing balance"
-                            min={-999999999.99}
-                            max={999999999.99}
-                            step={0.01}
-                            required
-                            type="number"
-                            onChange={(event) =>
-                                setEditor({
-                                    ...editor,
-                                    closing: event.currentTarget.value === '' ? null : event.currentTarget.valueAsNumber
-                                })
-                            }
-                            value={editor.closing ?? ''}
-                        />
-                        <Combobox
-                            name="transaction_ids"
-                            label="Cleared transactions"
-                            options={eligibleTransactions.map((entry) => ({
-                                value: String(entry.id),
-                                label: `${entry.date} · ${entry.description} · ${money(transactionAmount(entry))}`
-                            }))}
-                            value={editor.transactionIds}
-                            disabled={!account || !dateValid}
-                            multiple
-                            emptyText=""
-                            onValueChange={(transactionIds) => setEditor({ ...editor, transactionIds })}
-                        />
-                        <Combobox
-                            name="transfer_ids"
-                            label="Cleared transfers"
-                            options={eligibleTransfers.map((entry) => ({
-                                value: String(entry.id),
-                                label: `${entry.date} · ${entry.description} · ${accountNames.get(entry.source_id)} → ${accountNames.get(entry.destination_id)} · ${money(transferAmount(entry, account.id))}`
-                            }))}
-                            value={editor.transferIds}
-                            disabled={!account || !dateValid}
-                            multiple
-                            emptyText=""
-                            onValueChange={(transferIds) => setEditor({ ...editor, transferIds })}
-                        />
-                        <Stack gap={2}>
-                            <Stack direction="horizontal" justify="between" gap={3}>
-                                <Text tone="muted">Opening balance</Text>
-                                <Text>{account ? money(opening) : '—'}</Text>
-                            </Stack>
-                            <Stack direction="horizontal" justify="between" gap={3}>
-                                <Text tone="muted">Cleared total</Text>
-                                <Text>{money(cleared)}</Text>
-                            </Stack>
-                            <Stack direction="horizontal" justify="between" gap={3}>
-                                <Text tone="muted">Statement closing</Text>
-                                <Text>{closing === null ? '—' : money(closing)}</Text>
-                            </Stack>
-                            <Stack direction="horizontal" justify="between" gap={3}>
-                                <Text tone="muted">Difference</Text>
-                                <Text>{difference === null ? '—' : money(difference)}</Text>
-                            </Stack>
-                        </Stack>
-                        {staleSelection && (
-                            <Text>
-                                Some selected movements are no longer eligible. Change the account or date to reset your
-                                selection.
-                            </Text>
-                        )}
-                        <Stack direction="horizontal" justify="end" gap={2}>
-                            <Button onClick={() => setEditor(null)} variant="outline">
-                                Cancel
-                            </Button>
-                            <Button type="submit" variant="primary" disabled={!canSubmit}>
-                                Complete reconciliation
-                            </Button>
-                        </Stack>
-                    </SubmissionForm>
+            <Dialog title="Reconcile statement" onOpenChange={setIsOpen} open={isOpen}>
+                {isOpen && (
+                    <ReconciliationForm
+                        accounts={accounts}
+                        reconciliations={reconciliations}
+                        cashbook={cashbook}
+                        transfers={transfers}
+                        latestByAccount={latestByAccount}
+                        accountNames={accountNames}
+                        onClose={() => setIsOpen(false)}
+                    />
                 )}
             </Dialog>
             <Dialog
@@ -391,35 +434,12 @@ export default function Reconciliation() {
                 open={undo !== undefined}
             >
                 {undo && (
-                    <SubmissionForm action={`/api/reconciliations/${undo.id}/void`} onSuccess={() => setUndoId(null)}>
-                        <Stack gap={2}>
-                            <Stack direction="horizontal" justify="between" gap={3}>
-                                <Text tone="muted">Account</Text>
-                                <Text>{accountNames.get(undo.account_id)}</Text>
-                            </Stack>
-                            <Stack direction="horizontal" justify="between" gap={3}>
-                                <Text tone="muted">Statement date</Text>
-                                <Text>{undo.date}</Text>
-                            </Stack>
-                            <Stack direction="horizontal" justify="between" gap={3}>
-                                <Text tone="muted">Closing balance</Text>
-                                <Text>{money(undo.closing_cents)}</Text>
-                            </Stack>
-                        </Stack>
-                        <Input name="reason" label="Reason" maxLength={500} required type="text" />
-                        <Stack direction="horizontal" justify="end" gap={2}>
-                            <Button onClick={() => setUndoId(null)} variant="outline">
-                                Cancel
-                            </Button>
-                            <Button
-                                type="submit"
-                                variant="destructive"
-                                disabled={latestByAccount.get(undo.account_id)?.id !== undo.id}
-                            >
-                                Undo reconciliation
-                            </Button>
-                        </Stack>
-                    </SubmissionForm>
+                    <UndoReconciliationForm
+                        undo={undo}
+                        accountNames={accountNames}
+                        latestByAccount={latestByAccount}
+                        onClose={() => setUndoId(null)}
+                    />
                 )}
             </Dialog>
         </Stack>

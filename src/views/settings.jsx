@@ -1,8 +1,6 @@
-/** Submits native fields through the scoped SDK and retains failed drafts.
- * @param {{ action: string, onSuccess: () => void, children?: ViewNode }} props
- */
-function SubmissionForm({ action, onSuccess, children }) {
-    const form = useForm(action, { onSuccess });
+/** Adds a bank account. */
+function AccountForm({ onClose }) {
+    const form = useForm('/api/accounts', { onSuccess: onClose });
 
     /** Keeps rejected submissions in the form's error state. */
     async function submit(event) {
@@ -17,7 +15,61 @@ function SubmissionForm({ action, onSuccess, children }) {
     return (
         <Form onSubmit={submit}>
             <Stack gap={3} inert={form.formState.isSubmitting}>
-                {children}
+                <Input name="name" label="Account name" maxLength={100} required type="text" />
+                <Input
+                    name="opening"
+                    label="Opening balance"
+                    defaultValue={0}
+                    min={-999999999.99}
+                    max={999999999.99}
+                    step={0.01}
+                    required
+                    type="number"
+                />
+                <Stack direction="horizontal" justify="end" gap={2}>
+                    <Button onClick={onClose} variant="outline">
+                        Cancel
+                    </Button>
+                    <Button type="submit" variant="primary">
+                        Add account
+                    </Button>
+                </Stack>
+                {form.formState.errors.root?.message && (
+                    <Text tone="destructive" role="alert">
+                        {form.formState.errors.root.message}
+                    </Text>
+                )}
+            </Stack>
+        </Form>
+    );
+}
+
+/** Adds a cash reporting category. */
+function CategoryForm({ onClose }) {
+    const form = useForm('/api/categories', { onSuccess: onClose });
+
+    /** Keeps rejected submissions in the form's error state. */
+    async function submit(event) {
+        event.preventDefault();
+        try {
+            await form.submit(new FormData(event.currentTarget));
+        } catch {
+            // The SDK reports failures and stores the message in formState.
+        }
+    }
+
+    return (
+        <Form onSubmit={submit}>
+            <Stack gap={3} inert={form.formState.isSubmitting}>
+                <Input name="name" label="Category name" maxLength={100} required type="text" />
+                <Stack direction="horizontal" justify="end" gap={2}>
+                    <Button onClick={onClose} variant="outline">
+                        Cancel
+                    </Button>
+                    <Button type="submit" variant="primary">
+                        Add category
+                    </Button>
+                </Stack>
                 {form.formState.errors.root?.message && (
                     <Text tone="destructive" role="alert">
                         {form.formState.errors.root.message}
@@ -73,38 +125,7 @@ export default function Settings() {
                                             </TableBody>
                                         </Table>
                                         <Dialog title="Add account" onOpenChange={setAccountOpen} open={accountOpen}>
-                                            {accountOpen && (
-                                                <SubmissionForm
-                                                    action="/api/accounts"
-                                                    onSuccess={() => setAccountOpen(false)}
-                                                >
-                                                    <Input
-                                                        name="name"
-                                                        label="Account name"
-                                                        maxLength={100}
-                                                        required
-                                                        type="text"
-                                                    />
-                                                    <Input
-                                                        name="opening"
-                                                        label="Opening balance"
-                                                        defaultValue={0}
-                                                        min={-999999999.99}
-                                                        max={999999999.99}
-                                                        step={0.01}
-                                                        required
-                                                        type="number"
-                                                    />
-                                                    <Stack direction="horizontal" justify="end" gap={2}>
-                                                        <Button onClick={() => setAccountOpen(false)} variant="outline">
-                                                            Cancel
-                                                        </Button>
-                                                        <Button type="submit" variant="primary">
-                                                            Add account
-                                                        </Button>
-                                                    </Stack>
-                                                </SubmissionForm>
-                                            )}
+                                            {accountOpen && <AccountForm onClose={() => setAccountOpen(false)} />}
                                         </Dialog>
                                     </Stack>
                                 )
@@ -141,31 +162,7 @@ export default function Settings() {
                                             </TableBody>
                                         </Table>
                                         <Dialog title="Add category" onOpenChange={setCategoryOpen} open={categoryOpen}>
-                                            {categoryOpen && (
-                                                <SubmissionForm
-                                                    action="/api/categories"
-                                                    onSuccess={() => setCategoryOpen(false)}
-                                                >
-                                                    <Input
-                                                        name="name"
-                                                        label="Category name"
-                                                        maxLength={100}
-                                                        required
-                                                        type="text"
-                                                    />
-                                                    <Stack direction="horizontal" justify="end" gap={2}>
-                                                        <Button
-                                                            onClick={() => setCategoryOpen(false)}
-                                                            variant="outline"
-                                                        >
-                                                            Cancel
-                                                        </Button>
-                                                        <Button type="submit" variant="primary">
-                                                            Add category
-                                                        </Button>
-                                                    </Stack>
-                                                </SubmissionForm>
-                                            )}
+                                            {categoryOpen && <CategoryForm onClose={() => setCategoryOpen(false)} />}
                                         </Dialog>
                                     </Stack>
                                 )

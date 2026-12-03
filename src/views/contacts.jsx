@@ -1,8 +1,9 @@
-/** Submits native fields through the scoped SDK and retains failed drafts.
- * @param {{ action: string, method?: 'POST' | 'PUT', onSuccess: () => void, children?: ViewNode }} props
- */
-function SubmissionForm({ action, method = 'POST', onSuccess, children }) {
-    const form = useForm(action, { method, onSuccess });
+/** Creates or updates a contact. */
+function ContactForm({ contact, roleLabels, onClose }) {
+    const form = useForm(contact ? `/api/contacts/${contact.id}` : '/api/contacts', {
+        method: contact ? 'PUT' : 'POST',
+        onSuccess: onClose
+    });
 
     /** Keeps rejected submissions in the form's error state. */
     async function submit(event) {
@@ -17,7 +18,75 @@ function SubmissionForm({ action, method = 'POST', onSuccess, children }) {
     return (
         <Form onSubmit={submit}>
             <Stack gap={3} inert={form.formState.isSubmitting}>
-                {children}
+                <Input
+                    name="name"
+                    label="Name"
+                    defaultValue={contact?.name ?? ''}
+                    maxLength={255}
+                    required
+                    type="text"
+                />
+                <Select
+                    name="role"
+                    label="Type"
+                    defaultValue={contact?.role ?? 'customer'}
+                    options={Object.entries(roleLabels).map(([value, label]) => ({ value, label }))}
+                    required
+                />
+                <Input name="email" label="Email" type="email" defaultValue={contact?.email ?? ''} maxLength={254} />
+                <Input name="tax_id" label="Tax ID" defaultValue={contact?.tax_id ?? ''} maxLength={100} type="text" />
+                <Textarea
+                    name="billing_address"
+                    label="Billing address"
+                    defaultValue={contact?.billing_address ?? ''}
+                    maxLength={2000}
+                />
+                <Stack direction="horizontal" justify="end" gap={2}>
+                    <Button onClick={onClose} variant="outline">
+                        Cancel
+                    </Button>
+                    <Button type="submit" variant="primary">
+                        Save contact
+                    </Button>
+                </Stack>
+                {form.formState.errors.root?.message && (
+                    <Text tone="destructive" role="alert">
+                        {form.formState.errors.root.message}
+                    </Text>
+                )}
+            </Stack>
+        </Form>
+    );
+}
+
+/** Archives or restores a contact. */
+function ContactStatusForm({ contact, onClose }) {
+    const form = useForm(`/api/contacts/${contact.id}/${contact.archived_at ? 'restore' : 'archive'}`, {
+        onSuccess: onClose
+    });
+
+    /** Keeps rejected submissions in the form's error state. */
+    async function submit(event) {
+        event.preventDefault();
+        try {
+            await form.submit(new FormData(event.currentTarget));
+        } catch {
+            // The SDK reports failures and stores the message in formState.
+        }
+    }
+
+    return (
+        <Form onSubmit={submit}>
+            <Stack gap={3} inert={form.formState.isSubmitting}>
+                <Text>{contact.name}</Text>
+                <Stack direction="horizontal" justify="end" gap={2}>
+                    <Button onClick={onClose} variant="outline">
+                        Cancel
+                    </Button>
+                    <Button type="submit" variant="primary">
+                        {contact.archived_at ? 'Restore contact' : 'Archive contact'}
+                    </Button>
+                </Stack>
                 {form.formState.errors.root?.message && (
                     <Text tone="destructive" role="alert">
                         {form.formState.errors.root.message}
@@ -109,55 +178,7 @@ export default function Contacts() {
                 open={editor !== null}
             >
                 {editor !== null && (
-                    <SubmissionForm
-                        action={editor.contact ? `/api/contacts/${editor.contact.id}` : '/api/contacts'}
-                        method={editor.contact ? 'PUT' : 'POST'}
-                        onSuccess={() => setEditor(null)}
-                    >
-                        <Input
-                            name="name"
-                            label="Name"
-                            defaultValue={editor.contact?.name ?? ''}
-                            maxLength={255}
-                            required
-                            type="text"
-                        />
-                        <Select
-                            name="role"
-                            label="Type"
-                            defaultValue={editor.contact?.role ?? 'customer'}
-                            options={Object.entries(roleLabels).map(([value, label]) => ({ value, label }))}
-                            required
-                        />
-                        <Input
-                            name="email"
-                            label="Email"
-                            type="email"
-                            defaultValue={editor.contact?.email ?? ''}
-                            maxLength={254}
-                        />
-                        <Input
-                            name="tax_id"
-                            label="Tax ID"
-                            defaultValue={editor.contact?.tax_id ?? ''}
-                            maxLength={100}
-                            type="text"
-                        />
-                        <Textarea
-                            name="billing_address"
-                            label="Billing address"
-                            defaultValue={editor.contact?.billing_address ?? ''}
-                            maxLength={2000}
-                        />
-                        <Stack direction="horizontal" justify="end" gap={2}>
-                            <Button onClick={() => setEditor(null)} variant="outline">
-                                Cancel
-                            </Button>
-                            <Button type="submit" variant="primary">
-                                Save contact
-                            </Button>
-                        </Stack>
-                    </SubmissionForm>
+                    <ContactForm contact={editor.contact} roleLabels={roleLabels} onClose={() => setEditor(null)} />
                 )}
             </Dialog>
             <Dialog
@@ -168,20 +189,7 @@ export default function Contacts() {
                 open={statusContact !== null}
             >
                 {statusContact !== null && (
-                    <SubmissionForm
-                        action={`/api/contacts/${statusContact.id}/${statusContact.archived_at ? 'restore' : 'archive'}`}
-                        onSuccess={() => setStatusContact(null)}
-                    >
-                        <Text>{statusContact.name}</Text>
-                        <Stack direction="horizontal" justify="end" gap={2}>
-                            <Button onClick={() => setStatusContact(null)} variant="outline">
-                                Cancel
-                            </Button>
-                            <Button type="submit" variant="primary">
-                                {statusContact.archived_at ? 'Restore contact' : 'Archive contact'}
-                            </Button>
-                        </Stack>
-                    </SubmissionForm>
+                    <ContactStatusForm contact={statusContact} onClose={() => setStatusContact(null)} />
                 )}
             </Dialog>
         </Stack>
