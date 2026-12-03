@@ -1,3 +1,33 @@
+/** Submits native fields through the scoped SDK and retains failed drafts.
+ * @param {{ action: string, onSuccess: () => void, children?: ViewNode }} props
+ */
+function SubmissionForm({ action, onSuccess, children }) {
+    const form = useForm(action, { onSuccess });
+
+    /** Keeps rejected submissions in the form's error state. */
+    async function submit(event) {
+        event.preventDefault();
+        try {
+            await form.submit(new FormData(event.currentTarget));
+        } catch {
+            // The SDK reports failures and stores the message in formState.
+        }
+    }
+
+    return (
+        <Form onSubmit={submit}>
+            <Stack gap={3} inert={form.formState.isSubmitting}>
+                {children}
+                {form.formState.errors.root?.message && (
+                    <Text tone="destructive" role="alert">
+                        {form.formState.errors.root.message}
+                    </Text>
+                )}
+            </Stack>
+        </Form>
+    );
+}
+
 /** Lists external transactions and internal transfers in one cash activity table. */
 export default function Banking() {
     const today = new Date().toISOString().slice(0, 10);
@@ -13,145 +43,326 @@ export default function Banking() {
     const accountOptions = accounts.map((account) => ({ value: String(account.id), label: account.name }));
     const accountNames = new Map(accounts.map((account) => [account.id, account.name]));
     const categoryNames = new Map(categories.map((category) => [category.id, category.name]));
-    const categoryOptions = [{ value: '', label: 'Uncategorized' }, ...categories.map((category) => ({ value: String(category.id), label: category.name }))];
+    const categoryOptions = [
+        { value: '', label: 'Uncategorized' },
+        ...categories.map((category) => ({ value: String(category.id), label: category.name }))
+    ];
     const entries = [
         ...cashbook.entries.map((record) => ({ id: `transaction-${record.id}`, kind: 'transaction', record })),
-        ...transfers.map((record) => ({ id: `transfer-${record.id}`, kind: 'transfer', record })),
-    ].sort((left, right) => (
-        right.record.date.localeCompare(left.record.date)
-        || right.record.id - left.record.id
-        || left.kind.localeCompare(right.kind)
-    ));
-
+        ...transfers.map((record) => ({ id: `transfer-${record.id}`, kind: 'transfer', record }))
+    ].sort(
+        (left, right) =>
+            right.record.date.localeCompare(left.record.date) ||
+            right.record.id - left.record.id ||
+            left.kind.localeCompare(right.kind)
+    );
     return (
         <Stack gap={4} paddingInline={8} paddingBlock={2}>
             <Stack direction="horizontal" align="center" justify="between" gap={3}>
                 <Heading level={1}>Money in / out</Heading>
                 <Stack direction="horizontal" gap={2}>
-                    <Button label="Reconcile" href="/reconciliation" />
-                    <Button label="Transfer money" disabled={accounts.length < 2} onClick={() => setTransferRequest(crypto.randomUUID())} />
-                    <Button label="Add transaction" icon="plus" variant="primary" disabled={accounts.length === 0} onClick={() => setTransactionRequest(crypto.randomUUID())} />
+                    <Link href="/reconciliation" variant="outline">
+                        Reconcile
+                    </Link>
+                    <Button
+                        disabled={accounts.length < 2}
+                        onClick={() => setTransferRequest(crypto.randomUUID())}
+                        variant="outline"
+                    >
+                        Transfer money
+                    </Button>
+                    <Button
+                        variant="primary"
+                        disabled={accounts.length === 0}
+                        onClick={() => setTransactionRequest(crypto.randomUUID())}
+                    >
+                        <Icon icon="plus" />
+                        Add transaction
+                    </Button>
                 </Stack>
             </Stack>
-            <Table
-                data={entries}
-                columns={[
-                    { key: 'date', header: 'Date', renderCell: ({ record }) => record.date },
-                    { key: 'kind', header: 'Type', renderCell: ({ kind, record }) => kind === 'transfer' ? 'Transfer' : record.direction === 'in' ? 'Money in' : 'Money out' },
-                    {
-                        key: 'account',
-                        header: 'Account',
-                        renderCell: ({ kind, record }) => kind === 'transfer'
-                            ? `${accountNames.get(record.source_id)} → ${accountNames.get(record.destination_id)}`
-                            : accountNames.get(record.account_id),
-                    },
-                    { key: 'description', header: 'Description', renderCell: ({ record }) => record.description },
-                    {
-                        key: 'category', header: 'Category', renderCell: ({ kind, record }) => kind === 'transfer' ? '—' : (
-                            <Stack direction="horizontal" align="center" gap={2}>
-                                <Text>{categoryNames.get(record.category_id) || 'Uncategorized'}</Text>
-                                {!record.voided_at && <Button label="Categorize" onClick={() => setCategoryTransaction(record)} />}
-                            </Stack>
-                        ),
-                    },
-                    { key: 'amount_cents', header: 'Amount', renderCell: ({ record }) => (record.amount_cents / 100).toFixed(2) },
-                    { key: 'status', header: 'Status', renderCell: ({ record }) => record.voided_at ? 'Voided' : 'Recorded' },
-                    { key: 'void_reason', header: 'Void reason', renderCell: ({ record }) => record.void_reason || '—' },
-                    {
-                        key: 'void',
-                        header: 'Correction',
-                        renderCell: ({ kind, record }) => record.voided_at ? null : (
-                            <Button
-                                label={kind === 'transfer' ? 'Void transfer' : 'Void'}
-                                variant="destructive"
-                                onClick={() => kind === 'transfer' ? setVoidTransfer(record) : setVoidTransaction(record)}
-                            />
-                        ),
-                    },
-                ]}
-            />
-            <Dialog title="Add transaction" isOpen={transactionRequest !== null} onOpenChange={(open) => { if (!open) setTransactionRequest(null); }}>
+            <Table>
+                <TableHeader>
+                    <TableRow>
+                        <TableHead scope="col">Date</TableHead>
+                        <TableHead scope="col">Type</TableHead>
+                        <TableHead scope="col">Account</TableHead>
+                        <TableHead scope="col">Description</TableHead>
+                        <TableHead scope="col">Category</TableHead>
+                        <TableHead scope="col">Amount</TableHead>
+                        <TableHead scope="col">Status</TableHead>
+                        <TableHead scope="col">Void reason</TableHead>
+                        <TableHead scope="col">Correction</TableHead>
+                    </TableRow>
+                </TableHeader>
+                <TableBody>
+                    {entries.map((row) => (
+                        <TableRow key={row.id}>
+                            <TableCell>{row.record.date}</TableCell>
+                            <TableCell>
+                                {row.kind === 'transfer'
+                                    ? 'Transfer'
+                                    : row.record.direction === 'in'
+                                      ? 'Money in'
+                                      : 'Money out'}
+                            </TableCell>
+                            <TableCell>
+                                {row.kind === 'transfer'
+                                    ? `${accountNames.get(row.record.source_id)} → ${accountNames.get(row.record.destination_id)}`
+                                    : accountNames.get(row.record.account_id)}
+                            </TableCell>
+                            <TableCell>{row.record.description}</TableCell>
+                            <TableCell>
+                                {row.kind === 'transfer' ? (
+                                    '—'
+                                ) : (
+                                    <Stack direction="horizontal" align="center" gap={2}>
+                                        <Text>{categoryNames.get(row.record.category_id) || 'Uncategorized'}</Text>
+                                        {!row.record.voided_at && (
+                                            <Button
+                                                onClick={() => setCategoryTransaction(row.record)}
+                                                variant="outline"
+                                            >
+                                                Categorize
+                                            </Button>
+                                        )}
+                                    </Stack>
+                                )}
+                            </TableCell>
+                            <TableCell>{(row.record.amount_cents / 100).toFixed(2)}</TableCell>
+                            <TableCell>{row.record.voided_at ? 'Voided' : 'Recorded'}</TableCell>
+                            <TableCell>{row.record.void_reason || '—'}</TableCell>
+                            <TableCell>
+                                {row.record.voided_at ? null : (
+                                    <Button
+                                        variant="destructive"
+                                        onClick={() =>
+                                            row.kind === 'transfer'
+                                                ? setVoidTransfer(row.record)
+                                                : setVoidTransaction(row.record)
+                                        }
+                                    >
+                                        {row.kind === 'transfer' ? 'Void transfer' : 'Void'}
+                                    </Button>
+                                )}
+                            </TableCell>
+                        </TableRow>
+                    ))}
+                </TableBody>
+            </Table>
+            <Dialog
+                title="Add transaction"
+                onOpenChange={(open) => {
+                    if (!open) setTransactionRequest(null);
+                }}
+                open={transactionRequest !== null}
+            >
                 {transactionRequest !== null && (
-                    <Form action={`/api/transactions?request_id=${transactionRequest}`} onSuccess={() => setTransactionRequest(null)}>
-                        <DateInput name="date" label="Date" max={today} required />
-                        <Selector name="account_id" label="Account" options={accountOptions} defaultValue={accounts.length === 1 ? String(accounts[0].id) : undefined} required />
-                        <TextInput name="description" label="Description" maxLength={255} required />
-                        <Selector name="category_id" label="Category" options={categoryOptions} defaultValue="" />
-                        <Selector
-                            name="direction"
-                            label="Direction"
-                            options={[{ value: 'in', label: 'Money in' }, { value: 'out', label: 'Money out' }]}
+                    <SubmissionForm
+                        action={`/api/transactions?request_id=${transactionRequest}`}
+                        onSuccess={() => setTransactionRequest(null)}
+                    >
+                        <Input name="date" label="Date" max={today} required type="date" />
+                        <Select
+                            name="account_id"
+                            label="Account"
+                            options={accountOptions}
+                            defaultValue={accounts.length === 1 ? String(accounts[0].id) : undefined}
                             required
                         />
-                        <NumberInput name="amount" label="Amount" min={0.01} max={999999999.99} step={0.01} required />
+                        <Input name="description" label="Description" maxLength={255} required type="text" />
+                        <Select name="category_id" label="Category" options={categoryOptions} defaultValue="" />
+                        <Select
+                            name="direction"
+                            label="Direction"
+                            options={[
+                                { value: 'in', label: 'Money in' },
+                                { value: 'out', label: 'Money out' }
+                            ]}
+                            required
+                        />
+                        <Input
+                            name="amount"
+                            label="Amount"
+                            min={0.01}
+                            max={999999999.99}
+                            step={0.01}
+                            required
+                            type="number"
+                        />
                         <Stack direction="horizontal" justify="end" gap={2}>
-                            <Button label="Cancel" onClick={() => setTransactionRequest(null)} />
-                            <Button label="Save transaction" type="submit" variant="primary" />
+                            <Button onClick={() => setTransactionRequest(null)} variant="outline">
+                                Cancel
+                            </Button>
+                            <Button type="submit" variant="primary">
+                                Save transaction
+                            </Button>
                         </Stack>
-                    </Form>
+                    </SubmissionForm>
                 )}
             </Dialog>
-            <Dialog title="Void transaction" isOpen={voidTransaction !== null} onOpenChange={(open) => { if (!open) setVoidTransaction(null); }}>
+            <Dialog
+                title="Void transaction"
+                onOpenChange={(open) => {
+                    if (!open) setVoidTransaction(null);
+                }}
+                open={voidTransaction !== null}
+            >
                 {voidTransaction !== null && (
-                    <Form action={`/api/transactions/${voidTransaction.id}/void`} onSuccess={() => setVoidTransaction(null)}>
-                        <MetadataList>
-                            <MetadataListItem label="Date">{voidTransaction.date}</MetadataListItem>
-                            <MetadataListItem label="Description">{voidTransaction.description}</MetadataListItem>
-                            <MetadataListItem label="Amount">{(voidTransaction.amount_cents / 100).toFixed(2)}</MetadataListItem>
-                        </MetadataList>
-                        <TextInput name="reason" label="Reason" maxLength={500} required />
-                        <Stack direction="horizontal" justify="end" gap={2}>
-                            <Button label="Cancel" onClick={() => setVoidTransaction(null)} />
-                            <Button label="Void transaction" type="submit" variant="destructive" />
+                    <SubmissionForm
+                        action={`/api/transactions/${voidTransaction.id}/void`}
+                        onSuccess={() => setVoidTransaction(null)}
+                    >
+                        <Stack gap={2}>
+                            <Stack direction="horizontal" justify="between" gap={3}>
+                                <Text tone="muted">Date</Text>
+                                <Text>{voidTransaction.date}</Text>
+                            </Stack>
+                            <Stack direction="horizontal" justify="between" gap={3}>
+                                <Text tone="muted">Description</Text>
+                                <Text>{voidTransaction.description}</Text>
+                            </Stack>
+                            <Stack direction="horizontal" justify="between" gap={3}>
+                                <Text tone="muted">Amount</Text>
+                                <Text>{(voidTransaction.amount_cents / 100).toFixed(2)}</Text>
+                            </Stack>
                         </Stack>
-                    </Form>
+                        <Input name="reason" label="Reason" maxLength={500} required type="text" />
+                        <Stack direction="horizontal" justify="end" gap={2}>
+                            <Button onClick={() => setVoidTransaction(null)} variant="outline">
+                                Cancel
+                            </Button>
+                            <Button type="submit" variant="destructive">
+                                Void transaction
+                            </Button>
+                        </Stack>
+                    </SubmissionForm>
                 )}
             </Dialog>
-            <Dialog title="Transfer money" isOpen={transferRequest !== null} onOpenChange={(open) => { if (!open) setTransferRequest(null); }}>
+            <Dialog
+                title="Transfer money"
+                onOpenChange={(open) => {
+                    if (!open) setTransferRequest(null);
+                }}
+                open={transferRequest !== null}
+            >
                 {transferRequest !== null && (
-                    <Form action={`/api/transfers?request_id=${transferRequest}`} onSuccess={() => setTransferRequest(null)}>
-                        <DateInput name="date" label="Date" max={today} required />
-                        <Selector name="source_id" label="From account" options={accountOptions} required />
-                        <Selector name="destination_id" label="To account" options={accountOptions} required />
-                        <TextInput name="description" label="Description" defaultValue="Internal transfer" maxLength={255} required />
-                        <NumberInput name="amount" label="Amount" min={0.01} max={999999999.99} step={0.01} required />
+                    <SubmissionForm
+                        action={`/api/transfers?request_id=${transferRequest}`}
+                        onSuccess={() => setTransferRequest(null)}
+                    >
+                        <Input name="date" label="Date" max={today} required type="date" />
+                        <Select name="source_id" label="From account" options={accountOptions} required />
+                        <Select name="destination_id" label="To account" options={accountOptions} required />
+                        <Input
+                            name="description"
+                            label="Description"
+                            defaultValue="Internal transfer"
+                            maxLength={255}
+                            required
+                            type="text"
+                        />
+                        <Input
+                            name="amount"
+                            label="Amount"
+                            min={0.01}
+                            max={999999999.99}
+                            step={0.01}
+                            required
+                            type="number"
+                        />
                         <Stack direction="horizontal" justify="end" gap={2}>
-                            <Button label="Cancel" onClick={() => setTransferRequest(null)} />
-                            <Button label="Transfer money" type="submit" variant="primary" />
+                            <Button onClick={() => setTransferRequest(null)} variant="outline">
+                                Cancel
+                            </Button>
+                            <Button type="submit" variant="primary">
+                                Transfer money
+                            </Button>
                         </Stack>
-                    </Form>
+                    </SubmissionForm>
                 )}
             </Dialog>
-            <Dialog title="Void transfer" isOpen={voidTransfer !== null} onOpenChange={(open) => { if (!open) setVoidTransfer(null); }}>
+            <Dialog
+                title="Void transfer"
+                onOpenChange={(open) => {
+                    if (!open) setVoidTransfer(null);
+                }}
+                open={voidTransfer !== null}
+            >
                 {voidTransfer !== null && (
-                    <Form action={`/api/transfers/${voidTransfer.id}/void`} onSuccess={() => setVoidTransfer(null)}>
-                        <MetadataList>
-                            <MetadataListItem label="Date">{voidTransfer.date}</MetadataListItem>
-                            <MetadataListItem label="From account">{accountNames.get(voidTransfer.source_id)}</MetadataListItem>
-                            <MetadataListItem label="To account">{accountNames.get(voidTransfer.destination_id)}</MetadataListItem>
-                            <MetadataListItem label="Amount">{(voidTransfer.amount_cents / 100).toFixed(2)}</MetadataListItem>
-                        </MetadataList>
-                        <TextInput name="reason" label="Reason" maxLength={500} required />
-                        <Stack direction="horizontal" justify="end" gap={2}>
-                            <Button label="Cancel" onClick={() => setVoidTransfer(null)} />
-                            <Button label="Void transfer" type="submit" variant="destructive" />
+                    <SubmissionForm
+                        action={`/api/transfers/${voidTransfer.id}/void`}
+                        onSuccess={() => setVoidTransfer(null)}
+                    >
+                        <Stack gap={2}>
+                            <Stack direction="horizontal" justify="between" gap={3}>
+                                <Text tone="muted">Date</Text>
+                                <Text>{voidTransfer.date}</Text>
+                            </Stack>
+                            <Stack direction="horizontal" justify="between" gap={3}>
+                                <Text tone="muted">From account</Text>
+                                <Text>{accountNames.get(voidTransfer.source_id)}</Text>
+                            </Stack>
+                            <Stack direction="horizontal" justify="between" gap={3}>
+                                <Text tone="muted">To account</Text>
+                                <Text>{accountNames.get(voidTransfer.destination_id)}</Text>
+                            </Stack>
+                            <Stack direction="horizontal" justify="between" gap={3}>
+                                <Text tone="muted">Amount</Text>
+                                <Text>{(voidTransfer.amount_cents / 100).toFixed(2)}</Text>
+                            </Stack>
                         </Stack>
-                    </Form>
+                        <Input name="reason" label="Reason" maxLength={500} required type="text" />
+                        <Stack direction="horizontal" justify="end" gap={2}>
+                            <Button onClick={() => setVoidTransfer(null)} variant="outline">
+                                Cancel
+                            </Button>
+                            <Button type="submit" variant="destructive">
+                                Void transfer
+                            </Button>
+                        </Stack>
+                    </SubmissionForm>
                 )}
             </Dialog>
-            <Dialog title="Categorize transaction" isOpen={categoryTransaction !== null} onOpenChange={(open) => { if (!open) setCategoryTransaction(null); }}>
+            <Dialog
+                title="Categorize transaction"
+                onOpenChange={(open) => {
+                    if (!open) setCategoryTransaction(null);
+                }}
+                open={categoryTransaction !== null}
+            >
                 {categoryTransaction !== null && (
-                    <Form action={`/api/transactions/${categoryTransaction.id}/category`} onSuccess={() => setCategoryTransaction(null)}>
-                        <MetadataList>
-                            <MetadataListItem label="Date">{categoryTransaction.date}</MetadataListItem>
-                            <MetadataListItem label="Description">{categoryTransaction.description}</MetadataListItem>
-                        </MetadataList>
-                        <Selector name="category_id" label="Category" options={categoryOptions} defaultValue={categoryTransaction.category_id === null ? '' : String(categoryTransaction.category_id)} />
-                        <Stack direction="horizontal" justify="end" gap={2}>
-                            <Button label="Cancel" onClick={() => setCategoryTransaction(null)} />
-                            <Button label="Save category" type="submit" variant="primary" />
+                    <SubmissionForm
+                        action={`/api/transactions/${categoryTransaction.id}/category`}
+                        onSuccess={() => setCategoryTransaction(null)}
+                    >
+                        <Stack gap={2}>
+                            <Stack direction="horizontal" justify="between" gap={3}>
+                                <Text tone="muted">Date</Text>
+                                <Text>{categoryTransaction.date}</Text>
+                            </Stack>
+                            <Stack direction="horizontal" justify="between" gap={3}>
+                                <Text tone="muted">Description</Text>
+                                <Text>{categoryTransaction.description}</Text>
+                            </Stack>
                         </Stack>
-                    </Form>
+                        <Select
+                            name="category_id"
+                            label="Category"
+                            options={categoryOptions}
+                            defaultValue={
+                                categoryTransaction.category_id === null ? '' : String(categoryTransaction.category_id)
+                            }
+                        />
+                        <Stack direction="horizontal" justify="end" gap={2}>
+                            <Button onClick={() => setCategoryTransaction(null)} variant="outline">
+                                Cancel
+                            </Button>
+                            <Button type="submit" variant="primary">
+                                Save category
+                            </Button>
+                        </Stack>
+                    </SubmissionForm>
                 )}
             </Dialog>
         </Stack>

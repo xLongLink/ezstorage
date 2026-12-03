@@ -19,28 +19,38 @@ export default function Reports() {
     const [report] = useApi(`/api/reports/cash${suffix}`);
     const accountOptions = [
         { value: '', label: 'All accounts' },
-        ...accounts.map((account) => ({ value: String(account.id), label: account.name })),
+        ...accounts.map((account) => ({ value: String(account.id), label: account.name }))
     ];
     const accountName = applied.account_id
         ? accounts.find((account) => String(account.id) === applied.account_id)?.name || 'Selected account'
         : 'All accounts';
-    const period = applied.from_date && applied.to_date
-        ? `${applied.from_date} – ${applied.to_date}`
-        : applied.from_date
-            ? `From ${applied.from_date}`
-            : applied.to_date
+    const period =
+        applied.from_date && applied.to_date
+            ? `${applied.from_date} – ${applied.to_date}`
+            : applied.from_date
+              ? `From ${applied.from_date}`
+              : applied.to_date
                 ? `Through ${applied.to_date}`
                 : 'All time';
-    const rows = report.categories.map((category) => ({ ...category, id: `category-${category.category_id}`, total: false }));
+    const rows = report.categories.map((category) => ({
+        ...category,
+        id: `category-${category.category_id}`,
+        total: false
+    }));
     if (rows.length > 0) {
         rows.push({
-            id: 'total', category: 'Total', total: true,
+            id: 'total',
+            category: 'Total',
+            total: true,
             total_in_cents: report.total_in_cents,
             total_out_cents: report.total_out_cents,
-            net_cents: report.net_cents,
+            net_cents: report.net_cents
         });
     }
-    const entries = detail === null ? [] : report.entries.filter((entry) => detail.total || entry.category_id === detail.category_id);
+    const entries =
+        detail === null
+            ? []
+            : report.entries.filter((entry) => detail.total || entry.category_id === detail.category_id);
 
     /** Opens a filter draft without changing the displayed report. */
     function openFilters() {
@@ -70,51 +80,124 @@ export default function Reports() {
             <Stack direction="horizontal" align="center" justify="between" gap={3}>
                 <Heading level={1}>Cash summary</Heading>
                 <Stack direction="horizontal" align="center" gap={2}>
-                    <Button label={`Filters · ${accountName} · ${period}`} icon="funnel" onClick={openFilters} />
-                    <Link to={`/api/reports/cash.csv${suffix}`} download="cash-summary.csv">Export CSV</Link>
+                    <Button onClick={openFilters} variant="outline">
+                        <Icon icon="funnel" />
+                        {`Filters · ${accountName} · ${period}`}
+                    </Button>
+                    <Link download="cash-summary.csv" href={`/api/reports/cash.csv${suffix}`}>
+                        Export CSV
+                    </Link>
                 </Stack>
             </Stack>
-            <Table
-                data={rows}
-                columns={[
-                    { key: 'category', header: 'Category', renderCell: (row) => row.total ? <Text weight="semibold">Total</Text> : row.category },
-                    { key: 'total_in_cents', header: 'Money in', align: 'end', renderCell: (row) => formatCents(row.total_in_cents) },
-                    { key: 'total_out_cents', header: 'Money out', align: 'end', renderCell: (row) => formatCents(row.total_out_cents) },
-                    { key: 'net_cents', header: 'Net cash movement', align: 'end', renderCell: (row) => formatCents(row.net_cents) },
-                    { key: 'details', header: 'Details', renderCell: (row) => <Button label="Movements" onClick={() => setDetail(row)} /> },
-                ]}
-            />
-            <Dialog title="Filter cash summary" isOpen={filterOpen} onOpenChange={setFilterOpen}>
+            <Table>
+                <TableHeader>
+                    <TableRow>
+                        <TableHead scope="col">Category</TableHead>
+                        <TableHead scope="col" align="end">
+                            Money in
+                        </TableHead>
+                        <TableHead scope="col" align="end">
+                            Money out
+                        </TableHead>
+                        <TableHead scope="col" align="end">
+                            Net cash movement
+                        </TableHead>
+                        <TableHead scope="col">Details</TableHead>
+                    </TableRow>
+                </TableHeader>
+                <TableBody>
+                    {rows.map((row) => (
+                        <TableRow key={row.id}>
+                            <TableCell>{row.total ? <Text weight="semibold">Total</Text> : row.category}</TableCell>
+                            <TableCell align="end">{formatCents(row.total_in_cents)}</TableCell>
+                            <TableCell align="end">{formatCents(row.total_out_cents)}</TableCell>
+                            <TableCell align="end">{formatCents(row.net_cents)}</TableCell>
+                            <TableCell>
+                                <Button onClick={() => setDetail(row)} variant="outline">
+                                    Movements
+                                </Button>
+                            </TableCell>
+                        </TableRow>
+                    ))}
+                </TableBody>
+            </Table>
+            <Dialog title="Filter cash summary" onOpenChange={setFilterOpen} open={filterOpen}>
                 {filterOpen && (
                     <Stack gap={3}>
-                        <DateInput label="From date" value={draft.from_date || undefined} max={draft.to_date || undefined} onChange={(value) => setDraft({ ...draft, from_date: value || '' })} />
-                        <DateInput label="To date" value={draft.to_date || undefined} min={draft.from_date || undefined} onChange={(value) => setDraft({ ...draft, to_date: value || '' })} />
-                        <Selector label="Account" options={accountOptions} value={draft.account_id} onChange={(value) => setDraft({ ...draft, account_id: value || '' })} />
+                        <Input
+                            label="From date"
+                            max={draft.to_date || undefined}
+                            type="date"
+                            onChange={(event) => setDraft({ ...draft, from_date: event.currentTarget.value || '' })}
+                            value={draft.from_date}
+                        />
+                        <Input
+                            label="To date"
+                            min={draft.from_date || undefined}
+                            type="date"
+                            onChange={(event) => setDraft({ ...draft, to_date: event.currentTarget.value || '' })}
+                            value={draft.to_date}
+                        />
+                        <Select
+                            label="Account"
+                            options={accountOptions}
+                            value={draft.account_id}
+                            onValueChange={(value) => setDraft({ ...draft, account_id: value || '' })}
+                        />
                         {invalidRange && <Text>From date must be on or before To date.</Text>}
                         <Stack direction="horizontal" justify="end" gap={2}>
-                            <Button label="Clear filters" onClick={clearFilters} />
-                            <Button label="Cancel" onClick={() => setFilterOpen(false)} />
-                            <Button label="Apply filters" variant="primary" disabled={invalidRange} onClick={applyFilters} />
+                            <Button onClick={clearFilters} variant="outline">
+                                Clear filters
+                            </Button>
+                            <Button onClick={() => setFilterOpen(false)} variant="outline">
+                                Cancel
+                            </Button>
+                            <Button variant="primary" disabled={invalidRange} onClick={applyFilters}>
+                                Apply filters
+                            </Button>
                         </Stack>
                     </Stack>
                 )}
             </Dialog>
-            <Dialog title={detail?.total ? 'Cash movements' : `Cash movements · ${detail?.category || ''}`} isOpen={detail !== null} onOpenChange={(open) => { if (!open) setDetail(null); }}>
+            <Dialog
+                title={detail?.total ? 'Cash movements' : `Cash movements · ${detail?.category || ''}`}
+                onOpenChange={(open) => {
+                    if (!open) setDetail(null);
+                }}
+                open={detail !== null}
+            >
                 {detail !== null && (
                     <Stack gap={3}>
-                        <Table
-                            data={entries}
-                            columns={[
-                                { key: 'date', header: 'Date' },
-                                { key: 'account', header: 'Account' },
-                                { key: 'category', header: 'Category' },
-                                { key: 'description', header: 'Description' },
-                                { key: 'direction', header: 'Direction', renderCell: (entry) => entry.direction === 'in' ? 'Money in' : 'Money out' },
-                                { key: 'amount_cents', header: 'Amount', align: 'end', renderCell: (entry) => formatCents(entry.amount_cents) },
-                            ]}
-                        />
+                        <Table>
+                            <TableHeader>
+                                <TableRow>
+                                    <TableHead scope="col">Date</TableHead>
+                                    <TableHead scope="col">Account</TableHead>
+                                    <TableHead scope="col">Category</TableHead>
+                                    <TableHead scope="col">Description</TableHead>
+                                    <TableHead scope="col">Direction</TableHead>
+                                    <TableHead scope="col" align="end">
+                                        Amount
+                                    </TableHead>
+                                </TableRow>
+                            </TableHeader>
+                            <TableBody>
+                                {entries.map((row) => (
+                                    <TableRow key={row.id}>
+                                        <TableCell>{row.date}</TableCell>
+                                        <TableCell>{row.account}</TableCell>
+                                        <TableCell>{row.category}</TableCell>
+                                        <TableCell>{row.description}</TableCell>
+                                        <TableCell>{row.direction === 'in' ? 'Money in' : 'Money out'}</TableCell>
+                                        <TableCell align="end">{formatCents(row.amount_cents)}</TableCell>
+                                    </TableRow>
+                                ))}
+                            </TableBody>
+                        </Table>
                         <Stack direction="horizontal" justify="end">
-                            <Button label="Close" onClick={() => setDetail(null)} />
+                            <Button onClick={() => setDetail(null)} variant="outline">
+                                Close
+                            </Button>
                         </Stack>
                     </Stack>
                 )}

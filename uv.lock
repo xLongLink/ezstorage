@@ -382,7 +382,7 @@ dev = [
 requires-dist = [
     { name = "alembic" },
     { name = "fastapi" },
-    { name = "longlink" },
+    { name = "longlink", specifier = ">=0.11.1" },
     { name = "pydantic" },
     { name = "python-multipart" },
     { name = "sqlalchemy" },
@@ -1090,7 +1090,7 @@ wheels = [
 
 [[package]]
 name = "longlink"
-version = "0.9.3"
+version = "0.11.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "aiobotocore" },
@@ -1116,9 +1116,9 @@ dependencies = [
     { name = "uvicorn" },
     { name = "watchfiles" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/35/8b/22f55a49c5657e5e07f819d84908361321446e0a04fa7df241b14ebca633/longlink-0.9.3.tar.gz", hash = "sha256:44db31477600f14f7ed839d9f83b016bf440ae502e53294cde568f6858781c14", size = 6587520, upload-time = "2026-11-08T13:45:52.348Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/a6/0b/3c3c8ba6263c724fe448374b135abd47595a7a5f1da9ed9beb8d5b205664/longlink-0.11.1.tar.gz", hash = "sha256:6ff18a8418fd32144f68217edd22d7d7a547892d5710c35c9f11df6632a6ae94", size = 6253025, upload-time = "2026-12-03T11:43:04.06Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/a6/6b/94d26adc3f1b4b4dfeaff4424eb8592f4fc5ad5e7160fada7a15043c00cc/longlink-0.9.3-py3-none-any.whl", hash = "sha256:378400a8ada10c227ad18ff7e3406572e93f03943962ba36f3660e2b524a7cd8", size = 7153655, upload-time = "2026-11-08T13:45:49.777Z" },
+    { url = "https://files.pythonhosted.org/packages/70/8d/37b60dfc22eb15574c5d4da7cbdd7e70be28898115589ca05fbab1b16ae4/longlink-0.11.1-py3-none-any.whl", hash = "sha256:74a9a4730509cdab940a4a9aeafb5e77dc04906cd82841af30fd5eaac117a0cd", size = 7645876, upload-time = "2026-12-03T11:43:02.197Z" },
 ]
 
 [[package]]

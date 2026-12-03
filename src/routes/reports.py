@@ -1,7 +1,7 @@
-from src import reports
 from typing import Annotated
 from fastapi import Query, Response
 from longlink import Context, APIRouter
+from src.services import reports
 from src.schemas.reports import CashReport, CashReportFilters
 
 router = APIRouter(prefix="/api/reports")

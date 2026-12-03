@@ -1,9 +1,10 @@
 {
     "compilerOptions": {
-        "jsx": "react",
+        "jsx": "preserve",
         "checkJs": false,
         "target": "ES2022",
-        "lib": ["ES2022", "DOM"]
+        "lib": ["ES2022", "DOM"],
+        "skipLibCheck": true
     },
     "include": ["src/views/**/*.jsx", "frontend.d.ts"]
 }
