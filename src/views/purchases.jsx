@@ -52,10 +52,8 @@ function BillForm({ suppliers, onClose }) {
 }
 
 /** Records a bill payment. */
-function BillPaymentForm({ paymentBill, today, accounts, categories, onClose }) {
-    const form = useForm(`/api/bills/${paymentBill.id}/payment?request_id=${paymentBill.request_id}`, {
-        onSuccess: onClose
-    });
+function BillPaymentForm({ paymentBill, requestId, today, accounts, categories, onClose }) {
+    const form = useForm(`/api/bills/${paymentBill.id}/payment?request_id=${requestId}`, { onSuccess: onClose });
 
     /** Keeps rejected submissions in the form's error state. */
     async function submit(event) {
@@ -239,10 +237,12 @@ export default function Purchases() {
     const [cashbook] = useApi('/api/transactions');
     const [unmatches] = useApi('/api/unmatches');
     const [isOpen, setIsOpen] = useState(false);
-    const [paymentBill, setPaymentBill] = useState(null);
-    const [matchBill, setMatchBill] = useState(null);
+    const [paymentContext, setPaymentContext] = useState(null);
+    const [matchBillId, setMatchBillId] = useState(null);
     const [historyBillId, setHistoryBillId] = useState(null);
     const [unmatchPayment, setUnmatchPayment] = useState(null);
+    const paymentBill = bills.find((bill) => bill.id === paymentContext?.id) || null;
+    const matchBill = bills.find((bill) => bill.id === matchBillId) || null;
     const historyBill = bills.find((bill) => bill.id === historyBillId) || null;
     const suppliers = contacts.filter(
         (contact) => contact.archived_at === null && (contact.role === 'supplier' || contact.role === 'both')
@@ -345,12 +345,14 @@ export default function Purchases() {
                             <TableCell>
                                 {row.outstanding_cents === 0 ? null : (
                                     <Stack direction="horizontal" gap={2}>
-                                        <Button onClick={() => setMatchBill(row)} variant="outline">
+                                        <Button onClick={() => setMatchBillId(row.id)} variant="outline">
                                             Match existing payment
                                         </Button>
                                         <Button
                                             disabled={accounts.length === 0 || row.issued_on > today}
-                                            onClick={() => setPaymentBill({ ...row, request_id: crypto.randomUUID() })}
+                                            onClick={() =>
+                                                setPaymentContext({ id: row.id, request_id: crypto.randomUUID() })
+                                            }
                                             variant="outline"
                                         >
                                             Record payment
@@ -368,33 +370,36 @@ export default function Purchases() {
             <Dialog
                 title="Record payment"
                 onOpenChange={(open) => {
-                    if (!open) setPaymentBill(null);
+                    if (!open) setPaymentContext(null);
                 }}
                 open={paymentBill !== null}
             >
                 {paymentBill !== null && (
                     <BillPaymentForm
+                        key={paymentContext.request_id}
                         paymentBill={paymentBill}
+                        requestId={paymentContext.request_id}
                         today={today}
                         accounts={accounts}
                         categories={categories}
-                        onClose={() => setPaymentBill(null)}
+                        onClose={() => setPaymentContext(null)}
                     />
                 )}
             </Dialog>
             <Dialog
                 title="Match existing payment"
                 onOpenChange={(open) => {
-                    if (!open) setMatchBill(null);
+                    if (!open) setMatchBillId(null);
                 }}
                 open={matchBill !== null}
             >
                 {matchBill !== null && (
                     <BillMatchForm
+                        key={matchBill.id}
                         matchBill={matchBill}
                         payments={payments}
                         accounts={accounts}
-                        onClose={() => setMatchBill(null)}
+                        onClose={() => setMatchBillId(null)}
                     />
                 )}
             </Dialog>

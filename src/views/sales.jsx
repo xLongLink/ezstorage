@@ -53,10 +53,8 @@ function InvoiceForm({ customers, onClose }) {
 }
 
 /** Records an invoice payment. */
-function InvoicePaymentForm({ paymentInvoice, today, accounts, categories, onClose }) {
-    const form = useForm(`/api/invoices/${paymentInvoice.id}/payment?request_id=${paymentInvoice.request_id}`, {
-        onSuccess: onClose
-    });
+function InvoicePaymentForm({ paymentInvoice, requestId, today, accounts, categories, onClose }) {
+    const form = useForm(`/api/invoices/${paymentInvoice.id}/payment?request_id=${requestId}`, { onSuccess: onClose });
 
     /** Keeps rejected submissions in the form's error state. */
     async function submit(event) {
@@ -240,11 +238,12 @@ export default function Sales() {
     const [contacts] = useApi('/api/contacts');
     const [categories] = useApi('/api/categories');
     const [isOpen, setIsOpen] = useState(false);
-    const [paymentInvoice, setPaymentInvoice] = useState(null);
-    const [matchInvoice, setMatchInvoice] = useState(null);
+    const [paymentContext, setPaymentContext] = useState(null);
+    const [matchInvoiceId, setMatchInvoiceId] = useState(null);
     const [historyInvoiceId, setHistoryInvoiceId] = useState(null);
     const [unmatchPayment, setUnmatchPayment] = useState(null);
-    const [detailsInvoice, setDetailsInvoice] = useState(null);
+    const paymentInvoice = invoices.find((invoice) => invoice.id === paymentContext?.id) || null;
+    const matchInvoice = invoices.find((invoice) => invoice.id === matchInvoiceId) || null;
     const historyInvoice = invoices.find((invoice) => invoice.id === historyInvoiceId) || null;
     const customers = contacts.filter(
         (contact) => contact.archived_at === null && (contact.role === 'customer' || contact.role === 'both')
@@ -316,7 +315,6 @@ export default function Sales() {
                     <TableRow>
                         <TableHead scope="col">Number</TableHead>
                         <TableHead scope="col">Customer</TableHead>
-                        <TableHead scope="col">Details</TableHead>
                         <TableHead scope="col">Issue date</TableHead>
                         <TableHead scope="col">Due date</TableHead>
                         <TableHead scope="col">Amount</TableHead>
@@ -333,11 +331,6 @@ export default function Sales() {
                         <TableRow key={row.id}>
                             <TableCell>{row.number}</TableCell>
                             <TableCell>{row.customer}</TableCell>
-                            <TableCell>
-                                <Button onClick={() => setDetailsInvoice(row)} variant="outline">
-                                    View invoice
-                                </Button>
-                            </TableCell>
                             <TableCell>{row.issued_on}</TableCell>
                             <TableCell>{row.due_on}</TableCell>
                             <TableCell>{(row.amount_cents / 100).toFixed(2)}</TableCell>
@@ -347,19 +340,19 @@ export default function Sales() {
                             <TableCell>{row.paid_on || '—'}</TableCell>
                             <TableCell>
                                 <Button onClick={() => setHistoryInvoiceId(row.id)} variant="outline">
-                                    Payments
+                                    Details and payments
                                 </Button>
                             </TableCell>
                             <TableCell>
                                 {row.outstanding_cents === 0 ? null : (
                                     <Stack direction="horizontal" gap={2}>
-                                        <Button onClick={() => setMatchInvoice(row)} variant="outline">
+                                        <Button onClick={() => setMatchInvoiceId(row.id)} variant="outline">
                                             Match existing receipt
                                         </Button>
                                         <Button
                                             disabled={accounts.length === 0 || row.issued_on > today}
                                             onClick={() =>
-                                                setPaymentInvoice({ ...row, request_id: crypto.randomUUID() })
+                                                setPaymentContext({ id: row.id, request_id: crypto.randomUUID() })
                                             }
                                             variant="outline"
                                         >
@@ -378,87 +371,41 @@ export default function Sales() {
             <Dialog
                 title="Record payment"
                 onOpenChange={(open) => {
-                    if (!open) setPaymentInvoice(null);
+                    if (!open) setPaymentContext(null);
                 }}
                 open={paymentInvoice !== null}
             >
                 {paymentInvoice !== null && (
                     <InvoicePaymentForm
+                        key={paymentContext.request_id}
                         paymentInvoice={paymentInvoice}
+                        requestId={paymentContext.request_id}
                         today={today}
                         accounts={accounts}
                         categories={categories}
-                        onClose={() => setPaymentInvoice(null)}
+                        onClose={() => setPaymentContext(null)}
                     />
-                )}
-            </Dialog>
-            <Dialog
-                title={detailsInvoice === null ? 'Invoice details' : `Invoice ${detailsInvoice.number}`}
-                onOpenChange={(open) => {
-                    if (!open) setDetailsInvoice(null);
-                }}
-                open={detailsInvoice !== null}
-            >
-                {detailsInvoice !== null && (
-                    <Stack gap={2}>
-                        <Stack gap={2}>
-                            <Stack direction="horizontal" justify="between" gap={3}>
-                                <Text tone="muted">Customer at registration</Text>
-                                <Text>{detailsInvoice.customer}</Text>
-                            </Stack>
-                            <Stack direction="horizontal" justify="between" gap={3}>
-                                <Text tone="muted">Email</Text>
-                                <Text>{detailsInvoice.email || '—'}</Text>
-                            </Stack>
-                            <Stack direction="horizontal" justify="between" gap={3}>
-                                <Text tone="muted">Tax ID</Text>
-                                <Text>{detailsInvoice.tax_id || '—'}</Text>
-                            </Stack>
-                            <Stack direction="horizontal" justify="between" gap={3}>
-                                <Text tone="muted">Billing address</Text>
-                                <Text>{detailsInvoice.billing_address || '—'}</Text>
-                            </Stack>
-                            <Stack direction="horizontal" justify="between" gap={3}>
-                                <Text tone="muted">Issue date</Text>
-                                <Text>{detailsInvoice.issued_on}</Text>
-                            </Stack>
-                            <Stack direction="horizontal" justify="between" gap={3}>
-                                <Text tone="muted">Due date</Text>
-                                <Text>{detailsInvoice.due_on}</Text>
-                            </Stack>
-                            <Stack direction="horizontal" justify="between" gap={3}>
-                                <Text tone="muted">Total</Text>
-                                <Text>{(detailsInvoice.amount_cents / 100).toFixed(2)}</Text>
-                            </Stack>
-                            <Stack direction="horizontal" justify="between" gap={3}>
-                                <Text tone="muted">Outstanding</Text>
-                                <Text>{(detailsInvoice.outstanding_cents / 100).toFixed(2)}</Text>
-                            </Stack>
-                        </Stack>
-                        <Button onClick={() => setDetailsInvoice(null)} variant="outline">
-                            Close
-                        </Button>
-                    </Stack>
                 )}
             </Dialog>
             <Dialog
                 title="Match existing receipt"
                 onOpenChange={(open) => {
-                    if (!open) setMatchInvoice(null);
+                    if (!open) setMatchInvoiceId(null);
                 }}
                 open={matchInvoice !== null}
             >
                 {matchInvoice !== null && (
                     <InvoiceMatchForm
+                        key={matchInvoice.id}
                         matchInvoice={matchInvoice}
                         receipts={receipts}
                         accounts={accounts}
-                        onClose={() => setMatchInvoice(null)}
+                        onClose={() => setMatchInvoiceId(null)}
                     />
                 )}
             </Dialog>
             <Dialog
-                title={historyInvoice === null ? 'Payments' : `Payments · ${historyInvoice.number}`}
+                title={historyInvoice === null ? 'Details and payments' : `Invoice ${historyInvoice.number}`}
                 onOpenChange={(open) => {
                     if (!open) setHistoryInvoiceId(null);
                 }}
@@ -466,6 +413,40 @@ export default function Sales() {
             >
                 {historyInvoice !== null && (
                     <Stack gap={3}>
+                        <Stack gap={2}>
+                            <Stack direction="horizontal" justify="between" gap={3}>
+                                <Text tone="muted">Customer at registration</Text>
+                                <Text>{historyInvoice.customer}</Text>
+                            </Stack>
+                            <Stack direction="horizontal" justify="between" gap={3}>
+                                <Text tone="muted">Email</Text>
+                                <Text>{historyInvoice.email || '—'}</Text>
+                            </Stack>
+                            <Stack direction="horizontal" justify="between" gap={3}>
+                                <Text tone="muted">Tax ID</Text>
+                                <Text>{historyInvoice.tax_id || '—'}</Text>
+                            </Stack>
+                            <Stack direction="horizontal" justify="between" gap={3}>
+                                <Text tone="muted">Billing address</Text>
+                                <Text>{historyInvoice.billing_address || '—'}</Text>
+                            </Stack>
+                            <Stack direction="horizontal" justify="between" gap={3}>
+                                <Text tone="muted">Issue date</Text>
+                                <Text>{historyInvoice.issued_on}</Text>
+                            </Stack>
+                            <Stack direction="horizontal" justify="between" gap={3}>
+                                <Text tone="muted">Due date</Text>
+                                <Text>{historyInvoice.due_on}</Text>
+                            </Stack>
+                            <Stack direction="horizontal" justify="between" gap={3}>
+                                <Text tone="muted">Total</Text>
+                                <Text>{(historyInvoice.amount_cents / 100).toFixed(2)}</Text>
+                            </Stack>
+                            <Stack direction="horizontal" justify="between" gap={3}>
+                                <Text tone="muted">Outstanding</Text>
+                                <Text>{(historyInvoice.outstanding_cents / 100).toFixed(2)}</Text>
+                            </Stack>
+                        </Stack>
                         <Table>
                             <TableHeader>
                                 <TableRow>

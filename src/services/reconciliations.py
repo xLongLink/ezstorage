@@ -8,7 +8,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from src.models.reconciliationitems import ReconciliationItem
 
 
-async def lock_account(database: AsyncSession, account_id: int) -> Account:
+async def lock_account(database: AsyncSession, account_id: int) -> None:
     """Serialize statement completion, reopening, and cash voids for an account."""
 
     result = await database.exec(
@@ -19,10 +19,6 @@ async def lock_account(database: AsyncSession, account_id: int) -> Account:
     )
     if result.rowcount == 0:
         raise HTTPException(status_code=404, detail="Account not found")
-    account = await database.get(Account, account_id)
-    if account is None:
-        raise HTTPException(status_code=404, detail="Account not found")
-    return account
 
 
 async def latest_statement(

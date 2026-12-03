@@ -8,6 +8,7 @@ from src.utils import dates
 from src.services import reconciliations
 from sqlalchemy.exc import IntegrityError
 from collections.abc import Sequence
+from src.models.accounts import Account
 from src.models.transfers import Transfer
 from src.models.transactions import Transaction
 from src.models.reconciliations import Reconciliation
@@ -21,25 +22,33 @@ from src.models.reconciliationitems import ReconciliationItem
 router = APIRouter(prefix="/api/reconciliations")
 
 
-async def read_statement(ctx: Context, statement: Reconciliation) -> ReconciliationRead:
+async def read_statements(
+    ctx: Context, statements: Sequence[Reconciliation]
+) -> Sequence[ReconciliationRead]:
     """Include retained selections without duplicating them on the statement."""
 
     result = await ctx.database.exec(
         select(ReconciliationItem).where(
-            ReconciliationItem.reconciliation_id == statement.id
+            col(ReconciliationItem.reconciliation_id).in_(
+                statement.id for statement in statements
+            )
         )
     )
-    items = result.all()
-    return ReconciliationRead.model_validate(statement).model_copy(
-        update={
-            "transfer_ids": sorted(
-                item.transfer_id for item in items if item.transfer_id is not None
-            ),
-            "transaction_ids": sorted(
-                item.transaction_id for item in items if item.transaction_id is not None
-            ),
-        }
-    )
+
+    records = {
+        statement.id: ReconciliationRead.model_validate(statement)
+        for statement in statements
+    }
+    for item in result:
+        record = records[item.reconciliation_id]
+        if item.transaction_id is not None:
+            record.transaction_ids.append(item.transaction_id)
+        if item.transfer_id is not None:
+            record.transfer_ids.append(item.transfer_id)
+    for record in records.values():
+        record.transfer_ids.sort()
+        record.transaction_ids.sort()
+    return list(records.values())
 
 
 @router.get("", response_model=list[ReconciliationRead])
@@ -52,25 +61,7 @@ async def reconciliations_get_endpoint(ctx: Context) -> Sequence[ReconciliationR
         )
     )
     statements = result.all()
-    result = await ctx.database.exec(
-        select(ReconciliationItem).where(
-            col(ReconciliationItem.reconciliation_id).in_(
-                [statement.id for statement in statements]
-            )
-        )
-    )
-    items = result.all()
-    records = {
-        statement.id: ReconciliationRead.model_validate(statement)
-        for statement in statements
-    }
-    for item in items:
-        record = records[item.reconciliation_id]
-        if item.transaction_id is not None:
-            record.transaction_ids.append(item.transaction_id)
-        if item.transfer_id is not None:
-            record.transfer_ids.append(item.transfer_id)
-    return list(records.values())
+    return await read_statements(ctx, statements)
 
 
 @router.post("", response_model=ReconciliationRead, status_code=201)
@@ -80,14 +71,14 @@ async def reconciliation_post_endpoint(
     """Complete one balanced statement without changing recorded cash."""
 
     dates.validate_completed_date(data.date)
-    account = await reconciliations.lock_account(ctx.database, data.account_id)
+    await reconciliations.lock_account(ctx.database, data.account_id)
     result = await ctx.database.exec(
         select(Reconciliation).where(Reconciliation.request_id == request_id)
     )
     existing = result.one_or_none()
     closing_cents = int(data.closing * 100)
     if existing is not None:
-        record = await read_statement(ctx, existing)
+        (record,) = await read_statements(ctx, (existing,))
         if (
             record.account_id != data.account_id
             or record.date != data.date
@@ -106,9 +97,15 @@ async def reconciliation_post_endpoint(
         raise HTTPException(
             status_code=422, detail="Statement date must follow the last reconciliation"
         )
-    opening_cents = (
-        latest.closing_cents if latest is not None else account.opening_cents
-    )
+
+    if latest is None:
+        account = await ctx.database.get(Account, data.account_id)
+        if account is None:
+            raise HTTPException(status_code=404, detail="Account not found")
+        opening_cents = account.opening_cents
+    else:
+        opening_cents = latest.closing_cents
+
     result = await ctx.database.exec(
         select(Transaction).where(col(Transaction.id).in_(data.transaction_ids))
     )
@@ -199,7 +196,8 @@ async def reconciliation_post_endpoint(
         raise HTTPException(
             status_code=409, detail="Reconciliation request ID already used"
         ) from None
-    return await read_statement(ctx, statement)
+    (record,) = await read_statements(ctx, (statement,))
+    return record
 
 
 @router.post("/{reconciliation_id}/void", response_model=ReconciliationRead)
@@ -218,7 +216,8 @@ async def reconciliation_void_endpoint(
             raise HTTPException(
                 status_code=409, detail="Reconciliation already reopened"
             )
-        return await read_statement(ctx, statement)
+        (record,) = await read_statements(ctx, (statement,))
+        return record
     latest = await reconciliations.latest_statement(ctx.database, statement.account_id)
     if latest is None or latest.id != reconciliation_id:
         raise HTTPException(
@@ -227,4 +226,5 @@ async def reconciliation_void_endpoint(
     statement.voided_at = datetime.now(UTC)
     statement.void_reason = data.reason
     await ctx.database.commit()
-    return await read_statement(ctx, statement)
+    (record,) = await read_statements(ctx, (statement,))
+    return record
