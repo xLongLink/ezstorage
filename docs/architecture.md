@@ -14,6 +14,18 @@ Migration revisions belong entirely to the host project. Blackhole exposes
 metadata for the host's migration discovery and ships no revision history.
 Schema upgrades are reviewed and deployed through the host's existing workflow.
 
+## Code boundaries
+
+`engine.py` is the public orchestration boundary. `database.py` owns scoped
+database access and savepoints. `services/catalog.py` and `services/posting.py`
+hold mutation rules and never finish the host transaction.
+
+`reporting.py` calculates reports from an immutable loaded snapshot, without
+database calls. Each report loads the ledger once; nested statement calculations
+reuse that snapshot. Aggregation stays in integer minor units until result
+serialization, avoiding repeated Decimal conversions and context-dependent sums.
+Snapshots are operation-local, not caches.
+
 Amounts enter as Decimal, strings, or integers, never floats or booleans.
 Posting rejects fractional minor units instead of silently rounding.
 Explicit rounding uses ROUND_HALF_EVEN. Scale is 0–9; each posting's absolute
@@ -36,9 +48,11 @@ never just a fragment. When touching multiple ledgers, acquire them in UUID
 order or handle database deadlock retries. Do not share one AsyncSession across
 concurrent tasks.
 
-SQLite requires foreign keys enabled by the host and explicit BEGIN semantics
-before SAVEPOINTs. It serializes writers database-wide. It is not evidence of
-PostgreSQL concurrency correctness. See the standalone example for setup.
+SQLite requires foreign keys enabled by the host. Before creating a savepoint,
+Blackhole starts the underlying SQLite transaction if the driver has not done so.
+This prevents legacy sqlite3 mode from committing a released outermost savepoint.
+It serializes writers database-wide. It is not evidence of
+PostgreSQL concurrency correctness.
 
 ## Journal and reports
 

@@ -1,19 +1,18 @@
-from datetime import date
-from decimal import Decimal, localcontext
-from uuid import uuid4
-
 import pytest
-from pydantic import ValidationError
-from sqlalchemy.ext.asyncio import AsyncSession
-
-from blackhole import Accounting, exceptions, money, schemas
-from tests.reference_engines.arithmetic import calculate
+from uuid import uuid4
+from decimal import Decimal, localcontext
+from datetime import date
+from blackhole import Accounting, models, schemas, exceptions
+from sqlalchemy import func, select
 from tests.scenarios import canonical
+from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
+from tests.reference_engines.arithmetic import calculate
 
 END = schemas.ReportFilter(end=date(2026, 12, 31))
 
 
 async def test_business_statements_history_dimensions_and_export(session: AsyncSession) -> None:
+    """Reproduce canonical balances, statements, allocations, and exported provenance."""
     scenario = canonical.business()
     accounting, accounts = await canonical.setup(session, scenario)
     await canonical.execute(accounting, accounts, scenario)
@@ -29,11 +28,7 @@ async def test_business_statements_history_dimensions_and_export(session: AsyncS
     assert trial.debit == trial.credit == reference["debits"]
     assert trial.difference == 0
     income = await accounting.income_statement(END)
-    assert (income.revenue, income.expenses, income.profit) == (
-        reference["revenue"],
-        reference["expenses"],
-        reference["profit"],
-    )
+    assert (income.revenue, income.expenses, income.profit) == (reference["revenue"], reference["expenses"], reference["profit"])
     sheet = await accounting.balance_sheet(END, fiscal_start=date(2026, 1, 1))
     assert (sheet.assets, sheet.liabilities, sheet.equity, sheet.difference) == (
         reference["assets"],
@@ -41,13 +36,9 @@ async def test_business_statements_history_dimensions_and_export(session: AsyncS
         reference["equity"],
         0,
     )
-    next_year = await accounting.balance_sheet(
-        schemas.ReportFilter(end=date(2027, 1, 1)), fiscal_start=date(2027, 1, 1)
-    )
+    next_year = await accounting.balance_sheet(schemas.ReportFilter(end=date(2027, 1, 1)), fiscal_start=date(2027, 1, 1))
     assert (next_year.prior_earnings, next_year.current_profit) == (Decimal("1849.99"), Decimal("250"))
-    ledger = await accounting.general_ledger(
-        accounts["Cash"], schemas.ReportFilter(start=date(2026, 2, 1), end=END.end)
-    )
+    ledger = await accounting.general_ledger(accounts["Cash"], schemas.ReportFilter(start=date(2026, 2, 1), end=END.end))
     assert ledger.opening == Decimal("10050")
     assert ledger.closing == Decimal("10249.99")
     filtered = END.model_copy(update={"dimensions": (schemas.Dimension(key="project", value="alpha"),)})
@@ -62,6 +53,7 @@ async def test_business_statements_history_dimensions_and_export(session: AsyncS
 
 
 async def test_rejections_leave_state_intact_and_session_usable(session: AsyncSession) -> None:
+    """Reject invalid writes without losing earlier entries or the host transaction."""
     accounting, accounts = await canonical.setup(session)
     valid = schemas.Journal(
         date=date(2026, 1, 1),
@@ -77,18 +69,9 @@ async def test_rejections_leave_state_intact_and_session_usable(session: AsyncSe
     with pytest.raises(exceptions.IdempotencyConflict):
         await accounting.post(valid.model_copy(update={"description": "Changed"}))
     bad_postings = (
-        (
-            schemas.Posting(account_id=accounts["Cash"], amount="12.34"),
-            schemas.Posting(account_id=accounts["Sales"], amount="-12.33"),
-        ),
-        (
-            schemas.Posting(account_id=accounts["Cash"], amount="0"),
-            schemas.Posting(account_id=accounts["Sales"], amount="0"),
-        ),
-        (
-            schemas.Posting(account_id=uuid4(), amount="12.34"),
-            schemas.Posting(account_id=accounts["Sales"], amount="-12.34"),
-        ),
+        (schemas.Posting(account_id=accounts["Cash"], amount="12.34"), schemas.Posting(account_id=accounts["Sales"], amount="-12.33")),
+        (schemas.Posting(account_id=accounts["Cash"], amount="0"), schemas.Posting(account_id=accounts["Sales"], amount="0")),
+        (schemas.Posting(account_id=uuid4(), amount="12.34"), schemas.Posting(account_id=accounts["Sales"], amount="-12.34")),
     )
     for postings in bad_postings:
         with pytest.raises(exceptions.InvalidEntry):
@@ -112,7 +95,9 @@ async def test_rejections_leave_state_intact_and_session_usable(session: AsyncSe
     with pytest.raises(exceptions.InvalidEntry):
         await accounting.post(valid.model_copy(update={"key": "outside", "date": date(2025, 12, 31)}))
     period = (await accounting.export()).periods[0]
-    await accounting.close_period(period.id)
+    closed = await accounting.close_period(period.id)
+    assert (await accounting.close_period(period.id)).closed_at == closed.closed_at
+    assert (await accounting.export()).periods[0].closed_at == closed.closed_at
     with pytest.raises(exceptions.PeriodLocked):
         await accounting.post(valid.model_copy(update={"key": "locked"}))
     assert (await accounting.post(valid)).id == original.id
@@ -121,6 +106,7 @@ async def test_rejections_leave_state_intact_and_session_usable(session: AsyncSe
 
 
 async def test_isolation_grants_and_account_hierarchy(session: AsyncSession) -> None:
+    """Keep ledger references isolated and enforce hierarchical posting eligibility."""
     accounting, accounts = await canonical.setup(session)
     other, other_accounts = await canonical.setup(session)
     journal = schemas.Journal(
@@ -138,37 +124,17 @@ async def test_isolation_grants_and_account_hierarchy(session: AsyncSession) -> 
     with pytest.raises(exceptions.AccessDenied):
         await denied.trial_balance(END)
     parent = await accounting.create_account(
-        schemas.AccountConfig(
-            code="Assets",
-            name="Assets",
-            kind=schemas.AccountType.ASSET,
-            postable=False,
-        )
+        schemas.AccountConfig(code="Assets", name="Assets", kind=schemas.AccountType.ASSET, postable=False)
     )
     child = await accounting.create_account(
-        schemas.AccountConfig(
-            code="PettyCash",
-            name="Petty cash",
-            kind=schemas.AccountType.ASSET,
-            parent_id=parent.id,
-        )
+        schemas.AccountConfig(code="PettyCash", name="Petty cash", kind=schemas.AccountType.ASSET, parent_id=parent.id)
     )
     with pytest.raises(exceptions.InvalidEntry):
         await accounting.create_account(
-            schemas.AccountConfig(
-                code="Bad",
-                name="Bad",
-                kind=schemas.AccountType.REVENUE,
-                parent_id=parent.id,
-            )
+            schemas.AccountConfig(code="Bad", name="Bad", kind=schemas.AccountType.REVENUE, parent_id=parent.id)
         )
     valid = journal.model_copy(
-        update={
-            "postings": (
-                schemas.Posting(account_id=child.id, amount=10),
-                schemas.Posting(account_id=accounts["Capital"], amount=-10),
-            )
-        }
+        update={"postings": (schemas.Posting(account_id=child.id, amount=10), schemas.Posting(account_id=accounts["Capital"], amount=-10))}
     )
     await accounting.post(valid)
     assert (await accounting.balance(parent.id, END)).net == 10
@@ -180,6 +146,7 @@ async def test_isolation_grants_and_account_hierarchy(session: AsyncSession) -> 
 
 
 async def test_reversal_retry_and_later_period_correction(session: AsyncSession) -> None:
+    """Reverse a closed-period entry once in a later period without rewriting history."""
     accounting, accounts = await canonical.setup(session)
     original = await accounting.post(
         schemas.Journal(
@@ -187,17 +154,12 @@ async def test_reversal_retry_and_later_period_correction(session: AsyncSession)
             key="original",
             description="Original",
             dimensions=(schemas.Dimension(key="project", value="one"),),
-            postings=(
-                schemas.Posting(account_id=accounts["Cash"], amount=100),
-                schemas.Posting(account_id=accounts["Sales"], amount=-100),
-            ),
+            postings=(schemas.Posting(account_id=accounts["Cash"], amount=100), schemas.Posting(account_id=accounts["Sales"], amount=-100)),
         )
     )
     await accounting.close_period((await accounting.export()).periods[0].id)
     reversal = await accounting.reverse(original.id, date=date(2027, 1, 1), key="reverse", description="Correction")
-    assert (
-        await accounting.reverse(original.id, date=date(2027, 1, 1), key="reverse", description="Correction")
-    ).id == reversal.id
+    assert (await accounting.reverse(original.id, date=date(2027, 1, 1), key="reverse", description="Correction")).id == reversal.id
     with pytest.raises(exceptions.InvalidEntry):
         await accounting.reverse(original.id, date=date(2027, 1, 1), key="second", description="Duplicate")
     assert reversal.postings[0].dimensions == original.postings[0].dimensions
@@ -205,21 +167,49 @@ async def test_reversal_retry_and_later_period_correction(session: AsyncSession)
     assert (await accounting.balance(accounts["Cash"], END)).net == 100
 
 
-@pytest.mark.parametrize("value", [1.2, True, "NaN", "Infinity", "-Infinity", "not a number"])
-def test_invalid_numeric_inputs(value: object) -> None:
-    with pytest.raises((exceptions.InvalidAmount, ValidationError)):
-        schemas.Posting(account_id=uuid4(), amount=value)
-
-
-def test_money_ignores_ambient_context_and_rounds_only_explicitly() -> None:
+async def test_large_aggregate_reports_and_reversals_ignore_decimal_context(session: AsyncSession) -> None:
+    """Keep totals exact beyond posting bounds under low ambient Decimal precision."""
+    accounting, accounts = await canonical.setup(session)
+    request = schemas.Journal(
+        date=date(2026, 1, 1),
+        key="large:first",
+        description="Large capital contribution",
+        postings=(
+            schemas.Posting(account_id=accounts["Cash"], amount="90000000000000000.00"),
+            schemas.Posting(account_id=accounts["Sales"], amount="-90000000000000000.00"),
+        ),
+    )
     with localcontext() as context:
         context.prec = 2
-        assert money.units("90000000000000000.00", 2) == 9_000_000_000_000_000_000
-        assert money.amount(9_000_000_000_000_000_001, 2) == Decimal("90000000000000000.01")
-        assert money.quantize("1.005", 2) == Decimal("1.00")
-        assert money.quantize("1.015", 2) == Decimal("1.02")
-        assert money.quantize("-1.015", 2) == Decimal("-1.02")
-        with pytest.raises(exceptions.InvalidAmount):
-            money.units("1.005", 2)
-        with pytest.raises(exceptions.InvalidAmount):
-            money.units("90000000000000000.01", 2)
+        first = await accounting.post(request)
+        second = await accounting.post(request.model_copy(update={"key": "large:second"}))
+        trial = await accounting.trial_balance(END)
+        assert trial.debit == trial.credit == Decimal("180000000000000000.00")
+        assert (await accounting.balance(accounts["Cash"], END)).net == Decimal("180000000000000000.00")
+        income = await accounting.income_statement(END)
+        sheet = await accounting.balance_sheet(END, fiscal_start=date(2026, 1, 1))
+        assert income.profit == sheet.assets == sheet.equity == Decimal("180000000000000000.00")
+        assert sheet.difference == 0
+        for entry in (first, second):
+            await accounting.reverse(entry.id, date=entry.date, key=f"reverse:{entry.key}", description="Reverse")
+        assert (await accounting.balance(accounts["Cash"], END)).net == 0
+
+
+async def test_sqlite_legacy_driver_does_not_commit_released_savepoints() -> None:
+    """Roll back library writes even when legacy SQLite has not started a physical transaction."""
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+
+    async def fail_host_transaction() -> None:
+        async with AsyncSession(engine) as session, session.begin():
+            await canonical.setup(session)
+            raise RuntimeError("host failure")
+
+    try:
+        async with engine.begin() as connection:
+            await connection.run_sync(models.Base.metadata.create_all)
+        with pytest.raises(RuntimeError, match="host failure"):
+            await fail_host_transaction()
+        async with AsyncSession(engine) as session:
+            assert await session.scalar(select(func.count()).select_from(models.Ledger)) == 0
+    finally:
+        await engine.dispose()

@@ -1,19 +1,18 @@
-from datetime import date
-from decimal import Decimal, localcontext
-from uuid import uuid4
-
 import pytest
+from uuid import uuid4
+from decimal import Decimal, localcontext
+from datetime import date
+from blackhole import schemas, exceptions
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
-from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
-
-from blackhole import exceptions, schemas
 from tests.scenarios import canonical
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 
 @settings(max_examples=25, deadline=None, suppress_health_check=[HealthCheck.function_scoped_fixture])
 @given(st.lists(st.integers(min_value=1, max_value=1_000_000), min_size=1, max_size=15))
 async def test_posting_sequences_preserve_identities_and_reverse(engine: AsyncEngine, values: list[int]) -> None:
+    """Preserve accounting identities, retries, and reversibility across generated sequences."""
     async with AsyncSession(engine) as session, session.begin():
         accounting, accounts = await canonical.setup(session)
         expected = Decimal(0)
@@ -47,10 +46,7 @@ async def test_posting_sequences_preserve_identities_and_reverse(engine: AsyncEn
                     journal.model_copy(
                         update={
                             "key": str(uuid4()),
-                            "postings": (
-                                journal.postings[0],
-                                schemas.Posting(account_id=accounts["Sales"], amount="-0.001"),
-                            ),
+                            "postings": (journal.postings[0], schemas.Posting(account_id=accounts["Sales"], amount="-0.001")),
                         }
                     )
                 )
@@ -59,20 +55,15 @@ async def test_posting_sequences_preserve_identities_and_reverse(engine: AsyncEn
             await accounting.reverse(entry.id, date=date(2026, 1, 2), key=str(uuid4()), description="Exact reversal")
         exported = await accounting.export()
         reconstructed = sum(
-            posting.amount
-            for entry in exported.entries
-            for posting in entry.postings
-            if posting.account_id == accounts["Cash"]
+            posting.amount for entry in exported.entries for posting in entry.postings if posting.account_id == accounts["Cash"]
         )
         assert reconstructed == (await accounting.balance(accounts["Cash"], filters)).net == 0
         assert len(exported.entries) == len(values) * 2
 
 
-@given(
-    st.integers(min_value=0, max_value=9),
-    st.integers(min_value=-9_000_000_000_000_000_000, max_value=9_000_000_000_000_000_000),
-)
+@given(st.integers(min_value=0, max_value=9), st.integers(min_value=-9_000_000_000_000_000_000, max_value=9_000_000_000_000_000_000))
 def test_exact_money_round_trip_under_low_context(scale: int, value: int) -> None:
+    """Preserve every generated minor unit independently of ambient Decimal precision."""
     from blackhole import money
 
     with localcontext() as context:

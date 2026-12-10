@@ -67,12 +67,7 @@ because it subclasses SQLAlchemy's asynchronous session.
 from blackhole import Accounting
 
 async with session.begin():
-    accounting = Accounting(
-        session,
-        ledger_id,
-        actor=actor_reference,
-        grants=authorized_ledger_ids,
-    )
+    accounting = Accounting(session, ledger_id, actor=actor_reference, grants=authorized_ledger_ids)
     await accounting.post(journal)
 ```
 

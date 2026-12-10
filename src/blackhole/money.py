@@ -1,8 +1,14 @@
+from typing import cast
 from decimal import ROUND_HALF_EVEN, Decimal, InvalidOperation, localcontext
-
 from blackhole.exceptions import InvalidAmount
 
 MAX_UNITS = 9_000_000_000_000_000_000
+
+
+def validate_scale(scale: int) -> None:
+    """Reject unsupported or coercion-sensitive monetary precision."""
+    if isinstance(scale, bool) or not isinstance(scale, int) or not 0 <= scale <= 9:
+        raise InvalidAmount("Scale must be an integer from 0 to 9")
 
 
 def decimal(value: Decimal | str | int) -> Decimal:
@@ -18,21 +24,20 @@ def decimal(value: Decimal | str | int) -> Decimal:
     return amount
 
 
-def units(value: Decimal | str | int, scale: int, *, bounded: bool = True) -> int:
+def units(value: Decimal | str | int, scale: int) -> int:
     """Convert to bounded minor units, rejecting any loss of precision."""
-    if isinstance(scale, bool) or not isinstance(scale, int) or not 0 <= scale <= 9:
-        raise InvalidAmount("Scale must be an integer from 0 to 9")
+    validate_scale(scale)
     amount = decimal(value)
-    if bounded and amount.copy_abs() > Decimal(MAX_UNITS):
+    if amount.copy_abs() > Decimal(MAX_UNITS):
         raise InvalidAmount("Amount exceeds the supported range")
     sign, digits, exponent = amount.as_tuple()
-    assert isinstance(exponent, int)
+    exponent = cast(int, exponent)
     coefficient = int("".join(map(str, digits)))
     shift = exponent + scale
     if coefficient == 0:
         return 0
     if shift >= 0:
-        if bounded and len(digits) + shift > 19:
+        if len(digits) + shift > 19:
             raise InvalidAmount("Amount exceeds the supported range")
         coefficient *= 10**shift
     else:
@@ -41,21 +46,21 @@ def units(value: Decimal | str | int, scale: int, *, bounded: bool = True) -> in
         coefficient, remainder = divmod(coefficient, 10 ** (-shift))
         if remainder:
             raise InvalidAmount("Amount has fractional minor units")
-    if bounded and coefficient > MAX_UNITS:
+    if coefficient > MAX_UNITS:
         raise InvalidAmount("Amount exceeds the supported range")
     return -coefficient if sign else coefficient
 
 
 def amount(value: int, scale: int) -> Decimal:
     """Construct a Decimal without applying the ambient precision context."""
+    validate_scale(scale)
     return Decimal((int(value < 0), tuple(map(int, str(abs(value)))), -scale))
 
 
 def quantize(value: Decimal | str | int, scale: int) -> Decimal:
     """Explicitly round half-even; posting itself never rounds."""
+    validate_scale(scale)
     parsed = decimal(value)
-    if not 0 <= scale <= 9:
-        raise InvalidAmount("Scale must be from 0 to 9")
     if parsed.copy_abs() > Decimal(MAX_UNITS):
         raise InvalidAmount("Amount exceeds the supported range")
     with localcontext() as context:

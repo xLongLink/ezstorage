@@ -1,19 +1,18 @@
-from pathlib import Path
-
 import pytest
 from alembic import command
-from alembic.autogenerate import compare_metadata
-from alembic.config import Config
-from alembic.migration import MigrationContext
-from sqlalchemy import Column, Connection, Integer, MetaData, Table, inspect, select
-from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
-
+from pathlib import Path
 from blackhole import models
+from sqlalchemy import Table, Column, Integer, MetaData, Connection, select, inspect
+from alembic.config import Config
 from tests.conftest import sqlite_engine
 from tests.scenarios import canonical
+from alembic.migration import MigrationContext
+from alembic.autogenerate import compare_metadata
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 
 def host_config(directory: Path, metadata: MetaData) -> Config:
+    """Create a temporary application's Alembic environment and revision directory."""
     config = Config(str(directory / "alembic.ini"))
     command.init(config, str(directory / "migrations"))
     (directory / "migrations" / "env.py").write_text(
@@ -32,6 +31,7 @@ def host_config(directory: Path, metadata: MetaData) -> Config:
 
 
 async def cycle(engine: AsyncEngine, directory: Path) -> None:
+    """Generate host revisions and verify schema round trips preserve existing business data."""
     metadata = MetaData()
     business = Table("host_records", metadata, Column("id", Integer, primary_key=True))
     async with engine.begin() as connection:
@@ -71,6 +71,7 @@ async def cycle(engine: AsyncEngine, directory: Path) -> None:
 
 
 async def test_host_sqlite_migration_cycle(tmp_path: Path) -> None:
+    """Generate and execute accounting revisions in a SQLite host project."""
     engine = sqlite_engine()
     try:
         await cycle(engine, tmp_path)
@@ -80,4 +81,5 @@ async def test_host_sqlite_migration_cycle(tmp_path: Path) -> None:
 
 @pytest.mark.postgres
 async def test_host_postgres_migration_cycle(postgres_empty_engine: AsyncEngine, tmp_path: Path) -> None:
+    """Generate and execute accounting revisions in a PostgreSQL host project."""
     await cycle(postgres_empty_engine, tmp_path)

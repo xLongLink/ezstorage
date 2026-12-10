@@ -1,20 +1,12 @@
-import datetime
 from uuid import UUID
-
-from sqlalchemy import (
-    JSON,
-    BigInteger,
-    CheckConstraint,
-    DateTime,
-    ForeignKey,
-    ForeignKeyConstraint,
-    MetaData,
-    UniqueConstraint,
-)
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from datetime import date, datetime
+from sqlalchemy import JSON, Index, DateTime, MetaData, BigInteger, ForeignKey, CheckConstraint, UniqueConstraint, ForeignKeyConstraint
+from sqlalchemy.orm import Mapped, DeclarativeBase, mapped_column
 
 
 class Base(DeclarativeBase):
+    """Expose accounting metadata for host-managed schema discovery."""
+
     metadata = MetaData(
         naming_convention={
             "ix": "ix_%(table_name)s_%(column_0_name)s",
@@ -27,6 +19,8 @@ class Base(DeclarativeBase):
 
 
 class Ledger(Base):
+    """Define an independent accounting scope and its immutable currency scale."""
+
     __tablename__ = "bh_ledgers"
     __table_args__ = (CheckConstraint("scale BETWEEN 0 AND 9", name="scale"),)
     id: Mapped[UUID] = mapped_column(primary_key=True)
@@ -34,10 +28,11 @@ class Ledger(Base):
     scope: Mapped[str]
     currency: Mapped[str]
     scale: Mapped[int]
-    version: Mapped[int] = mapped_column(BigInteger, default=0)
 
 
 class Account(Base):
+    """Define a ledger-local account with fixed hierarchy and classification."""
+
     __tablename__ = "bh_accounts"
     __table_args__ = (
         UniqueConstraint("ledger_id", "id"),
@@ -57,6 +52,8 @@ class Account(Base):
 
 
 class Period(Base):
+    """Store inclusive posting dates and irreversible closing provenance."""
+
     __tablename__ = "bh_periods"
     __table_args__ = (
         UniqueConstraint("ledger_id", "id"),
@@ -67,15 +64,18 @@ class Period(Base):
     ledger_id: Mapped[UUID] = mapped_column(ForeignKey("bh_ledgers.id"))
     name: Mapped[str]
     fiscal_year: Mapped[str]
-    start: Mapped[datetime.date]
-    end: Mapped[datetime.date]
-    closed_at: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True))
+    start: Mapped[date]
+    end: Mapped[date]
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     closed_by: Mapped[str | None]
 
 
 class Entry(Base):
+    """Store posted journal provenance, idempotency, and correction links."""
+
     __tablename__ = "bh_entries"
     __table_args__ = (
+        Index("ix_bh_entries_date", "date"),
         UniqueConstraint("ledger_id", "id"),
         UniqueConstraint("ledger_id", "key"),
         UniqueConstraint("ledger_id", "reverses_id"),
@@ -86,11 +86,11 @@ class Entry(Base):
     id: Mapped[UUID] = mapped_column(primary_key=True)
     ledger_id: Mapped[UUID] = mapped_column(ForeignKey("bh_ledgers.id"))
     period_id: Mapped[UUID]
-    date: Mapped[datetime.date] = mapped_column(index=True)
+    date: Mapped[date]
     key: Mapped[str]
     fingerprint: Mapped[str]
     description: Mapped[str]
-    recorded_at: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True))
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     actor: Mapped[str]
     reference: Mapped[str | None]
     corrects_id: Mapped[UUID | None]
@@ -98,6 +98,8 @@ class Entry(Base):
 
 
 class Line(Base):
+    """Store exact signed minor units and effective analytical dimensions."""
+
     __tablename__ = "bh_lines"
     __table_args__ = (
         ForeignKeyConstraint(["ledger_id", "entry_id"], ["bh_entries.ledger_id", "bh_entries.id"]),

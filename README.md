@@ -20,7 +20,6 @@ development. The package is prepared for distribution but has not been published
 
 ```sh
 uv sync --locked
-uv run python examples/standalone.py
 ```
 
 ```python
@@ -31,27 +30,16 @@ from blackhole import Accounting, schemas
 ledger_id = uuid4()
 async with session.begin():  # session is provided by your application
     accounting = Accounting(session, ledger_id, actor="user:42", grants=frozenset({ledger_id}))
-    await accounting.create_ledger(
-        schemas.LedgerConfig(id=ledger_id, name="Company", scope="organization:1", currency="USD")
-    )
-    await accounting.create_period(
-        schemas.PeriodConfig(name="2026", fiscal_year="2026", start=date(2026, 1, 1), end=date(2026, 12, 31))
-    )
-    cash = await accounting.create_account(
-        schemas.AccountConfig(code="1000", name="Cash", kind=schemas.AccountType.ASSET)
-    )
-    capital = await accounting.create_account(
-        schemas.AccountConfig(code="3000", name="Capital", kind=schemas.AccountType.EQUITY)
-    )
+    await accounting.create_ledger(schemas.LedgerConfig(id=ledger_id, name="Company", scope="organization:1", currency="USD"))
+    await accounting.create_period(schemas.PeriodConfig(name="2026", fiscal_year="2026", start=date(2026, 1, 1), end=date(2026, 12, 31)))
+    cash = await accounting.create_account(schemas.AccountConfig(code="1000", name="Cash", kind=schemas.AccountType.ASSET))
+    capital = await accounting.create_account(schemas.AccountConfig(code="3000", name="Capital", kind=schemas.AccountType.EQUITY))
     entry = await accounting.post(
         schemas.Journal(
             date=date(2026, 1, 1),
             key="capital:1",
             description="Initial capital",
-            postings=(
-                schemas.Posting(account_id=cash.id, amount="1000.00"),
-                schemas.Posting(account_id=capital.id, amount="-1000.00"),
-            ),
+            postings=(schemas.Posting(account_id=cash.id, amount="1000.00"), schemas.Posting(account_id=capital.id, amount="-1000.00")),
         )
     )
 ```
@@ -72,11 +60,9 @@ and [upstream references](docs/references.md).
 uv run ruff format --check .
 uv run ruff check .
 uv run ty check
-uv run pytest -m 'not postgres and not differential and not compatibility'
+uv run pytest -m 'not postgres and not differential'
 uv run pytest -m differential
 uv run pytest -m postgres
-uv sync --locked --group compatibility
-uv run pytest -m compatibility
 uv build
 ```
 

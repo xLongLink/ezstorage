@@ -1,5 +1,5 @@
-from decimal import Decimal, localcontext
 from typing import Any
+from decimal import Decimal, localcontext
 
 
 def calculate(scenario: dict[str, Any], end: str) -> dict[str, Any]:
@@ -7,7 +7,7 @@ def calculate(scenario: dict[str, Any], end: str) -> dict[str, Any]:
     with localcontext() as context:
         context.prec = 80
         balances = dict.fromkeys(scenario["accounts"], Decimal(0))
-        debits = credits = Decimal(0)
+        debit_total = credit_total = Decimal(0)
         for transaction in scenario["transactions"]:
             if transaction["date"] > end:
                 continue
@@ -17,17 +17,17 @@ def calculate(scenario: dict[str, Any], end: str) -> dict[str, Any]:
             for line, value in zip(transaction["lines"], values, strict=True):
                 balances[line[0]] += value
                 if value > 0:
-                    debits += value
+                    debit_total += value
                 else:
-                    credits -= value
+                    credit_total -= value
         totals = {kind: Decimal(0) for kind in ("asset", "liability", "equity", "revenue", "expense")}
         for account, balance in balances.items():
             totals[scenario["accounts"][account]] += balance
         profit = -totals["revenue"] - totals["expense"]
         return {
             "balances": balances,
-            "debits": debits,
-            "credits": credits,
+            "debits": debit_total,
+            "credits": credit_total,
             "revenue": -totals["revenue"],
             "expenses": totals["expense"],
             "profit": profit,

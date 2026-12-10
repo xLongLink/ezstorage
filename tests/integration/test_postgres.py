@@ -1,20 +1,19 @@
-import asyncio
-from datetime import date
-from decimal import Decimal
-from uuid import UUID, uuid4
-
 import pytest
-from sqlalchemy import Column, Integer, MetaData, Table, Uuid, func, select
+import asyncio
+from uuid import UUID, uuid4
+from decimal import Decimal
+from datetime import date
+from blackhole import Accounting, models, schemas, exceptions
+from sqlalchemy import Uuid, Table, Column, Integer, MetaData, func, text, select
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
-
-from blackhole import Accounting, exceptions, models, schemas
 from tests.scenarios import canonical
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 pytestmark = pytest.mark.postgres
 
 
 async def seeded(engine: AsyncEngine) -> tuple[UUID, dict[str, UUID], UUID]:
+    """Commit a ledger so concurrent sessions can operate on the same scope."""
     async with AsyncSession(engine) as session, session.begin():
         accounting, accounts = await canonical.setup(session)
         period = (await accounting.export()).periods[0]
@@ -22,10 +21,12 @@ async def seeded(engine: AsyncEngine) -> tuple[UUID, dict[str, UUID], UUID]:
 
 
 def service(session: AsyncSession, ledger_id: UUID) -> Accounting:
+    """Bind the PostgreSQL test actor to its authorized ledger."""
     return Accounting(session, ledger_id, actor="postgres:accountant", grants=frozenset({ledger_id}))
 
 
 def sale(accounts: dict[str, UUID], key: str) -> schemas.Journal:
+    """Describe one exact sale shared by concurrency and recovery cases."""
     return schemas.Journal(
         key=key,
         date=date(2026, 1, 1),
@@ -38,6 +39,7 @@ def sale(accounts: dict[str, UUID], key: str) -> schemas.Journal:
 
 
 async def test_concurrent_posting_and_idempotency(postgres_engine: AsyncEngine) -> None:
+    """Serialize concurrent retries without duplicating entries or losing independent writes."""
     ledger_id, accounts, _ = await seeded(postgres_engine)
 
     async def post(key: str) -> UUID:
@@ -58,6 +60,7 @@ async def test_concurrent_posting_and_idempotency(postgres_engine: AsyncEngine) 
 
 
 async def test_close_serializes_with_posting(postgres_engine: AsyncEngine) -> None:
+    """Reject posting after another transaction has acquired the closing lock."""
     ledger_id, accounts, period_id = await seeded(postgres_engine)
     locked = asyncio.Event()
     posting_started = asyncio.Event()
@@ -83,17 +86,22 @@ async def test_close_serializes_with_posting(postgres_engine: AsyncEngine) -> No
 
 
 async def test_business_and_accounting_rollback_together(postgres_engine: AsyncEngine) -> None:
+    """Commit or roll back host business records and accounting entries together."""
     ledger_id, accounts, _ = await seeded(postgres_engine)
     metadata = MetaData()
     business = Table("host_operations", metadata, Column("id", Uuid, primary_key=True), Column("amount", Integer))
     async with postgres_engine.begin() as connection:
         await connection.run_sync(metadata.create_all)
     operation_id = uuid4()
-    with pytest.raises(RuntimeError, match="business failure"):
+
+    async def fail_host_transaction() -> None:
         async with AsyncSession(postgres_engine) as session, session.begin():
             await session.execute(business.insert().values(id=operation_id, amount=1001))
             await service(session, ledger_id).post(sale(accounts, "rollback"))
             raise RuntimeError("business failure")
+
+    with pytest.raises(RuntimeError, match="business failure"):
+        await fail_host_transaction()
     async with AsyncSession(postgres_engine) as session, session.begin():
         assert await session.scalar(select(func.count()).select_from(business)) == 0
         accounting = service(session, ledger_id)
@@ -106,7 +114,12 @@ async def test_business_and_accounting_rollback_together(postgres_engine: AsyncE
 
 
 async def test_failed_flush_preserves_outer_transaction_and_constraints(postgres_engine: AsyncEngine) -> None:
+    """Reject database-invalid lines and remove partially flushed journals before recovery."""
     ledger_id, accounts, _ = await seeded(postgres_engine)
+    async with postgres_engine.begin() as connection:
+        await connection.execute(
+            text("ALTER TABLE bh_lines ADD CONSTRAINT reject_test_reference CHECK (reference IS DISTINCT FROM 'reject')")
+        )
     async with AsyncSession(postgres_engine) as session, session.begin():
         accounting = service(session, ledger_id)
         other, other_accounts = await canonical.setup(session)
@@ -115,35 +128,36 @@ async def test_failed_flush_preserves_outer_transaction_and_constraints(postgres
             async with session.begin_nested():
                 await session.execute(
                     models.Line.__table__.insert().values(
-                        entry_id=entry.id,
-                        ledger_id=ledger_id,
-                        position=100,
-                        account_id=other_accounts["Cash"],
-                        units=100,
-                        dimensions={},
+                        entry_id=entry.id, ledger_id=ledger_id, position=100, account_id=other_accounts["Cash"], units=100, dimensions={}
                     )
                 )
         with pytest.raises(IntegrityError):
             async with session.begin_nested():
                 await session.execute(
                     models.Line.__table__.insert().values(
-                        entry_id=entry.id,
-                        ledger_id=ledger_id,
-                        position=100,
-                        account_id=accounts["Cash"],
-                        units=0,
-                        dimensions={},
+                        entry_id=entry.id, ledger_id=ledger_id, position=100, account_id=accounts["Cash"], units=0, dimensions={}
                     )
                 )
         assert not (await other.export()).entries
         assert len((await accounting.export()).entries[0].postings) == 2
+        request = sale(accounts, "rejected")
+        with pytest.raises(exceptions.InvalidEntry):
+            await accounting.post(
+                request.model_copy(
+                    update={"postings": (request.postings[0], request.postings[1].model_copy(update={"reference": "reject"}))}
+                )
+            )
+        exported = await accounting.export()
+        assert len(exported.entries) == 1
+        assert len(exported.entries[0].postings) == 2
         await accounting.post(sale(accounts, "after-failure"))
     async with AsyncSession(postgres_engine) as session, session.begin():
         assert len((await service(session, ledger_id).export()).entries) == 2
 
 
 async def test_postgres_canonical_reports(postgres_engine: AsyncEngine) -> None:
-    from tests.test_accounting import test_business_statements_history_dimensions_and_export
+    """Run canonical financial-report assertions against real PostgreSQL persistence."""
+    from tests.integration.test_accounting import test_business_statements_history_dimensions_and_export
 
     async with AsyncSession(postgres_engine) as session, session.begin():
         await test_business_statements_history_dimensions_and_export(session)

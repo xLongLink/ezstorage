@@ -1,0 +1,55 @@
+name: Validation
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  accounting:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.12", "3.13", "3.14"]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
+        with:
+          version: "0.13.4"
+          python-version: ${{ matrix.python }}
+          enable-cache: true
+      - run: uv sync --locked
+      - name: Install mandatory hledger reference
+        run: |
+          mkdir -p artifacts/tools
+          curl --fail --location --retry 3 \
+            https://github.com/hledgerorg/hledger/releases/download/1.42.1/hledger-linux-x64.tar.gz \
+            --output artifacts/tools/hledger.tar.gz
+          echo "a274dcb55e7a9b205c0f9bbdd8ee44db6e559bce416c59f8c6cd528725ebadad  artifacts/tools/hledger.tar.gz" | sha256sum --check
+          tar -xzf artifacts/tools/hledger.tar.gz -C artifacts/tools
+          echo "$PWD/artifacts/tools" >> "$GITHUB_PATH"
+      - run: uv run ruff format --check .
+      - run: uv run ruff check .
+      - run: uv run ty check
+      - name: All accounting, reference, PostgreSQL, and migration tests
+        run: uv run pytest --basetemp=artifacts/pytest --junitxml=artifacts/results.xml
+      - run: uv build
+      - name: Install wheel without LongLink
+        run: |
+          uv export --locked --no-dev --no-emit-project --format requirements-txt > artifacts/runtime.txt
+          uv venv artifacts/installed --python "${{ matrix.python }}"
+          uv pip install --python artifacts/installed/bin/python -r artifacts/runtime.txt dist/*.whl
+          artifacts/installed/bin/python -c "import blackhole, importlib.util; assert importlib.util.find_spec('longlink') is None"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: validation-python-${{ matrix.python }}
+          path: |
+            artifacts/results.xml
+            artifacts/pytest/
+            dist/
+          retention-days: 14

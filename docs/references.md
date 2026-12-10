@@ -30,8 +30,8 @@ Its test database uses `SQLModel.metadata`.
 
 Blackhole uses SQLAlchemy directly: SQLModel's asynchronous session subclasses
 SQLAlchemy's session. Models can be copied into host metadata before migration
-discovery. LongLink is not a runtime dependency. Compatibility is pinned to
-0.11.1 for execution, separately from main-branch research.
+discovery. LongLink is not a runtime dependency. SDK 0.11.1 was examined
+separately from main-branch research.
 
 ## Decisions
 
