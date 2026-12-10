@@ -1,0 +1,225 @@
+from datetime import date
+from decimal import Decimal, localcontext
+from uuid import uuid4
+
+import pytest
+from pydantic import ValidationError
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from blackhole import Accounting, exceptions, money, schemas
+from tests.reference_engines.arithmetic import calculate
+from tests.scenarios import canonical
+
+END = schemas.ReportFilter(end=date(2026, 12, 31))
+
+
+async def test_business_statements_history_dimensions_and_export(session: AsyncSession) -> None:
+    scenario = canonical.business()
+    accounting, accounts = await canonical.setup(session, scenario)
+    await canonical.execute(accounting, accounts, scenario)
+    expected = scenario["expected"]
+    reference = calculate(scenario, scenario["report_end"])
+    for key, value in expected.items():
+        if key == "balances":
+            assert reference[key] == {name: Decimal(amount) for name, amount in value.items()}
+        else:
+            assert reference[key] == Decimal(value)
+    trial = await accounting.trial_balance(END)
+    assert {row.account.code: row.net for row in trial.rows} == reference["balances"]
+    assert trial.debit == trial.credit == reference["debits"]
+    assert trial.difference == 0
+    income = await accounting.income_statement(END)
+    assert (income.revenue, income.expenses, income.profit) == (
+        reference["revenue"],
+        reference["expenses"],
+        reference["profit"],
+    )
+    sheet = await accounting.balance_sheet(END, fiscal_start=date(2026, 1, 1))
+    assert (sheet.assets, sheet.liabilities, sheet.equity, sheet.difference) == (
+        reference["assets"],
+        reference["liabilities"],
+        reference["equity"],
+        0,
+    )
+    next_year = await accounting.balance_sheet(
+        schemas.ReportFilter(end=date(2027, 1, 1)), fiscal_start=date(2027, 1, 1)
+    )
+    assert (next_year.prior_earnings, next_year.current_profit) == (Decimal("1849.99"), Decimal("250"))
+    ledger = await accounting.general_ledger(
+        accounts["Cash"], schemas.ReportFilter(start=date(2026, 2, 1), end=END.end)
+    )
+    assert ledger.opening == Decimal("10050")
+    assert ledger.closing == Decimal("10249.99")
+    filtered = END.model_copy(update={"dimensions": (schemas.Dimension(key="project", value="alpha"),)})
+    project = await accounting.income_statement(filtered)
+    assert (project.revenue, project.expenses, project.profit) == (400, 60, 340)
+    exported = await accounting.export()
+    assert schemas.Export.model_validate_json(exported.model_dump_json()) == exported
+    assert (await accounting.export()).model_dump_json() == exported.model_dump_json()
+    reversal = next(entry for entry in exported.entries if entry.key == "reversal")
+    corrected = next(entry for entry in exported.entries if entry.key == "correction")
+    assert reversal.reverses_id == corrected.id
+
+
+async def test_rejections_leave_state_intact_and_session_usable(session: AsyncSession) -> None:
+    accounting, accounts = await canonical.setup(session)
+    valid = schemas.Journal(
+        date=date(2026, 1, 1),
+        key="sale",
+        description="Sale",
+        postings=(
+            schemas.Posting(account_id=accounts["Cash"], amount="12.34"),
+            schemas.Posting(account_id=accounts["Sales"], amount="-12.34"),
+        ),
+    )
+    original = await accounting.post(valid)
+    assert (await accounting.post(valid)).id == original.id
+    with pytest.raises(exceptions.IdempotencyConflict):
+        await accounting.post(valid.model_copy(update={"description": "Changed"}))
+    bad_postings = (
+        (
+            schemas.Posting(account_id=accounts["Cash"], amount="12.34"),
+            schemas.Posting(account_id=accounts["Sales"], amount="-12.33"),
+        ),
+        (
+            schemas.Posting(account_id=accounts["Cash"], amount="0"),
+            schemas.Posting(account_id=accounts["Sales"], amount="0"),
+        ),
+        (
+            schemas.Posting(account_id=uuid4(), amount="12.34"),
+            schemas.Posting(account_id=accounts["Sales"], amount="-12.34"),
+        ),
+    )
+    for postings in bad_postings:
+        with pytest.raises(exceptions.InvalidEntry):
+            await accounting.post(valid.model_copy(update={"key": str(uuid4()), "postings": postings}))
+    with pytest.raises(exceptions.InvalidAmount):
+        await accounting.post(
+            valid.model_copy(
+                update={
+                    "key": "precision",
+                    "postings": (
+                        schemas.Posting(account_id=accounts["Cash"], amount="1.001"),
+                        schemas.Posting(account_id=accounts["Sales"], amount="-1.001"),
+                    ),
+                }
+            )
+        )
+    await accounting.set_account_active(accounts["Cash"], active=False)
+    with pytest.raises(exceptions.InvalidEntry):
+        await accounting.post(valid.model_copy(update={"key": "inactive"}))
+    await accounting.set_account_active(accounts["Cash"], active=True)
+    with pytest.raises(exceptions.InvalidEntry):
+        await accounting.post(valid.model_copy(update={"key": "outside", "date": date(2025, 12, 31)}))
+    period = (await accounting.export()).periods[0]
+    await accounting.close_period(period.id)
+    with pytest.raises(exceptions.PeriodLocked):
+        await accounting.post(valid.model_copy(update={"key": "locked"}))
+    assert (await accounting.post(valid)).id == original.id
+    assert len((await accounting.export()).entries) == 1
+    assert (await accounting.balance(accounts["Cash"], END)).net == Decimal("12.34")
+
+
+async def test_isolation_grants_and_account_hierarchy(session: AsyncSession) -> None:
+    accounting, accounts = await canonical.setup(session)
+    other, other_accounts = await canonical.setup(session)
+    journal = schemas.Journal(
+        date=date(2026, 1, 1),
+        key="isolation",
+        description="Cross ledger",
+        postings=(
+            schemas.Posting(account_id=accounts["Cash"], amount=10),
+            schemas.Posting(account_id=other_accounts["Capital"], amount=-10),
+        ),
+    )
+    with pytest.raises(exceptions.InvalidEntry):
+        await accounting.post(journal)
+    denied = Accounting(session, accounting.ledger_id, actor="outsider", grants=frozenset({other.ledger_id}))
+    with pytest.raises(exceptions.AccessDenied):
+        await denied.trial_balance(END)
+    parent = await accounting.create_account(
+        schemas.AccountConfig(
+            code="Assets",
+            name="Assets",
+            kind=schemas.AccountType.ASSET,
+            postable=False,
+        )
+    )
+    child = await accounting.create_account(
+        schemas.AccountConfig(
+            code="PettyCash",
+            name="Petty cash",
+            kind=schemas.AccountType.ASSET,
+            parent_id=parent.id,
+        )
+    )
+    with pytest.raises(exceptions.InvalidEntry):
+        await accounting.create_account(
+            schemas.AccountConfig(
+                code="Bad",
+                name="Bad",
+                kind=schemas.AccountType.REVENUE,
+                parent_id=parent.id,
+            )
+        )
+    valid = journal.model_copy(
+        update={
+            "postings": (
+                schemas.Posting(account_id=child.id, amount=10),
+                schemas.Posting(account_id=accounts["Capital"], amount=-10),
+            )
+        }
+    )
+    await accounting.post(valid)
+    assert (await accounting.balance(parent.id, END)).net == 10
+    assert (await accounting.trial_balance(END)).debit == 10
+    await accounting.set_account_active(parent.id, active=False)
+    with pytest.raises(exceptions.InvalidEntry):
+        await accounting.post(valid.model_copy(update={"key": "ancestor-inactive"}))
+    assert not (await other.export()).entries
+
+
+async def test_reversal_retry_and_later_period_correction(session: AsyncSession) -> None:
+    accounting, accounts = await canonical.setup(session)
+    original = await accounting.post(
+        schemas.Journal(
+            date=date(2026, 1, 1),
+            key="original",
+            description="Original",
+            dimensions=(schemas.Dimension(key="project", value="one"),),
+            postings=(
+                schemas.Posting(account_id=accounts["Cash"], amount=100),
+                schemas.Posting(account_id=accounts["Sales"], amount=-100),
+            ),
+        )
+    )
+    await accounting.close_period((await accounting.export()).periods[0].id)
+    reversal = await accounting.reverse(original.id, date=date(2027, 1, 1), key="reverse", description="Correction")
+    assert (
+        await accounting.reverse(original.id, date=date(2027, 1, 1), key="reverse", description="Correction")
+    ).id == reversal.id
+    with pytest.raises(exceptions.InvalidEntry):
+        await accounting.reverse(original.id, date=date(2027, 1, 1), key="second", description="Duplicate")
+    assert reversal.postings[0].dimensions == original.postings[0].dimensions
+    assert (await accounting.balance(accounts["Cash"], schemas.ReportFilter(end=date(2027, 1, 1)))).net == 0
+    assert (await accounting.balance(accounts["Cash"], END)).net == 100
+
+
+@pytest.mark.parametrize("value", [1.2, True, "NaN", "Infinity", "-Infinity", "not a number"])
+def test_invalid_numeric_inputs(value: object) -> None:
+    with pytest.raises((exceptions.InvalidAmount, ValidationError)):
+        schemas.Posting(account_id=uuid4(), amount=value)
+
+
+def test_money_ignores_ambient_context_and_rounds_only_explicitly() -> None:
+    with localcontext() as context:
+        context.prec = 2
+        assert money.units("90000000000000000.00", 2) == 9_000_000_000_000_000_000
+        assert money.amount(9_000_000_000_000_000_001, 2) == Decimal("90000000000000000.01")
+        assert money.quantize("1.005", 2) == Decimal("1.00")
+        assert money.quantize("1.015", 2) == Decimal("1.02")
+        assert money.quantize("-1.015", 2) == Decimal("-1.02")
+        with pytest.raises(exceptions.InvalidAmount):
+            money.units("1.005", 2)
+        with pytest.raises(exceptions.InvalidAmount):
+            money.units("90000000000000000.01", 2)
