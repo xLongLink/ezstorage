@@ -11,7 +11,6 @@ An embeddable Python double-entry accounting engine. Distribution:
 - Typed journal, general ledger, trial balance, financial statements, and exports.
 
 This is an initial implementation, not a claim of production readiness.
-See [validation](docs/validation.md) and [limitations](docs/limitations.md).
 
 ## Getting started
 
@@ -51,8 +50,6 @@ Register `blackhole.models.Base.metadata` with your migration tooling, or use
 `blackhole.models.register(host_metadata)` before model discovery.
 Your project generates, reviews, stores, and applies its own migrations.
 Blackhole ships no migration revisions and never changes the schema at runtime.
-See [integration](docs/integration.md), [accounting semantics](docs/architecture.md),
-and [upstream references](docs/references.md).
 
 ## Operations
 

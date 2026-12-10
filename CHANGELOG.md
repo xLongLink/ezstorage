@@ -14,5 +14,4 @@ The unused SQLite lock counter was removed from `bh_ledgers` during development.
 Hosts that created the earlier development schema must generate their own
 migration to drop `version`; no published schema compatibility is claimed.
 
-The initial release is still under development. See the validation matrix and
-known limitations before embedding it in a production application.
+The initial release is still under development.
