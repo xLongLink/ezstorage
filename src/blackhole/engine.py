@@ -59,7 +59,9 @@ class Accounting:
         # The ledger lock keeps these reads consistent with every supported writer.
         ledger = await self._database.ledger()
         return reporting.Snapshot(
-            scale=ledger.scale, accounts=await self._database.accounts(), entries=await self._database.entries(ledger.scale)
+            scale=ledger.scale,
+            accounts={account.id: account for account in await self._database.accounts()},
+            entries=await self._database.entries(ledger.scale),
         )
 
     async def journal(self, filters: schemas.ReportFilter) -> tuple[schemas.Entry, ...]:

@@ -2,6 +2,7 @@ from uuid import UUID
 from datetime import date
 from blackhole import money, schemas, exceptions
 from dataclasses import dataclass
+from collections.abc import Iterator
 
 
 @dataclass
@@ -27,20 +28,20 @@ class Snapshot:
     """Calculate reports from one ledger read, without database access."""
 
     scale: int
-    accounts: tuple[schemas.Account, ...]
+    accounts: dict[UUID, schemas.Account]
     entries: tuple[schemas.Entry, ...]
 
     def selected(self, filters: schemas.ReportFilter) -> set[UUID]:
         """Resolve an account filter into its selected hierarchy."""
         if filters.account_id is None:
-            return {account.id for account in self.accounts}
-        if not any(account.id == filters.account_id for account in self.accounts):
+            return set(self.accounts)
+        if filters.account_id not in self.accounts:
             raise exceptions.AccountingError("Report account not found")
         selected = {filters.account_id}
         if not filters.descendants:
             return selected
         children: dict[UUID | None, list[UUID]] = {}
-        for account in self.accounts:
+        for account in self.accounts.values():
             children.setdefault(account.parent_id, []).append(account.id)
         pending = [filters.account_id]
         while pending:
@@ -50,21 +51,24 @@ class Snapshot:
                     pending.append(child)
         return selected
 
-    def totals(self, filters: schemas.ReportFilter) -> dict[UUID, Totals]:
-        """Accumulate matching direct-account movements over inclusive dates."""
-        selected = self.selected(filters)
-        totals = {account_id: Totals() for account_id in selected}
+    def _movements(self, filters: schemas.ReportFilter, selected: set[UUID]) -> Iterator[tuple[date, UUID, int]]:
         for entry in self.entries:
             if entry.date > filters.end or (filters.start is not None and entry.date < filters.start):
                 continue
             for posting in entry.postings:
                 if not matches(posting, filters, selected):
                     continue
-                value = money.units(posting.amount, self.scale)
-                if value > 0:
-                    totals[posting.account_id].debit += value
-                else:
-                    totals[posting.account_id].credit -= value
+                yield entry.date, posting.account_id, money.units(posting.amount, self.scale)
+
+    def totals(self, filters: schemas.ReportFilter) -> dict[UUID, Totals]:
+        """Accumulate matching direct-account movements over inclusive dates."""
+        selected = self.selected(filters)
+        totals = {account_id: Totals() for account_id in selected}
+        for _, account_id, value in self._movements(filters, selected):
+            if value > 0:
+                totals[account_id].debit += value
+            else:
+                totals[account_id].credit -= value
         return totals
 
     def row(self, account: schemas.Account, totals: Totals) -> schemas.Balance:
@@ -95,7 +99,7 @@ class Snapshot:
         debit = sum(total.debit for total in totals.values())
         credit = sum(total.credit for total in totals.values())
         return schemas.TrialBalance(
-            rows=tuple(self.row(account, totals[account.id]) for account in self.accounts if account.id in totals),
+            rows=tuple(self.row(account, totals[account.id]) for account in self.accounts.values() if account.id in totals),
             debit=money.amount(debit, self.scale),
             credit=money.amount(credit, self.scale),
             difference=money.amount(debit - credit, self.scale),
@@ -103,7 +107,7 @@ class Snapshot:
 
     def balance(self, account_id: UUID, filters: schemas.ReportFilter) -> schemas.Balance:
         """Roll up the selected account hierarchy using integer units."""
-        account = next((account for account in self.accounts if account.id == account_id), None)
+        account = self.accounts.get(account_id)
         if account is None:
             raise exceptions.AccountingError("Account not found")
         totals = self.totals(filters.model_copy(update={"account_id": account_id}))
@@ -114,7 +118,7 @@ class Snapshot:
         """Group direct account movements by fundamental accounting class."""
         totals = self.totals(filters)
         classifications = dict.fromkeys(schemas.AccountType, 0)
-        for account in self.accounts:
+        for account in self.accounts.values():
             if account.id in totals:
                 classifications[account.kind] += totals[account.id].net
         return classifications
@@ -136,9 +140,14 @@ class Snapshot:
             raise exceptions.AccountingError("Balance sheet is cumulative; omit filter start")
         if fiscal_start > filters.end:
             raise exceptions.AccountingError("Fiscal start must not follow report end")
-        totals = self.classifications(filters)
-        current = self.classifications(filters.model_copy(update={"start": fiscal_start}))
-        profit = -current[schemas.AccountType.REVENUE] - current[schemas.AccountType.EXPENSE]
+        selected = self.selected(filters)
+        totals = dict.fromkeys(schemas.AccountType, 0)
+        profit = 0
+        for accounting_date, account_id, value in self._movements(filters, selected):
+            kind = self.accounts[account_id].kind
+            totals[kind] += value
+            if accounting_date >= fiscal_start and kind in {schemas.AccountType.REVENUE, schemas.AccountType.EXPENSE}:
+                profit -= value
         # Period locking does not transfer nominal balances: unclosed earnings remain in equity.
         earnings = -totals[schemas.AccountType.REVENUE] - totals[schemas.AccountType.EXPENSE]
         assets = totals[schemas.AccountType.ASSET]

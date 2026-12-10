@@ -45,6 +45,17 @@ async def test_business_statements_history_dimensions_and_export(session: AsyncS
     filtered = END.model_copy(update={"dimensions": (schemas.Dimension(key="project", value="alpha"),)})
     project = await accounting.income_statement(filtered)
     assert (project.revenue, project.expenses, project.profit) == (400, 60, 340)
+    project_sheet = await accounting.balance_sheet(filtered, fiscal_start=date(2026, 4, 2))
+    assert (project_sheet.assets, project_sheet.prior_earnings, project_sheet.current_profit, project_sheet.difference) == (
+        340,
+        400,
+        -60,
+        0,
+    )
+    sales_sheet = await accounting.balance_sheet(
+        filtered.model_copy(update={"account_id": accounts["Sales"]}), fiscal_start=date(2026, 4, 2)
+    )
+    assert (sales_sheet.prior_earnings, sales_sheet.current_profit, sales_sheet.equity) == (400, 0, 400)
     exported = await accounting.export()
     assert schemas.Export.model_validate_json(exported.model_dump_json()) == exported
     assert (await accounting.export()).model_dump_json() == exported.model_dump_json()
@@ -62,7 +73,10 @@ async def test_rejections_leave_state_intact_and_session_usable(session: AsyncSe
         description="Sale",
         postings=(
             schemas.Posting(
-                account_id=accounts["Cash"], amount="12.3400", dimensions=(schemas.Dimension(key="project", value="override"),)
+                account_id=accounts["Cash"],
+                amount="12.3400",
+                dimensions=(schemas.Dimension(key="project", value="override"),),
+                reference="receipt:1",
             ),
             schemas.Posting(account_id=accounts["Sales"], amount="-12.340"),
         ),
@@ -156,14 +170,30 @@ async def test_isolation_grants_and_account_hierarchy(session: AsyncSession) -> 
             schemas.AccountConfig(code="Bad", name="Bad", kind=schemas.AccountType.REVENUE, parent_id=parent.id)
         )
     valid = journal.model_copy(
-        update={"postings": (schemas.Posting(account_id=child.id, amount=10), schemas.Posting(account_id=accounts["Capital"], amount=-10))}
+        update={
+            "postings": (
+                schemas.Posting(account_id=child.id, amount=4),
+                schemas.Posting(account_id=child.id, amount=6),
+                schemas.Posting(account_id=accounts["Capital"], amount=-10),
+            )
+        }
     )
     await accounting.post(valid)
     assert (await accounting.balance(parent.id, END)).net == 10
+    assert (await accounting.balance(parent.id, END.model_copy(update={"descendants": False}))).net == 0
+    assert (await accounting.balance(child.id, END)).net == 10
+    with pytest.raises(exceptions.AccountingError, match="Account not found"):
+        await accounting.balance(other_accounts["Cash"], END)
+    with pytest.raises(exceptions.AccountingError, match="Report account not found"):
+        await accounting.trial_balance(END.model_copy(update={"account_id": other_accounts["Cash"]}))
     assert (await accounting.trial_balance(END)).debit == 10
     await accounting.set_account_active(parent.id, active=False)
     with pytest.raises(exceptions.AccountingError):
         await accounting.post(valid.model_copy(update={"key": "ancestor-inactive"}))
+    assert len((await accounting.export()).entries) == 1
+    await accounting.set_account_active(parent.id, active=True)
+    await accounting.post(valid.model_copy(update={"key": "ancestor-reactivated"}))
+    assert (await accounting.balance(parent.id, END)).net == 20
     assert not (await other.export()).entries
 
 

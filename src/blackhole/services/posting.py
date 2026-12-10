@@ -20,7 +20,10 @@ def fingerprint(request: schemas.Journal, amounts: tuple[int, ...], actor: str, 
 async def validate_accounts(ledger: database.LedgerSession, request: schemas.Journal) -> None:
     """Require same-ledger postable accounts with active ancestors."""
     accounts = {account.id: account for account in await ledger.accounts()}
+    validated: set[UUID] = set()
     for posting in request.postings:
+        if posting.account_id in validated:
+            continue
         account = accounts.get(posting.account_id)
         if account is None:
             raise exceptions.AccountingError("Posting account must belong to this ledger")
@@ -32,6 +35,7 @@ async def validate_accounts(ledger: database.LedgerSession, request: schemas.Jou
             if not parent.active:
                 raise exceptions.AccountingError("Posting account has an inactive ancestor")
             parent_id = parent.parent_id
+        validated.add(account.id)
 
 
 async def posting_period(ledger: database.LedgerSession, accounting_date: date) -> UUID:
@@ -57,8 +61,8 @@ async def post(
     if len(amounts) < 2 or any(value == 0 for value in amounts) or sum(amounts) != 0:
         raise exceptions.AccountingError("At least two nonzero postings must sum exactly to zero")
     digest = fingerprint(request, amounts, ledger.actor, reverses_id)
-    result = await ledger.session.scalars(
-        select(models.Entry).where(models.Entry.ledger_id == ledger.ledger_id, models.Entry.key == request.key)
+    result = await ledger.session.execute(
+        select(models.Entry.id, models.Entry.fingerprint).where(models.Entry.ledger_id == ledger.ledger_id, models.Entry.key == request.key)
     )
     existing = result.one_or_none()
     if existing is not None:
@@ -80,9 +84,20 @@ async def post(
         )
         if result.first() is not None:
             raise exceptions.AccountingError("Entry already has a direct reversal")
+    header = dict(
+        **request.model_dump(exclude={"postings", "dimensions"}),
+        id=uuid4(),
+        ledger_id=ledger.ledger_id,
+        recorded_at=datetime.now(UTC),
+        actor=ledger.actor,
+        reverses_id=reverses_id,
+    )
+    ledger.session.add(models.Entry(**header, period_id=period_id, fingerprint=digest))
+    # No ORM relationships are needed; flush the header before its foreign-key lines.
+    await ledger.session.flush()
     defaults = {dimension.key: dimension.value for dimension in request.dimensions}
     postings = []
-    for posting, value in zip(request.postings, amounts, strict=True):
+    for position, (posting, value) in enumerate(zip(request.postings, amounts, strict=True)):
         dimensions = defaults | {dimension.key: dimension.value for dimension in posting.dimensions}
         postings.append(
             posting.model_copy(
@@ -92,31 +107,18 @@ async def post(
                 }
             )
         )
-    entry = schemas.Entry(
-        **request.model_dump(exclude={"postings", "dimensions"}),
-        id=uuid4(),
-        ledger_id=ledger.ledger_id,
-        recorded_at=datetime.now(UTC),
-        actor=ledger.actor,
-        reverses_id=reverses_id,
-        postings=tuple(postings),
-    )
-    ledger.session.add(models.Entry(**entry.model_dump(exclude={"postings"}), period_id=period_id, fingerprint=digest))
-    # No ORM relationships are needed; flush the header before its foreign-key lines.
-    await ledger.session.flush()
-    for position, (posting, value) in enumerate(zip(entry.postings, amounts, strict=True)):
         ledger.session.add(
             models.Line(
                 ledger_id=ledger.ledger_id,
-                entry_id=entry.id,
+                entry_id=header["id"],
                 position=position,
                 account_id=posting.account_id,
                 units=value,
-                dimensions={dimension.key: dimension.value for dimension in posting.dimensions},
+                dimensions=dimensions,
                 reference=posting.reference,
             )
         )
-    return entry
+    return schemas.Entry.model_validate(header | {"postings": tuple(postings)})
 
 
 async def reverse(
