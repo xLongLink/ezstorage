@@ -99,11 +99,9 @@ class LedgerSession:
                     recorded_at=entry.recorded_at,
                     actor=entry.actor,
                     reference=entry.reference,
-                    corrects_id=entry.corrects_id,
                     reverses_id=entry.reverses_id,
                     postings=tuple(
-                        schemas.Posting(account_id=line.account_id, amount=money.amount(line.units, scale), reference=line.reference)
-                        for _, line in lines
+                        schemas.Posting(account_id=line.account_id, amount=money.amount(line.units, scale)) for _, line in lines
                     ),
                 )
             )

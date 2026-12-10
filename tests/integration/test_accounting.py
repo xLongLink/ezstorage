@@ -18,9 +18,7 @@ async def test_journal_balances_dates_and_linked_reversal(session: AsyncSession)
     original = await accounting.post(request)
     assert original == (await accounting.journal(END))[0]
     assert original.actor == "test:accountant"
-    later = await accounting.post(
-        helpers.sale(accounts, key="later", amount="25").model_copy(update={"date": date(2026, 2, 1), "corrects_id": original.id})
-    )
+    later = await accounting.post(helpers.sale(accounts, key="later", amount="25").model_copy(update={"date": date(2026, 2, 1)}))
     filters = schemas.ReportFilter(start=date(2026, 2, 1), end=date(2026, 2, 1))
     assert await accounting.journal(filters.model_copy(update={"account_id": accounts["Cash"]})) == (later,)
     assert await accounting.journal(schemas.ReportFilter(end=date(2026, 1, 31))) == (original,)
@@ -32,7 +30,7 @@ async def test_journal_balances_dates_and_linked_reversal(session: AsyncSession)
     assert (cash.debit, cash.credit, cash.net, cash.normal) == (25, 0, 25, 25)
     assert (sales.debit, sales.credit, sales.net, sales.normal) == (0, 25, -25, 25)
     reversal = await accounting.reverse(original.id, date=date(2026, 3, 1), key="reverse", description="Reverse sale")
-    assert reversal.reverses_id == reversal.corrects_id == original.id
+    assert reversal.reverses_id == original.id
     assert reversal.reference == "invoice:1"
     assert tuple(posting.amount for posting in reversal.postings) == (Decimal("-100.00"), Decimal("100.00"))
     assert await accounting.reverse(original.id, date=date(2026, 3, 1), key="reverse", description="Reverse sale") == reversal
@@ -59,8 +57,6 @@ async def test_rejections_retries_and_disabled_accounts_preserve_the_transaction
         )
         with pytest.raises(exceptions.AccountingError):
             await accounting.post(request.model_copy(update={"key": "invalid", "postings": postings}))
-    with pytest.raises(exceptions.AccountingError, match="not found"):
-        await accounting.post(request.model_copy(update={"key": "invalid", "corrects_id": uuid4()}))
     await accounting.set_account_active(accounts["Cash"], active=False)
     assert await accounting.post(request) == original
     with pytest.raises(exceptions.AccountingError, match="must be active"):
@@ -90,15 +86,13 @@ async def test_ledger_isolation_and_grants(session: AsyncSession) -> None:
             request.model_copy(update={"postings": (request.postings[0], schemas.Posting(account_id=foreign["Sales"], amount="-10.01"))})
         )
     with pytest.raises(exceptions.AccountingError, match="not found"):
-        await accounting.post(request.model_copy(update={"corrects_id": foreign_entry.id}))
-    with pytest.raises(exceptions.AccountingError, match="not found"):
         await accounting.reverse(foreign_entry.id, date=date(2026, 1, 1), key="foreign", description="Foreign")
     with pytest.raises(exceptions.AccountingError, match="not found"):
         await accounting.balance(foreign["Cash"], END)
     with pytest.raises(exceptions.AccountingError, match="not found"):
         await accounting.journal(END.model_copy(update={"account_id": foreign["Cash"]}))
     with pytest.raises(exceptions.AccessError):
-        await accounting.create_ledger(schemas.LedgerConfig(name="Wrong grant", scope="test", currency="USD"))
+        await accounting.create_ledger(schemas.LedgerConfig(name="Wrong grant", currency="USD"))
     denied = Accounting(session, accounting.ledger_id, actor="outsider", grants=frozenset({other.ledger_id}))
     with pytest.raises(exceptions.AccessError):
         await denied.journal(END)

@@ -38,11 +38,10 @@ class AccountType(StrEnum):
 
 
 class LedgerConfig(Schema):
-    """Define ledger identity, application scope, and functional currency."""
+    """Define ledger identity and functional currency."""
 
     id: UUID = Field(default_factory=uuid4)
     name: Text
-    scope: Text
     currency: Annotated[str, Field(pattern=r"^[A-Z]{3}$")]
     scale: Annotated[int, Field(strict=True, ge=0, le=9)] = 2
 
@@ -68,7 +67,6 @@ class Posting(Schema):
 
     account_id: UUID
     amount: Amount
-    reference: Text | None = None
 
 
 class Journal(Schema):
@@ -79,7 +77,6 @@ class Journal(Schema):
     key: Text
     postings: Annotated[tuple[Posting, ...], Field(min_length=2, max_length=10000)]
     reference: Text | None = None
-    corrects_id: UUID | None = None
 
 
 class Entry(Schema):
@@ -94,7 +91,6 @@ class Entry(Schema):
     recorded_at: Timestamp
     actor: str
     reference: str | None = None
-    corrects_id: UUID | None = None
     reverses_id: UUID | None = None
 
 

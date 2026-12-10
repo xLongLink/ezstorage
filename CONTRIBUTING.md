@@ -27,7 +27,7 @@ Never point these tests at an application database.
 
 - `src/blackhole/engine.py`: supported API and operation boundaries.
 - `src/blackhole/database.py`: scoped authorization, locking, and record loading.
-- `src/blackhole/services/`: catalog rules and journal posting.
+- `src/blackhole/services/posting.py`: journal validation, idempotency, and reversals.
 - `src/blackhole/reporting.py`: database-independent report calculations.
 - `src/blackhole/models.py`: accounting tables and host metadata registration.
 - `src/blackhole/schemas.py`: typed public inputs and results.

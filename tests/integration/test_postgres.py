@@ -109,9 +109,7 @@ async def test_failed_flush_preserves_outer_transaction_and_constraints(postgres
     """Reject database-invalid lines and remove partially flushed journals before recovery."""
     ledger_id, accounts = await seeded(postgres_engine)
     async with postgres_engine.begin() as connection:
-        await connection.execute(
-            text("ALTER TABLE bh_lines ADD CONSTRAINT reject_test_reference CHECK (reference IS DISTINCT FROM 'reject')")
-        )
+        await connection.execute(text("ALTER TABLE bh_lines ADD CONSTRAINT reject_test_units CHECK (units != 13)"))
     async with AsyncSession(postgres_engine) as session, session.begin():
         accounting = service(session, ledger_id)
         other, other_accounts = await helpers.setup(session)
@@ -133,13 +131,8 @@ async def test_failed_flush_preserves_outer_transaction_and_constraints(postgres
         filters = schemas.ReportFilter(end=date(2026, 12, 31))
         assert not await other.journal(filters)
         assert len((await accounting.journal(filters))[0].postings) == 2
-        request = helpers.sale(accounts, "rejected")
         with pytest.raises(IntegrityError):
-            await accounting.post(
-                request.model_copy(
-                    update={"postings": (request.postings[0], request.postings[1].model_copy(update={"reference": "reject"}))}
-                )
-            )
+            await accounting.post(helpers.sale(accounts, "rejected", amount="0.13"))
         entries = await accounting.journal(filters)
         assert len(entries) == 1
         assert len(entries[0].postings) == 2

@@ -30,7 +30,7 @@ from blackhole import Accounting, schemas
 ledger_id = uuid4()
 async with session.begin():  # session is provided by your application
     accounting = Accounting(session, ledger_id, actor="user:42", grants=frozenset({ledger_id}))
-    await accounting.create_ledger(schemas.LedgerConfig(id=ledger_id, name="Company", scope="organization:1", currency="USD"))
+    await accounting.create_ledger(schemas.LedgerConfig(id=ledger_id, name="Company", currency="USD"))
     cash = await accounting.create_account(schemas.AccountConfig(code="1000", name="Cash", kind=schemas.AccountType.ASSET))
     capital = await accounting.create_account(schemas.AccountConfig(code="3000", name="Capital", kind=schemas.AccountType.EQUITY))
     entry = await accounting.post(
@@ -55,15 +55,18 @@ Blackhole ships no migration revisions and never changes the schema at runtime.
 
 ### Breaking schema changes
 
-The minimal schema removes the period table and entry `period_id`, account
-`parent_id` / `postable`, and line dimensions. Hosts must generate and review
-migrations, preserve existing records and any needed historical metadata, and
-review foreign-key dependency order before dropping columns or tables.
+The minimal schema removes the period table, ledger `scope`, entry `period_id`
+and `corrects_id`, account `parent_id` / `postable`, and line dimensions and
+references. Journal references and `reverses_id` remain. Hosts must generate and
+review migrations, preserve existing records and any needed historical metadata,
+and review foreign-key dependency order before dropping columns or tables.
 There is no automated database reset.
 
-Removing dimensions changes idempotency fingerprints, even for journals with
-empty dimensions. Hosts must review existing idempotency records and retry
-handling; old fingerprints are not automatically compatible with new requests.
+Removing dimensions, correction links, and line references changes idempotency
+fingerprints, even when those fields were empty. Hosts must review existing
+idempotency records and retry handling; old fingerprints are not automatically
+compatible with new requests. Correct posted entries with a reversal and a
+replacement journal.
 
 ## Errors
 

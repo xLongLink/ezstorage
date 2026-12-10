@@ -30,22 +30,18 @@ def units(value: Decimal | str | int, scale: int) -> int:
     amount = decimal(value)
     if amount.copy_abs() > Decimal(MAX_UNITS):
         raise AccountingError("Amount exceeds the supported range")
-    sign, digits, exponent = amount.as_tuple()
-    exponent = cast(int, exponent)
-    coefficient = int("".join(map(str, digits)))
-    shift = exponent + scale
-    if coefficient == 0:
+    if amount.is_zero():
         return 0
-    if shift >= 0:
-        if len(digits) + shift > 19:
-            raise AccountingError("Amount exceeds the supported range")
-        coefficient *= 10**shift
-    else:
-        if -shift > len(digits):
+    sign, digits, exponent = amount.as_tuple()
+    shift = cast(int, exponent) + scale
+    if shift < 0:
+        if -shift >= len(digits) or any(digits[shift:]):
             raise AccountingError("Amount has fractional minor units")
-        coefficient, remainder = divmod(coefficient, 10 ** (-shift))
-        if remainder:
-            raise AccountingError("Amount has fractional minor units")
+        digits = digits[:shift]
+        shift = 0
+    if len(digits) + shift > 19:
+        raise AccountingError("Amount exceeds the supported range")
+    coefficient = int("".join(map(str, digits))) * 10**shift
     if coefficient > MAX_UNITS:
         raise AccountingError("Amount exceeds the supported range")
     return -coefficient if sign else coefficient

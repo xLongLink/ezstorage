@@ -48,14 +48,6 @@ async def post(ledger: database.LedgerSession, scale: int, request: schemas.Jour
         # A retry remains valid even if its accounts have since been disabled.
         return await ledger.entry(existing.id, scale)
     await validate_accounts(ledger, request)
-    if request.corrects_id is not None:
-        corrects_exists = await ledger.session.scalar(
-            select(
-                select(models.Entry.id).where(models.Entry.ledger_id == ledger.ledger_id, models.Entry.id == request.corrects_id).exists()
-            )
-        )
-        if not corrects_exists:
-            raise exceptions.AccountingError("Journal entry not found")
     if reverses_id is not None:
         reversal_exists = await ledger.session.scalar(
             select(
@@ -77,16 +69,9 @@ async def post(ledger: database.LedgerSession, scale: int, request: schemas.Jour
     await ledger.session.flush()
     postings = []
     for position, (posting, value) in enumerate(zip(request.postings, amounts, strict=True)):
-        postings.append(schemas.Posting(account_id=posting.account_id, amount=money.amount(value, scale), reference=posting.reference))
+        postings.append(schemas.Posting(account_id=posting.account_id, amount=money.amount(value, scale)))
         ledger.session.add(
-            models.Line(
-                ledger_id=ledger.ledger_id,
-                entry_id=header["id"],
-                position=position,
-                account_id=posting.account_id,
-                units=value,
-                reference=posting.reference,
-            )
+            models.Line(ledger_id=ledger.ledger_id, entry_id=header["id"], position=position, account_id=posting.account_id, units=value)
         )
     return schemas.Entry.model_validate(header | {"postings": tuple(postings)})
 
@@ -99,7 +84,6 @@ async def reverse(ledger: database.LedgerSession, scale: int, entry_id: UUID, *,
         key=key,
         description=description,
         reference=original.reference,
-        corrects_id=original.id,
         postings=tuple(posting.model_copy(update={"amount": posting.amount.copy_negate()}) for posting in original.postings),
     )
     return await post(ledger, scale, request, reverses_id=entry_id)

@@ -25,7 +25,6 @@ class Ledger(Base):
     __table_args__ = (CheckConstraint("scale BETWEEN 0 AND 9", name="scale"),)
     id: Mapped[UUID] = mapped_column(primary_key=True)
     name: Mapped[str]
-    scope: Mapped[str]
     currency: Mapped[str]
     scale: Mapped[int]
 
@@ -48,7 +47,7 @@ class Account(Base):
 
 
 class Entry(Base):
-    """Store posted journal provenance, idempotency, and correction links."""
+    """Store posted journal provenance, idempotency, and reversal links."""
 
     __tablename__ = "bh_entries"
     __table_args__ = (
@@ -56,7 +55,6 @@ class Entry(Base):
         UniqueConstraint("ledger_id", "id"),
         UniqueConstraint("ledger_id", "key"),
         UniqueConstraint("ledger_id", "reverses_id"),
-        ForeignKeyConstraint(["ledger_id", "corrects_id"], ["bh_entries.ledger_id", "bh_entries.id"]),
         ForeignKeyConstraint(["ledger_id", "reverses_id"], ["bh_entries.ledger_id", "bh_entries.id"]),
     )
     id: Mapped[UUID] = mapped_column(primary_key=True)
@@ -68,7 +66,6 @@ class Entry(Base):
     recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     actor: Mapped[str]
     reference: Mapped[str | None]
-    corrects_id: Mapped[UUID | None]
     reverses_id: Mapped[UUID | None]
 
 
@@ -87,7 +84,6 @@ class Line(Base):
     ledger_id: Mapped[UUID]
     account_id: Mapped[UUID] = mapped_column(index=True)
     units: Mapped[int] = mapped_column(BigInteger)
-    reference: Mapped[str | None]
 
 
 def register(metadata: MetaData) -> None:

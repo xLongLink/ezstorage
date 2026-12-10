@@ -1,7 +1,10 @@
 from uuid import UUID
+from typing import cast
 from datetime import date
 from blackhole import models, schemas, database, reporting, exceptions
-from blackhole.services import catalog, posting
+from sqlalchemy import update
+from sqlalchemy.engine import CursorResult
+from blackhole.services import posting
 from sqlalchemy.ext.asyncio import AsyncSession
 
 
@@ -28,12 +31,21 @@ class Accounting:
     async def create_account(self, config: schemas.AccountConfig) -> schemas.Account:
         """Add an account with a fixed code and classification."""
         async with self._database.write():
-            return await catalog.create_account(self._database, config)
+            account = models.Account(ledger_id=self.ledger_id, active=True, **config.model_dump())
+            self._database.session.add(account)
+            return schemas.Account.model_validate(account)
 
     async def set_account_active(self, account_id: UUID, *, active: bool) -> None:
         """Enable or disable future postings without altering account history."""
         async with self._database.write():
-            await catalog.set_account_active(self._database, account_id, active=active)
+            result = await self._database.session.execute(
+                update(models.Account)
+                .where(models.Account.ledger_id == self.ledger_id, models.Account.id == account_id)
+                .values(active=active)
+                .execution_options(synchronize_session="fetch")
+            )
+            if cast(CursorResult, result).rowcount == 0:
+                raise exceptions.AccountingError("Account not found")
 
     async def post(self, journal: schemas.Journal) -> schemas.Entry:
         """Append a balanced entry, or return an identical idempotent submission."""

@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 async def setup(session: AsyncSession) -> tuple[Accounting, dict[str, UUID]]:
     """Create an authorized ledger and two flat accounts."""
-    config = schemas.LedgerConfig(name="Test", scope="organization:test", currency="USD")
+    config = schemas.LedgerConfig(name="Test", currency="USD")
     accounting = Accounting(session, config.id, actor="test:accountant", grants=frozenset({config.id}))
     await accounting.create_ledger(config)
     accounts = {}
