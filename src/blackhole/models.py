@@ -1,6 +1,6 @@
 from uuid import UUID
 from datetime import date, datetime
-from sqlalchemy import JSON, Index, DateTime, MetaData, BigInteger, ForeignKey, CheckConstraint, UniqueConstraint, ForeignKeyConstraint
+from sqlalchemy import Index, DateTime, MetaData, BigInteger, ForeignKey, CheckConstraint, UniqueConstraint, ForeignKeyConstraint
 from sqlalchemy.orm import Mapped, DeclarativeBase, mapped_column
 
 
@@ -31,14 +31,12 @@ class Ledger(Base):
 
 
 class Account(Base):
-    """Define a ledger-local account with fixed hierarchy and classification."""
+    """Define a ledger-local account with fixed classification."""
 
     __tablename__ = "bh_accounts"
     __table_args__ = (
         UniqueConstraint("ledger_id", "id"),
         UniqueConstraint("ledger_id", "code"),
-        ForeignKeyConstraint(["ledger_id", "parent_id"], ["bh_accounts.ledger_id", "bh_accounts.id"]),
-        CheckConstraint("parent_id IS NULL OR parent_id != id", name="not_self_parent"),
         CheckConstraint("kind IN ('asset', 'liability', 'equity', 'revenue', 'expense')", name="kind"),
     )
     id: Mapped[UUID] = mapped_column(primary_key=True)
@@ -46,28 +44,7 @@ class Account(Base):
     code: Mapped[str]
     name: Mapped[str]
     kind: Mapped[str]
-    parent_id: Mapped[UUID | None]
     active: Mapped[bool] = mapped_column(default=True)
-    postable: Mapped[bool]
-
-
-class Period(Base):
-    """Store inclusive posting dates and irreversible closing provenance."""
-
-    __tablename__ = "bh_periods"
-    __table_args__ = (
-        UniqueConstraint("ledger_id", "id"),
-        UniqueConstraint("ledger_id", "name"),
-        CheckConstraint('"start" <= "end"', name="dates"),
-    )
-    id: Mapped[UUID] = mapped_column(primary_key=True)
-    ledger_id: Mapped[UUID] = mapped_column(ForeignKey("bh_ledgers.id"))
-    name: Mapped[str]
-    fiscal_year: Mapped[str]
-    start: Mapped[date]
-    end: Mapped[date]
-    closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    closed_by: Mapped[str | None]
 
 
 class Entry(Base):
@@ -81,11 +58,9 @@ class Entry(Base):
         UniqueConstraint("ledger_id", "reverses_id"),
         ForeignKeyConstraint(["ledger_id", "corrects_id"], ["bh_entries.ledger_id", "bh_entries.id"]),
         ForeignKeyConstraint(["ledger_id", "reverses_id"], ["bh_entries.ledger_id", "bh_entries.id"]),
-        ForeignKeyConstraint(["ledger_id", "period_id"], ["bh_periods.ledger_id", "bh_periods.id"]),
     )
     id: Mapped[UUID] = mapped_column(primary_key=True)
     ledger_id: Mapped[UUID] = mapped_column(ForeignKey("bh_ledgers.id"))
-    period_id: Mapped[UUID]
     date: Mapped[date]
     key: Mapped[str]
     fingerprint: Mapped[str]
@@ -98,7 +73,7 @@ class Entry(Base):
 
 
 class Line(Base):
-    """Store exact signed minor units and effective analytical dimensions."""
+    """Store ordered postings in exact signed minor units."""
 
     __tablename__ = "bh_lines"
     __table_args__ = (
@@ -112,7 +87,6 @@ class Line(Base):
     ledger_id: Mapped[UUID]
     account_id: Mapped[UUID] = mapped_column(index=True)
     units: Mapped[int] = mapped_column(BigInteger)
-    dimensions: Mapped[dict[str, str]] = mapped_column(JSON)
     reference: Mapped[str | None]
 
 

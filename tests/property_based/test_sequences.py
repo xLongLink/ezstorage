@@ -1,10 +1,9 @@
-from uuid import uuid4
+from tests import helpers
 from decimal import Decimal, localcontext
 from datetime import date
 from blackhole import schemas
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
-from tests.scenarios import canonical
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 
@@ -14,21 +13,13 @@ async def test_posting_sequences_preserve_identities_and_reverse(engine: AsyncEn
     """Preserve accounting identities, retries, and reversibility across generated sequences."""
     async with AsyncSession(engine) as session:
         await session.begin()
-        accounting, accounts = await canonical.setup(session)
+        accounting, accounts = await helpers.setup(session)
         filters = schemas.ReportFilter(end=date(2026, 12, 31))
         expected = Decimal(0)
         originals = []
         for value in values:
             amount = Decimal(value) / 100
-            journal = schemas.Journal(
-                date=date(2026, 1, 1),
-                key=str(uuid4()),
-                description="Generated revenue",
-                postings=(
-                    schemas.Posting(account_id=accounts["Cash"], amount=amount),
-                    schemas.Posting(account_id=accounts["Sales"], amount=-amount),
-                ),
-            )
+            journal = helpers.sale(accounts, key=f"sale:{len(originals)}", amount=amount)
             entry = await accounting.post(journal)
             originals.append(entry)
             assert (await accounting.post(journal)).id == entry.id
@@ -37,18 +28,13 @@ async def test_posting_sequences_preserve_identities_and_reverse(engine: AsyncEn
             assert trial.debit == trial.credit
             assert trial.difference == 0
             assert (await accounting.balance(accounts["Cash"], filters)).net == expected
-            income = await accounting.income_statement(filters)
-            sheet = await accounting.balance_sheet(filters, fiscal_start=date(2026, 1, 1))
-            assert income.profit == expected
-            assert sheet.assets == sheet.liabilities + sheet.equity == expected
+            assert trial.debit == expected
         for entry in originals:
-            await accounting.reverse(entry.id, date=date(2026, 1, 2), key=str(uuid4()), description="Exact reversal")
-        exported = await accounting.export()
-        reconstructed = sum(
-            posting.amount for entry in exported.entries for posting in entry.postings if posting.account_id == accounts["Cash"]
-        )
+            await accounting.reverse(entry.id, date=date(2026, 1, 2), key=f"reverse:{entry.key}", description="Exact reversal")
+        entries = await accounting.journal(filters)
+        reconstructed = sum(posting.amount for entry in entries for posting in entry.postings if posting.account_id == accounts["Cash"])
         assert reconstructed == (await accounting.balance(accounts["Cash"], filters)).net == 0
-        assert len(exported.entries) == len(values) * 2
+        assert len(entries) == len(values) * 2
 
 
 @given(st.integers(min_value=0, max_value=9), st.integers(min_value=-9_000_000_000_000_000_000, max_value=9_000_000_000_000_000_000))

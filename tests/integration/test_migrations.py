@@ -1,11 +1,11 @@
 import pytest
+from tests import helpers
 from alembic import command
 from pathlib import Path
-from blackhole import models
+from blackhole import models, schemas
 from sqlalchemy import Table, Column, Integer, MetaData, Connection, select, inspect
 from alembic.config import Config
 from tests.conftest import sqlite_engine
-from tests.scenarios import canonical
 from alembic.migration import MigrationContext
 from alembic.autogenerate import compare_metadata
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
@@ -52,9 +52,9 @@ async def cycle(engine: AsyncEngine, directory: Path) -> None:
     async with engine.begin() as connection:
         await connection.run_sync(generate_and_upgrade)
     async with AsyncSession(engine) as session, session.begin():
-        accounting, accounts = await canonical.setup(session)
-        await canonical.execute(accounting, accounts, canonical.business())
-        assert len((await accounting.export()).entries) == 16
+        accounting, accounts = await helpers.setup(session)
+        entry = await accounting.post(helpers.sale(accounts))
+        assert (await accounting.journal(schemas.ReportFilter(end=entry.date))) == (entry,)
 
     def downgrade_and_upgrade(connection: Connection) -> None:
         config.attributes["connection"] = connection

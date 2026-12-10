@@ -26,7 +26,7 @@ class Accounting:
         return config
 
     async def create_account(self, config: schemas.AccountConfig) -> schemas.Account:
-        """Add an account; structure and classification are thereafter fixed."""
+        """Add an account with a fixed code and classification."""
         async with self._database.write():
             return await catalog.create_account(self._database, config)
 
@@ -35,23 +35,13 @@ class Accounting:
         async with self._database.write():
             await catalog.set_account_active(self._database, account_id, active=active)
 
-    async def create_period(self, config: schemas.PeriodConfig) -> schemas.Period:
-        """Create a non-overlapping inclusive accounting period."""
-        async with self._database.write():
-            return await catalog.create_period(self._database, config)
-
-    async def close_period(self, period_id: UUID) -> schemas.Period:
-        """Permanently lock a period; no implicit closing journals are created."""
-        async with self._database.write():
-            return await catalog.close_period(self._database, period_id)
-
     async def post(self, journal: schemas.Journal) -> schemas.Entry:
         """Append a balanced entry, or return an identical idempotent submission."""
         async with self._database.write() as ledger:
             return await posting.post(self._database, ledger.scale, journal)
 
     async def reverse(self, entry_id: UUID, *, date: date, key: str, description: str) -> schemas.Entry:
-        """Append an exact reversal in an open period, preserving dimensions."""
+        """Append an exact linked reversal without changing the original entry."""
         async with self._database.write() as ledger:
             return await posting.reverse(self._database, ledger.scale, entry_id, date=date, key=key, description=description)
 
@@ -70,36 +60,11 @@ class Accounting:
         return snapshot.journal(filters)
 
     async def trial_balance(self, filters: schemas.ReportFilter) -> schemas.TrialBalance:
-        """Return direct account movements; totals never double-count hierarchy rows."""
+        """Return direct account movements and balanced ledger totals."""
         snapshot = await self._snapshot()
         return snapshot.trial_balance(filters)
 
     async def balance(self, account_id: UUID, filters: schemas.ReportFilter) -> schemas.Balance:
-        """Return an account balance, including descendants by default."""
+        """Return the selected account's balance over inclusive dates."""
         snapshot = await self._snapshot()
         return snapshot.balance(account_id, filters)
-
-    async def income_statement(self, filters: schemas.ReportFilter) -> schemas.IncomeStatement:
-        """Report revenue less expenses over inclusive accounting dates."""
-        snapshot = await self._snapshot()
-        return snapshot.income_statement(filters)
-
-    async def balance_sheet(self, filters: schemas.ReportFilter, *, fiscal_start: date) -> schemas.BalanceSheet:
-        """Include cumulative unclosed earnings in equity, without closing journals."""
-        snapshot = await self._snapshot()
-        return snapshot.balance_sheet(filters, fiscal_start=fiscal_start)
-
-    async def general_ledger(self, account_id: UUID, filters: schemas.ReportFilter) -> schemas.GeneralLedger:
-        """Return opening and closing net balances with full matching journals."""
-        snapshot = await self._snapshot()
-        return snapshot.general_ledger(account_id, filters)
-
-    async def export(self) -> schemas.Export:
-        """Return all records in stable order; serialize with model_dump_json()."""
-        ledger = await self._database.ledger()
-        return schemas.Export(
-            ledger=schemas.LedgerConfig.model_validate(ledger),
-            accounts=await self._database.accounts(),
-            periods=await self._database.periods(),
-            entries=await self._database.entries(ledger.scale),
-        )

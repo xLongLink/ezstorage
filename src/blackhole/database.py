@@ -73,16 +73,6 @@ class LedgerSession:
         )
         return tuple(schemas.Account.model_validate(account) for account in result)
 
-    async def periods(self) -> tuple[schemas.Period, ...]:
-        """Load periods and closing provenance in accounting-date order."""
-        result = await self.session.scalars(
-            select(models.Period)
-            .where(models.Period.ledger_id == self.ledger_id)
-            .order_by(models.Period.start)
-            .execution_options(populate_existing=True)
-        )
-        return tuple(schemas.Period.model_validate(period) for period in result)
-
     async def entries(self, scale: int, entry_id: UUID | None = None) -> tuple[schemas.Entry, ...]:
         """Reconstruct ordered journal entries from headers and posting lines."""
         query = (
@@ -112,12 +102,7 @@ class LedgerSession:
                     corrects_id=entry.corrects_id,
                     reverses_id=entry.reverses_id,
                     postings=tuple(
-                        schemas.Posting(
-                            account_id=line.account_id,
-                            amount=money.amount(line.units, scale),
-                            dimensions=tuple(schemas.Dimension(key=key, value=value) for key, value in line.dimensions.items()),
-                            reference=line.reference,
-                        )
+                        schemas.Posting(account_id=line.account_id, amount=money.amount(line.units, scale), reference=line.reference)
                         for _, line in lines
                     ),
                 )

@@ -23,27 +23,18 @@ jobs:
           python-version: ${{ matrix.python }}
           enable-cache: true
       - run: uv sync --locked
-      - name: Install mandatory hledger reference
-        run: |
-          mkdir -p artifacts/tools
-          curl --fail --location --retry 3 \
-            https://github.com/hledgerorg/hledger/releases/download/1.42.1/hledger-linux-x64.tar.gz \
-            --output artifacts/tools/hledger.tar.gz
-          echo "a274dcb55e7a9b205c0f9bbdd8ee44db6e559bce416c59f8c6cd528725ebadad  artifacts/tools/hledger.tar.gz" | sha256sum --check
-          tar -xzf artifacts/tools/hledger.tar.gz -C artifacts/tools
-          echo "$PWD/artifacts/tools" >> "$GITHUB_PATH"
       - run: uv run ruff format --check .
       - run: uv run ruff check .
       - run: uv run ty check
-      - name: All accounting, reference, PostgreSQL, and migration tests
+      - name: Accounting, property, PostgreSQL, and migration tests
         run: uv run pytest --basetemp=artifacts/pytest --junitxml=artifacts/results.xml
       - run: uv build
-      - name: Install wheel without LongLink
+      - name: Import installed wheel
         run: |
           uv export --locked --no-dev --no-emit-project --format requirements-txt > artifacts/runtime.txt
           uv venv artifacts/installed --python "${{ matrix.python }}"
           uv pip install --python artifacts/installed/bin/python -r artifacts/runtime.txt dist/*.whl
-          artifacts/installed/bin/python -c "import blackhole, importlib.util; assert importlib.util.find_spec('longlink') is None"
+          artifacts/installed/bin/python -c "from blackhole import Accounting, schemas"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:

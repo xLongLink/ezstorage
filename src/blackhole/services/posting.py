@@ -18,44 +18,18 @@ def fingerprint(request: schemas.Journal, amounts: tuple[int, ...], actor: str, 
 
 
 async def validate_accounts(ledger: database.LedgerSession, request: schemas.Journal) -> None:
-    """Require same-ledger postable accounts with active ancestors."""
+    """Require active posting accounts belonging to this ledger."""
+    requested = {posting.account_id for posting in request.postings}
     result = await ledger.session.execute(
-        select(models.Account.id, models.Account.parent_id, models.Account.active, models.Account.postable).where(
-            models.Account.ledger_id == ledger.ledger_id
+        select(models.Account.id, models.Account.active).where(
+            models.Account.ledger_id == ledger.ledger_id, models.Account.id.in_(requested)
         )
     )
-    accounts = {account.id: account for account in result}
-    validated: set[UUID] = set()
-    for posting in request.postings:
-        if posting.account_id in validated:
-            continue
-        account = accounts.get(posting.account_id)
-        if account is None:
-            raise exceptions.AccountingError("Posting account must belong to this ledger")
-        if not account.active or not account.postable:
-            raise exceptions.AccountingError("Posting account must be active and postable")
-        parent_id = account.parent_id
-        while parent_id is not None:
-            parent = accounts[parent_id]
-            if not parent.active:
-                raise exceptions.AccountingError("Posting account has an inactive ancestor")
-            parent_id = parent.parent_id
-        validated.add(account.id)
-
-
-async def posting_period(ledger: database.LedgerSession, accounting_date: date) -> UUID:
-    """Require an open period covering the requested accounting date."""
-    result = await ledger.session.execute(
-        select(models.Period.id, models.Period.closed_at).where(
-            models.Period.ledger_id == ledger.ledger_id, models.Period.start <= accounting_date, models.Period.end >= accounting_date
-        )
-    )
-    period = result.one_or_none()
-    if period is None:
-        raise exceptions.AccountingError("Accounting date is not covered by a period")
-    if period.closed_at is not None:
-        raise exceptions.AccountingError("Accounting period is closed")
-    return period.id
+    accounts = {account.id: account.active for account in result}
+    if accounts.keys() != requested:
+        raise exceptions.AccountingError("Posting account must belong to this ledger")
+    if not all(accounts.values()):
+        raise exceptions.AccountingError("Posting account must be active")
 
 
 async def post(ledger: database.LedgerSession, scale: int, request: schemas.Journal, reverses_id: UUID | None = None) -> schemas.Entry:
@@ -71,10 +45,9 @@ async def post(ledger: database.LedgerSession, scale: int, request: schemas.Jour
     if existing is not None:
         if existing.fingerprint != digest:
             raise exceptions.IdempotencyError("Idempotency key was used with a different payload or actor")
-        # A retry remains valid even if the period or accounts have since been closed.
+        # A retry remains valid even if its accounts have since been disabled.
         return await ledger.entry(existing.id, scale)
     await validate_accounts(ledger, request)
-    period_id = await posting_period(ledger, request.date)
     if request.corrects_id is not None:
         corrects_exists = await ledger.session.scalar(
             select(
@@ -92,28 +65,19 @@ async def post(ledger: database.LedgerSession, scale: int, request: schemas.Jour
         if reversal_exists:
             raise exceptions.AccountingError("Entry already has a direct reversal")
     header = dict(
-        **request.model_dump(exclude={"postings", "dimensions"}),
+        **request.model_dump(exclude={"postings"}),
         id=uuid4(),
         ledger_id=ledger.ledger_id,
         recorded_at=datetime.now(UTC),
         actor=ledger.actor,
         reverses_id=reverses_id,
     )
-    ledger.session.add(models.Entry(**header, period_id=period_id, fingerprint=digest))
+    ledger.session.add(models.Entry(**header, fingerprint=digest))
     # No ORM relationships are needed; flush the header before its foreign-key lines.
     await ledger.session.flush()
-    defaults = {dimension.key: dimension.value for dimension in request.dimensions}
     postings = []
     for position, (posting, value) in enumerate(zip(request.postings, amounts, strict=True)):
-        dimensions = defaults | {dimension.key: dimension.value for dimension in posting.dimensions}
-        postings.append(
-            schemas.Posting(
-                account_id=posting.account_id,
-                amount=money.amount(value, scale),
-                dimensions=tuple(schemas.Dimension(key=key, value=value) for key, value in dimensions.items()),
-                reference=posting.reference,
-            )
-        )
+        postings.append(schemas.Posting(account_id=posting.account_id, amount=money.amount(value, scale), reference=posting.reference))
         ledger.session.add(
             models.Line(
                 ledger_id=ledger.ledger_id,
@@ -121,7 +85,6 @@ async def post(ledger: database.LedgerSession, scale: int, request: schemas.Jour
                 position=position,
                 account_id=posting.account_id,
                 units=value,
-                dimensions=dimensions,
                 reference=posting.reference,
             )
         )
