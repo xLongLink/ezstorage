@@ -1,15 +1,11 @@
 import io
-import os
-import re
 import csv
-import shutil
 import subprocess
+from types import ModuleType
 from typing import Any
 from decimal import Decimal
 from pathlib import Path
-from beancount import loader
 from beancount.core import data, realization
-from importlib.metadata import version
 
 ROOTS = {"asset": "Assets", "liability": "Liabilities", "equity": "Equity", "revenue": "Income", "expense": "Expenses"}
 
@@ -19,10 +15,8 @@ def name(account: str, scenario: dict[str, Any]) -> str:
     return f"{ROOTS[scenario['accounts'][account]]}:{account}"
 
 
-def beancount(scenario: dict[str, Any], end: str, path: Path) -> dict[str, Any]:
+def beancount(scenario: dict[str, Any], end: str, path: Path, loader: ModuleType) -> dict[str, Any]:
     """Execute pinned Beancount against independently translated canonical inputs."""
-    if version("beancount") != "3.2.0":
-        raise RuntimeError("Differential tests require beancount==3.2.0")
     text = ['option "operating_currency" "USD"']
     text.extend(f"2026-01-01 open {name(account, scenario)} USD" for account in scenario["accounts"])
     for transaction in scenario["transactions"]:
@@ -49,14 +43,8 @@ def beancount(scenario: dict[str, Any], end: str, path: Path) -> dict[str, Any]:
     return {"balances": balances, "debits": debit_total, "credits": credit_total}
 
 
-def hledger(scenario: dict[str, Any], end: str, path: Path) -> dict[str, Any]:
+def hledger(scenario: dict[str, Any], end: str, path: Path, binary: str) -> dict[str, Any]:
     """Execute pinned hledger and retain its inputs and normalized balance output."""
-    binary = os.environ.get("HLEDGER") or shutil.which("hledger")
-    if binary is None:
-        raise RuntimeError("Mandatory reference engine hledger 1.42.1 is missing; set HLEDGER")
-    release = subprocess.run([binary, "--version"], check=True, capture_output=True, text=True).stdout
-    if not re.match(r"hledger 1\.42\.1(?:,|\s)", release):
-        raise RuntimeError(f"Expected hledger 1.42.1, got {release}")
     text = ["commodity USD", "  format 1,000.00 USD"]
     text.extend(f"account {name(account, scenario)}" for account in scenario["accounts"])
     for transaction in scenario["transactions"]:
@@ -65,7 +53,11 @@ def hledger(scenario: dict[str, Any], end: str, path: Path) -> dict[str, Any]:
             text.extend(f"  {name(line[0], scenario)}  {line[1]} USD" for line in transaction["lines"])
     path.write_text("\n".join(text) + "\n")
     result = subprocess.run(
-        [binary, "-f", str(path), "balance", "--flat", "--no-total", "--output-format=csv"], check=True, capture_output=True, text=True
+        [binary, "-f", str(path), "balance", "--flat", "--no-total", "--output-format=csv"],
+        check=True,
+        capture_output=True,
+        text=True,
+        timeout=30,
     )
     path.with_suffix(".csv").write_text(result.stdout)
     rows = csv.DictReader(io.StringIO(result.stdout))

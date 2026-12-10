@@ -1,67 +1,78 @@
 import pytest
 from uuid import uuid4
 from decimal import Decimal, localcontext
-from datetime import date
+from datetime import date, timedelta
 from blackhole import Accounting, models, schemas, exceptions
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
-from tests.scenarios import canonical
+from tests.scenarios import reports, canonical
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
-from tests.reference_engines.arithmetic import calculate
 
 END = schemas.ReportFilter(end=date(2026, 12, 31))
 
 
 async def test_business_statements_history_dimensions_and_export(session: AsyncSession) -> None:
     """Reproduce canonical balances, statements, allocations, and exported provenance."""
-    scenario = canonical.business()
-    accounting, accounts = await canonical.setup(session, scenario)
-    await canonical.execute(accounting, accounts, scenario)
-    expected = scenario["expected"]
-    reference = calculate(scenario, scenario["report_end"])
-    for key, value in expected.items():
-        if key == "balances":
-            assert reference[key] == {name: Decimal(amount) for name, amount in value.items()}
-        else:
-            assert reference[key] == Decimal(value)
-    trial = await accounting.trial_balance(END)
-    assert {row.account.code: row.net for row in trial.rows} == reference["balances"]
-    assert trial.debit == trial.credit == reference["debits"]
-    assert trial.difference == 0
-    income = await accounting.income_statement(END)
-    assert (income.revenue, income.expenses, income.profit) == (reference["revenue"], reference["expenses"], reference["profit"])
-    sheet = await accounting.balance_sheet(END, fiscal_start=date(2026, 1, 1))
-    assert (sheet.assets, sheet.liabilities, sheet.equity, sheet.difference) == (
-        reference["assets"],
-        reference["liabilities"],
-        reference["equity"],
-        0,
+    await reports.verify_business_reports(session)
+
+
+async def test_general_ledger_keeps_zero_net_matching_journals(session: AsyncSession) -> None:
+    """Keep matching journals even when their selected account movements cancel."""
+    accounting, accounts = await canonical.setup(session)
+    entry = await accounting.post(
+        schemas.Journal(
+            date=date(2026, 1, 1),
+            key="zero-net",
+            description="Offsetting cash movements",
+            postings=(schemas.Posting(account_id=accounts["Cash"], amount=10), schemas.Posting(account_id=accounts["Cash"], amount=-10)),
+        )
     )
-    next_year = await accounting.balance_sheet(schemas.ReportFilter(end=date(2027, 1, 1)), fiscal_start=date(2027, 1, 1))
-    assert (next_year.prior_earnings, next_year.current_profit) == (Decimal("1849.99"), Decimal("250"))
-    ledger = await accounting.general_ledger(accounts["Cash"], schemas.ReportFilter(start=date(2026, 2, 1), end=END.end))
-    assert ledger.opening == Decimal("10050")
-    assert ledger.closing == Decimal("10249.99")
-    filtered = END.model_copy(update={"dimensions": (schemas.Dimension(key="project", value="alpha"),)})
-    project = await accounting.income_statement(filtered)
-    assert (project.revenue, project.expenses, project.profit) == (400, 60, 340)
-    project_sheet = await accounting.balance_sheet(filtered, fiscal_start=date(2026, 4, 2))
-    assert (project_sheet.assets, project_sheet.prior_earnings, project_sheet.current_profit, project_sheet.difference) == (
-        340,
-        400,
-        -60,
-        0,
+    ledger = await accounting.general_ledger(accounts["Cash"], END)
+    assert ledger.entries == (entry,)
+    assert ledger.opening == ledger.closing == 0
+    unrelated = await accounting.general_ledger(accounts["Sales"], END)
+    assert unrelated.entries == ()
+
+
+async def test_period_overlap_is_inclusive_and_preserves_existing_periods(session: AsyncSession) -> None:
+    """Reject touching and contained periods while allowing adjacent dates and other ledgers."""
+    accounting, _ = await canonical.setup(session)
+    periods = (await accounting.export()).periods
+    first = periods[0]
+    day = timedelta(days=1)
+    for start, end in (
+        (first.start - day, first.start),
+        (first.end, first.end + day),
+        (first.start + day, first.end - day),
+        (first.start - day, first.end + day),
+    ):
+        with pytest.raises(exceptions.AccountingError, match="cannot overlap"):
+            await accounting.create_period(schemas.PeriodConfig(name="overlap", fiscal_year="test", start=start, end=end))
+    assert (await accounting.export()).periods == periods
+    adjacent = await accounting.create_period(
+        schemas.PeriodConfig(name="adjacent", fiscal_year="test", start=first.start - day, end=first.start - day)
     )
-    sales_sheet = await accounting.balance_sheet(
-        filtered.model_copy(update={"account_id": accounts["Sales"]}), fiscal_start=date(2026, 4, 2)
-    )
-    assert (sales_sheet.prior_earnings, sales_sheet.current_profit, sales_sheet.equity) == (400, 0, 400)
-    exported = await accounting.export()
-    assert schemas.Export.model_validate_json(exported.model_dump_json()) == exported
-    assert (await accounting.export()).model_dump_json() == exported.model_dump_json()
-    reversal = next(entry for entry in exported.entries if entry.key == "reversal")
-    corrected = next(entry for entry in exported.entries if entry.key == "correction")
-    assert reversal.reverses_id == corrected.id
+    assert (await accounting.export()).periods == (adjacent, *periods)
+    other, _ = await canonical.setup(session)
+    assert len((await other.export()).periods) == len(periods)
+
+
+async def test_account_activation_syncs_loaded_state_and_rejects_foreign_ids(session: AsyncSession) -> None:
+    """Keep loaded accounts current and distinguish missing accounts from unchanged updates."""
+    accounting, accounts = await canonical.setup(session)
+    other, other_accounts = await canonical.setup(session)
+    loaded = await session.get(models.Account, accounts["Cash"])
+    assert loaded is not None
+    await accounting.set_account_active(loaded.id, active=True)
+    await accounting.set_account_active(loaded.id, active=False)
+    await accounting.set_account_active(loaded.id, active=False)
+    assert loaded.active is False
+    for account_id in (uuid4(), other_accounts["Cash"]):
+        with pytest.raises(exceptions.AccountingError, match="Account not found"):
+            await accounting.set_account_active(account_id, active=False)
+    assert next(account for account in (await other.export()).accounts if account.id == other_accounts["Cash"]).active
+    await accounting.set_account_active(loaded.id, active=True)
+    assert loaded.active is True
 
 
 async def test_rejections_leave_state_intact_and_session_usable(session: AsyncSession) -> None:
@@ -75,17 +86,21 @@ async def test_rejections_leave_state_intact_and_session_usable(session: AsyncSe
             schemas.Posting(
                 account_id=accounts["Cash"],
                 amount="12.3400",
-                dimensions=(schemas.Dimension(key="project", value="override"),),
+                dimensions=(schemas.Dimension(key="project", value="override"), schemas.Dimension(key="department", value="sales")),
                 reference="receipt:1",
             ),
             schemas.Posting(account_id=accounts["Sales"], amount="-12.340"),
         ),
         reference="external:sale:1",
-        dimensions=(schemas.Dimension(key="project", value="default"),),
+        dimensions=(schemas.Dimension(key="project", value="default"), schemas.Dimension(key="region", value="north")),
     )
     original = await accounting.post(valid)
     assert original == (await accounting.export()).entries[0]
-    assert original.postings[0].dimensions == (schemas.Dimension(key="project", value="override"),)
+    assert original.postings[0].dimensions == (
+        schemas.Dimension(key="department", value="sales"),
+        schemas.Dimension(key="project", value="override"),
+        schemas.Dimension(key="region", value="north"),
+    )
     assert original.postings[1].dimensions == valid.dimensions
     assert (await accounting.post(valid)).id == original.id
     normalized = valid.model_copy(
@@ -157,8 +172,27 @@ async def test_isolation_grants_and_account_hierarchy(session: AsyncSession) -> 
     with pytest.raises(exceptions.AccountingError):
         await accounting.post(journal)
     denied = Accounting(session, accounting.ledger_id, actor="outsider", grants=frozenset({other.ledger_id}))
+    protected = await accounting.export()
     with pytest.raises(exceptions.AccessError):
         await denied.trial_balance(END)
+    with pytest.raises(exceptions.AccessError):
+        await denied.export()
+    with pytest.raises(exceptions.AccessError):
+        await denied.post(
+            journal.model_copy(
+                update={
+                    "postings": (
+                        schemas.Posting(account_id=accounts["Cash"], amount=10),
+                        schemas.Posting(account_id=accounts["Capital"], amount=-10),
+                    )
+                }
+            )
+        )
+    with pytest.raises(exceptions.AccessError):
+        await denied.set_account_active(accounts["Cash"], active=False)
+    with pytest.raises(exceptions.AccessError):
+        await denied.create_account(schemas.AccountConfig(code="Denied", name="Denied", kind=schemas.AccountType.ASSET))
+    assert await accounting.export() == protected
     parent = await accounting.create_account(
         schemas.AccountConfig(code="Assets", name="Assets", kind=schemas.AccountType.ASSET, postable=False)
     )

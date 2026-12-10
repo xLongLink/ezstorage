@@ -1,16 +1,18 @@
 from uuid import UUID
+from typing import cast
 from datetime import UTC, datetime
 from blackhole import models, schemas, database, exceptions
-from sqlalchemy import select
+from sqlalchemy import select, update
+from sqlalchemy.engine import CursorResult
 
 
 async def create_account(ledger: database.LedgerSession, config: schemas.AccountConfig) -> schemas.Account:
     """Validate account hierarchy and stage a ledger-local account."""
     if config.parent_id is not None:
-        result = await ledger.session.scalars(
-            select(models.Account)
-            .where(models.Account.ledger_id == ledger.ledger_id, models.Account.id == config.parent_id)
-            .execution_options(populate_existing=True)
+        result = await ledger.session.execute(
+            select(models.Account.id, models.Account.postable, models.Account.kind, models.Account.active).where(
+                models.Account.ledger_id == ledger.ledger_id, models.Account.id == config.parent_id
+            )
         )
         parent = result.one_or_none()
         if parent is None or parent.id == config.id:
@@ -25,25 +27,26 @@ async def create_account(ledger: database.LedgerSession, config: schemas.Account
 
 async def set_account_active(ledger: database.LedgerSession, account_id: UUID, *, active: bool) -> None:
     """Change posting eligibility while preserving account structure."""
-    result = await ledger.session.scalars(
-        select(models.Account)
+    result = await ledger.session.execute(
+        update(models.Account)
         .where(models.Account.ledger_id == ledger.ledger_id, models.Account.id == account_id)
-        .execution_options(populate_existing=True)
+        .values(active=active)
+        .execution_options(synchronize_session="fetch")
     )
-    account = result.one_or_none()
-    if account is None:
+    if cast(CursorResult, result).rowcount == 0:
         raise exceptions.AccountingError("Account not found")
-    account.active = active
 
 
 async def create_period(ledger: database.LedgerSession, config: schemas.PeriodConfig) -> schemas.Period:
     """Stage an accounting period after rejecting overlapping dates."""
-    result = await ledger.session.scalars(
-        select(models.Period.id).where(
-            models.Period.ledger_id == ledger.ledger_id, models.Period.start <= config.end, models.Period.end >= config.start
+    overlaps = await ledger.session.scalar(
+        select(
+            select(models.Period.id)
+            .where(models.Period.ledger_id == ledger.ledger_id, models.Period.start <= config.end, models.Period.end >= config.start)
+            .exists()
         )
     )
-    if result.first() is not None:
+    if overlaps:
         raise exceptions.AccountingError("Accounting periods cannot overlap")
     period = models.Period(ledger_id=ledger.ledger_id, closed_at=None, closed_by=None, **config.model_dump())
     ledger.session.add(period)

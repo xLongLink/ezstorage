@@ -8,7 +8,7 @@ from blackhole import money, schemas, exceptions
 @pytest.mark.parametrize("value", [1.2, True, "NaN", "Infinity", "-Infinity", "not a number"])
 def test_invalid_numeric_inputs(value: object) -> None:
     """Reject floating-point, non-finite, and malformed monetary inputs."""
-    with pytest.raises((exceptions.AccountingError, ValidationError)):
+    with pytest.raises(ValidationError):
         schemas.Posting(account_id=uuid4(), amount=value)
 
 

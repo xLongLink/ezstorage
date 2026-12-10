@@ -1,4 +1,5 @@
 import pytest
+from types import ModuleType
 from pathlib import Path
 from datetime import date
 from blackhole import schemas
@@ -11,7 +12,9 @@ pytestmark = pytest.mark.differential
 
 
 @pytest.mark.parametrize("end", ["2026-01-01", "2026-01-06", "2026-03-03", "2026-03-04", "2026-12-31", "2027-01-01"])
-async def test_independent_engines_agree(session: AsyncSession, tmp_path: Path, end: str) -> None:
+async def test_independent_engines_agree(
+    session: AsyncSession, tmp_path: Path, end: str, beancount_loader: ModuleType, hledger_binary: str
+) -> None:
     """Compare historical balances and normalized statements from independently translated inputs."""
     scenario = canonical.business()
     accounting, accounts = await canonical.setup(session, scenario)
@@ -20,8 +23,8 @@ async def test_independent_engines_agree(session: AsyncSession, tmp_path: Path, 
     trial = await accounting.trial_balance(filters)
     actual = {row.account.code: row.net for row in trial.rows}
     calculator = calculate(scenario, end)
-    bean = external.beancount(scenario, end, tmp_path / "scenario.bean")
-    hledger = external.hledger(scenario, end, tmp_path / "scenario.journal")
+    bean = external.beancount(scenario, end, tmp_path / "scenario.bean", beancount_loader)
+    hledger = external.hledger(scenario, end, tmp_path / "scenario.journal", hledger_binary)
     assert actual == calculator["balances"] == bean["balances"] == hledger["balances"]
     assert trial.debit == bean["debits"] == calculator["debits"]
     assert trial.credit == bean["credits"] == calculator["credits"]

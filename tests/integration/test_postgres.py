@@ -6,7 +6,7 @@ from datetime import date
 from blackhole import Accounting, models, schemas, exceptions
 from sqlalchemy import Uuid, Table, Column, Integer, MetaData, func, text, select
 from sqlalchemy.exc import IntegrityError
-from tests.scenarios import canonical
+from tests.scenarios import reports, canonical
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 pytestmark = pytest.mark.postgres
@@ -157,7 +157,5 @@ async def test_failed_flush_preserves_outer_transaction_and_constraints(postgres
 
 async def test_postgres_canonical_reports(postgres_engine: AsyncEngine) -> None:
     """Run canonical financial-report assertions against real PostgreSQL persistence."""
-    from tests.integration.test_accounting import test_business_statements_history_dimensions_and_export
-
     async with AsyncSession(postgres_engine) as session, session.begin():
-        await test_business_statements_history_dimensions_and_export(session)
+        await reports.verify_business_reports(session)

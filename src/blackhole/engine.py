@@ -48,12 +48,12 @@ class Accounting:
     async def post(self, journal: schemas.Journal) -> schemas.Entry:
         """Append a balanced entry, or return an identical idempotent submission."""
         async with self._database.write() as ledger:
-            return await posting.post(self._database, ledger, journal)
+            return await posting.post(self._database, ledger.scale, journal)
 
     async def reverse(self, entry_id: UUID, *, date: date, key: str, description: str) -> schemas.Entry:
         """Append an exact reversal in an open period, preserving dimensions."""
         async with self._database.write() as ledger:
-            return await posting.reverse(self._database, ledger, entry_id, date=date, key=key, description=description)
+            return await posting.reverse(self._database, ledger.scale, entry_id, date=date, key=key, description=description)
 
     async def _snapshot(self) -> reporting.Snapshot:
         # The ledger lock keeps these reads consistent with every supported writer.

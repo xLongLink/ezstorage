@@ -114,20 +114,15 @@ class Snapshot:
         combined = Totals(debit=sum(total.debit for total in totals.values()), credit=sum(total.credit for total in totals.values()))
         return self.row(account, combined)
 
-    def classifications(self, filters: schemas.ReportFilter) -> dict[schemas.AccountType, int]:
-        """Group direct account movements by fundamental accounting class."""
-        totals = self.totals(filters)
-        classifications = dict.fromkeys(schemas.AccountType, 0)
-        for account in self.accounts.values():
-            if account.id in totals:
-                classifications[account.kind] += totals[account.id].net
-        return classifications
-
     def income_statement(self, filters: schemas.ReportFilter) -> schemas.IncomeStatement:
         """Calculate selected revenue, expenses, and net profit."""
-        totals = self.classifications(filters)
-        revenue = -totals[schemas.AccountType.REVENUE]
-        expenses = totals[schemas.AccountType.EXPENSE]
+        revenue = expenses = 0
+        for _, account_id, value in self._movements(filters, self.selected(filters)):
+            kind = self.accounts[account_id].kind
+            if kind == schemas.AccountType.REVENUE:
+                revenue -= value
+            elif kind == schemas.AccountType.EXPENSE:
+                expenses += value
         return schemas.IncomeStatement(
             revenue=money.amount(revenue, self.scale),
             expenses=money.amount(expenses, self.scale),
@@ -172,10 +167,14 @@ class Snapshot:
         for entry in self.entries:
             if entry.date > filters.end:
                 continue
-            matching = tuple(posting for posting in entry.postings if matches(posting, filters, selected))
-            if not matching:
+            matched = False
+            value = 0
+            for posting in entry.postings:
+                if matches(posting, filters, selected):
+                    matched = True
+                    value += money.units(posting.amount, self.scale)
+            if not matched:
                 continue
-            value = sum(money.units(posting.amount, self.scale) for posting in matching)
             closing += value
             if filters.start is not None and entry.date < filters.start:
                 opening += value

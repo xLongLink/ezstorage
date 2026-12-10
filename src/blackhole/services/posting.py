@@ -19,7 +19,12 @@ def fingerprint(request: schemas.Journal, amounts: tuple[int, ...], actor: str, 
 
 async def validate_accounts(ledger: database.LedgerSession, request: schemas.Journal) -> None:
     """Require same-ledger postable accounts with active ancestors."""
-    accounts = {account.id: account for account in await ledger.accounts()}
+    result = await ledger.session.execute(
+        select(models.Account.id, models.Account.parent_id, models.Account.active, models.Account.postable).where(
+            models.Account.ledger_id == ledger.ledger_id
+        )
+    )
+    accounts = {account.id: account for account in result}
     validated: set[UUID] = set()
     for posting in request.postings:
         if posting.account_id in validated:
@@ -40,10 +45,10 @@ async def validate_accounts(ledger: database.LedgerSession, request: schemas.Jou
 
 async def posting_period(ledger: database.LedgerSession, accounting_date: date) -> UUID:
     """Require an open period covering the requested accounting date."""
-    result = await ledger.session.scalars(
-        select(models.Period)
-        .where(models.Period.ledger_id == ledger.ledger_id, models.Period.start <= accounting_date, models.Period.end >= accounting_date)
-        .execution_options(populate_existing=True)
+    result = await ledger.session.execute(
+        select(models.Period.id, models.Period.closed_at).where(
+            models.Period.ledger_id == ledger.ledger_id, models.Period.start <= accounting_date, models.Period.end >= accounting_date
+        )
     )
     period = result.one_or_none()
     if period is None:
@@ -53,11 +58,9 @@ async def posting_period(ledger: database.LedgerSession, accounting_date: date) 
     return period.id
 
 
-async def post(
-    ledger: database.LedgerSession, config: models.Ledger, request: schemas.Journal, reverses_id: UUID | None = None
-) -> schemas.Entry:
+async def post(ledger: database.LedgerSession, scale: int, request: schemas.Journal, reverses_id: UUID | None = None) -> schemas.Entry:
     """Validate and append a journal while retaining identical retries."""
-    amounts = tuple(money.units(posting.amount, config.scale) for posting in request.postings)
+    amounts = tuple(money.units(posting.amount, scale) for posting in request.postings)
     if len(amounts) < 2 or any(value == 0 for value in amounts) or sum(amounts) != 0:
         raise exceptions.AccountingError("At least two nonzero postings must sum exactly to zero")
     digest = fingerprint(request, amounts, ledger.actor, reverses_id)
@@ -69,20 +72,24 @@ async def post(
         if existing.fingerprint != digest:
             raise exceptions.IdempotencyError("Idempotency key was used with a different payload or actor")
         # A retry remains valid even if the period or accounts have since been closed.
-        return await ledger.entry(existing.id, config.scale)
+        return await ledger.entry(existing.id, scale)
     await validate_accounts(ledger, request)
     period_id = await posting_period(ledger, request.date)
     if request.corrects_id is not None:
-        result = await ledger.session.scalars(
-            select(models.Entry.id).where(models.Entry.ledger_id == ledger.ledger_id, models.Entry.id == request.corrects_id)
+        corrects_exists = await ledger.session.scalar(
+            select(
+                select(models.Entry.id).where(models.Entry.ledger_id == ledger.ledger_id, models.Entry.id == request.corrects_id).exists()
+            )
         )
-        if result.one_or_none() is None:
+        if not corrects_exists:
             raise exceptions.AccountingError("Journal entry not found")
     if reverses_id is not None:
-        result = await ledger.session.scalars(
-            select(models.Entry.id).where(models.Entry.ledger_id == ledger.ledger_id, models.Entry.reverses_id == reverses_id)
+        reversal_exists = await ledger.session.scalar(
+            select(
+                select(models.Entry.id).where(models.Entry.ledger_id == ledger.ledger_id, models.Entry.reverses_id == reverses_id).exists()
+            )
         )
-        if result.first() is not None:
+        if reversal_exists:
             raise exceptions.AccountingError("Entry already has a direct reversal")
     header = dict(
         **request.model_dump(exclude={"postings", "dimensions"}),
@@ -100,11 +107,11 @@ async def post(
     for position, (posting, value) in enumerate(zip(request.postings, amounts, strict=True)):
         dimensions = defaults | {dimension.key: dimension.value for dimension in posting.dimensions}
         postings.append(
-            posting.model_copy(
-                update={
-                    "amount": money.amount(value, config.scale),
-                    "dimensions": tuple(schemas.Dimension(key=key, value=value) for key, value in sorted(dimensions.items())),
-                }
+            schemas.Posting(
+                account_id=posting.account_id,
+                amount=money.amount(value, scale),
+                dimensions=tuple(schemas.Dimension(key=key, value=value) for key, value in dimensions.items()),
+                reference=posting.reference,
             )
         )
         ledger.session.add(
@@ -121,11 +128,9 @@ async def post(
     return schemas.Entry.model_validate(header | {"postings": tuple(postings)})
 
 
-async def reverse(
-    ledger: database.LedgerSession, config: models.Ledger, entry_id: UUID, *, date: date, key: str, description: str
-) -> schemas.Entry:
+async def reverse(ledger: database.LedgerSession, scale: int, entry_id: UUID, *, date: date, key: str, description: str) -> schemas.Entry:
     """Append an exact linked reversal without changing the original entry."""
-    original = await ledger.entry(entry_id, config.scale)
+    original = await ledger.entry(entry_id, scale)
     request = schemas.Journal(
         date=date,
         key=key,
@@ -134,4 +139,4 @@ async def reverse(
         corrects_id=original.id,
         postings=tuple(posting.model_copy(update={"amount": posting.amount.copy_negate()}) for posting in original.postings),
     )
-    return await post(ledger, config, request, reverses_id=entry_id)
+    return await post(ledger, scale, request, reverses_id=entry_id)

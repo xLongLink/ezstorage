@@ -30,10 +30,12 @@ def sqlite_engine(url: str = "sqlite+aiosqlite:///:memory:") -> AsyncEngine:
 async def engine() -> AsyncIterator[AsyncEngine]:
     """Provide an isolated SQLite accounting schema."""
     engine = sqlite_engine()
-    async with engine.begin() as connection:
-        await connection.run_sync(models.Base.metadata.create_all)
-    yield engine
-    await engine.dispose()
+    try:
+        async with engine.begin() as connection:
+            await connection.run_sync(models.Base.metadata.create_all)
+        yield engine
+    finally:
+        await engine.dispose()
 
 
 @pytest.fixture
@@ -59,14 +61,20 @@ async def postgres_empty_engine(postgres_url: str) -> AsyncIterator[AsyncEngine]
     """Isolate PostgreSQL tests in independently removable schemas."""
     schema = f"test_{uuid4().hex}"
     administration = create_async_engine(postgres_url)
-    async with administration.begin() as connection:
-        await connection.execute(text(f'CREATE SCHEMA "{schema}"'))
-    engine = create_async_engine(postgres_url, connect_args={"server_settings": {"search_path": schema}})
-    yield engine
-    await engine.dispose()
-    async with administration.begin() as connection:
-        await connection.execute(text(f'DROP SCHEMA "{schema}" CASCADE'))
-    await administration.dispose()
+    try:
+        async with administration.begin() as connection:
+            await connection.execute(text(f'CREATE SCHEMA "{schema}"'))
+        try:
+            engine = create_async_engine(postgres_url, connect_args={"server_settings": {"search_path": schema}})
+            try:
+                yield engine
+            finally:
+                await engine.dispose()
+        finally:
+            async with administration.begin() as connection:
+                await connection.execute(text(f'DROP SCHEMA "{schema}" CASCADE'))
+    finally:
+        await administration.dispose()
 
 
 @pytest.fixture
