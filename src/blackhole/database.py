@@ -3,7 +3,6 @@ from blackhole import money, models, schemas, exceptions
 from itertools import groupby
 from contextlib import asynccontextmanager
 from sqlalchemy import select, update
-from sqlalchemy.exc import IntegrityError
 from collections.abc import AsyncGenerator
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -23,7 +22,7 @@ class LedgerSession:
     def check(self) -> None:
         """Require ledger authorization and an active host transaction."""
         if self.ledger_id not in self.grants:
-            raise exceptions.AccessDenied("Ledger access was not granted")
+            raise exceptions.AccessError("Ledger access was not granted")
         if not self.session.in_transaction():
             raise exceptions.AccountingError("Begin a host transaction before using accounting")
 
@@ -40,12 +39,9 @@ class LedgerSession:
             # Legacy sqlite3 mode does not BEGIN for SELECT or SAVEPOINT.
             if not driver.in_transaction:
                 await connection.exec_driver_sql("BEGIN")
-        try:
-            # Roll back this operation only; the host still owns the outer transaction.
-            async with self.session.begin_nested():
-                yield
-        except IntegrityError as error:
-            raise exceptions.InvalidEntry("Accounting database constraint rejected the operation") from error
+        # Roll back this operation only; preserve native database errors for the host.
+        async with self.session.begin_nested():
+            yield
 
     @asynccontextmanager
     async def write(self) -> AsyncGenerator[models.Ledger]:
@@ -64,7 +60,7 @@ class LedgerSession:
         )
         ledger = result.one_or_none()
         if ledger is None:
-            raise exceptions.NotFound("Ledger not found")
+            raise exceptions.AccountingError("Ledger not found")
         return ledger
 
     async def accounts(self) -> tuple[schemas.Account, ...]:
@@ -132,5 +128,5 @@ class LedgerSession:
         """Load one journal entry within the selected ledger."""
         entries = await self.entries(scale, entry_id)
         if not entries:
-            raise exceptions.NotFound("Journal entry not found")
+            raise exceptions.AccountingError("Journal entry not found")
         return entries[0]

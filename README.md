@@ -51,6 +51,14 @@ Register `blackhole.models.Base.metadata` with your migration tooling, or use
 Your project generates, reviews, stores, and applies its own migrations.
 Blackhole ships no migration revisions and never changes the schema at runtime.
 
+## Errors
+
+Catch `exceptions.AccountingError` for invalid accounting input or state.
+`exceptions.AccessError` and `exceptions.IdempotencyError` distinguish denied
+ledger access and conflicting retries. Both derive from `AccountingError`.
+Pydantic schema failures retain `ValidationError`; database failures retain
+their native SQLAlchemy exception types.
+
 ## Operations
 
 ```sh

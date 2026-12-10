@@ -55,7 +55,7 @@ async def test_concurrent_posting_and_idempotency(postgres_engine: AsyncEngine) 
         trial = await accounting.trial_balance(schemas.ReportFilter(end=date(2026, 12, 31)))
         assert trial.debit == trial.credit == Decimal("90.09")
         assert len((await accounting.export()).entries) == 9
-        with pytest.raises(exceptions.IdempotencyConflict):
+        with pytest.raises(exceptions.IdempotencyError):
             await accounting.post(sale(accounts, "same").model_copy(update={"description": "Changed"}))
 
 
@@ -75,7 +75,7 @@ async def test_close_serializes_with_posting(postgres_engine: AsyncEngine) -> No
         await locked.wait()
         async with AsyncSession(postgres_engine) as session, session.begin():
             posting_started.set()
-            with pytest.raises(exceptions.PeriodLocked):
+            with pytest.raises(exceptions.AccountingError, match="period is closed"):
                 await service(session, ledger_id).post(sale(accounts, "closed"))
 
     await asyncio.wait_for(asyncio.gather(close(), post()), timeout=20)
@@ -141,7 +141,7 @@ async def test_failed_flush_preserves_outer_transaction_and_constraints(postgres
         assert not (await other.export()).entries
         assert len((await accounting.export()).entries[0].postings) == 2
         request = sale(accounts, "rejected")
-        with pytest.raises(exceptions.InvalidEntry):
+        with pytest.raises(IntegrityError):
             await accounting.post(
                 request.model_copy(
                     update={"postings": (request.postings[0], request.postings[1].model_copy(update={"reference": "reject"}))}

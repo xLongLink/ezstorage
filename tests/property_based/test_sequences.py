@@ -41,7 +41,7 @@ async def test_posting_sequences_preserve_identities_and_reverse(engine: AsyncEn
             sheet = await accounting.balance_sheet(filters, fiscal_start=date(2026, 1, 1))
             assert income.profit == expected
             assert sheet.assets == sheet.liabilities + sheet.equity == expected
-            with pytest.raises(exceptions.InvalidAmount):
+            with pytest.raises(exceptions.AccountingError, match="fractional minor units"):
                 await accounting.post(
                     journal.model_copy(
                         update={

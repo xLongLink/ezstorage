@@ -4,6 +4,7 @@ from decimal import Decimal, localcontext
 from datetime import date
 from blackhole import Accounting, models, schemas, exceptions
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from tests.scenarios import canonical
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from tests.reference_engines.arithmetic import calculate
@@ -60,13 +61,26 @@ async def test_rejections_leave_state_intact_and_session_usable(session: AsyncSe
         key="sale",
         description="Sale",
         postings=(
-            schemas.Posting(account_id=accounts["Cash"], amount="12.34"),
-            schemas.Posting(account_id=accounts["Sales"], amount="-12.34"),
+            schemas.Posting(
+                account_id=accounts["Cash"], amount="12.3400", dimensions=(schemas.Dimension(key="project", value="override"),)
+            ),
+            schemas.Posting(account_id=accounts["Sales"], amount="-12.340"),
         ),
+        reference="external:sale:1",
+        dimensions=(schemas.Dimension(key="project", value="default"),),
     )
     original = await accounting.post(valid)
+    assert original == (await accounting.export()).entries[0]
+    assert original.postings[0].dimensions == (schemas.Dimension(key="project", value="override"),)
+    assert original.postings[1].dimensions == valid.dimensions
     assert (await accounting.post(valid)).id == original.id
-    with pytest.raises(exceptions.IdempotencyConflict):
+    normalized = valid.model_copy(
+        update={
+            "postings": tuple(posting.model_copy(update={"amount": posting.amount.quantize(Decimal("0.01"))}) for posting in valid.postings)
+        }
+    )
+    assert (await accounting.post(normalized)).id == original.id
+    with pytest.raises(exceptions.IdempotencyError):
         await accounting.post(valid.model_copy(update={"description": "Changed"}))
     bad_postings = (
         (schemas.Posting(account_id=accounts["Cash"], amount="12.34"), schemas.Posting(account_id=accounts["Sales"], amount="-12.33")),
@@ -74,9 +88,9 @@ async def test_rejections_leave_state_intact_and_session_usable(session: AsyncSe
         (schemas.Posting(account_id=uuid4(), amount="12.34"), schemas.Posting(account_id=accounts["Sales"], amount="-12.34")),
     )
     for postings in bad_postings:
-        with pytest.raises(exceptions.InvalidEntry):
+        with pytest.raises(exceptions.AccountingError):
             await accounting.post(valid.model_copy(update={"key": str(uuid4()), "postings": postings}))
-    with pytest.raises(exceptions.InvalidAmount):
+    with pytest.raises(exceptions.AccountingError, match="fractional minor units"):
         await accounting.post(
             valid.model_copy(
                 update={
@@ -89,16 +103,16 @@ async def test_rejections_leave_state_intact_and_session_usable(session: AsyncSe
             )
         )
     await accounting.set_account_active(accounts["Cash"], active=False)
-    with pytest.raises(exceptions.InvalidEntry):
+    with pytest.raises(exceptions.AccountingError):
         await accounting.post(valid.model_copy(update={"key": "inactive"}))
     await accounting.set_account_active(accounts["Cash"], active=True)
-    with pytest.raises(exceptions.InvalidEntry):
+    with pytest.raises(exceptions.AccountingError):
         await accounting.post(valid.model_copy(update={"key": "outside", "date": date(2025, 12, 31)}))
     period = (await accounting.export()).periods[0]
     closed = await accounting.close_period(period.id)
     assert (await accounting.close_period(period.id)).closed_at == closed.closed_at
     assert (await accounting.export()).periods[0].closed_at == closed.closed_at
-    with pytest.raises(exceptions.PeriodLocked):
+    with pytest.raises(exceptions.AccountingError, match="period is closed"):
         await accounting.post(valid.model_copy(update={"key": "locked"}))
     assert (await accounting.post(valid)).id == original.id
     assert len((await accounting.export()).entries) == 1
@@ -109,6 +123,14 @@ async def test_isolation_grants_and_account_hierarchy(session: AsyncSession) -> 
     """Keep ledger references isolated and enforce hierarchical posting eligibility."""
     accounting, accounts = await canonical.setup(session)
     other, other_accounts = await canonical.setup(session)
+    before = (await accounting.export()).accounts
+    for duplicate in (
+        schemas.AccountConfig(code="Cash", name="Duplicate code", kind=schemas.AccountType.ASSET),
+        schemas.AccountConfig(id=accounts["Cash"], code="DuplicateID", name="Duplicate ID", kind=schemas.AccountType.ASSET),
+    ):
+        with pytest.raises(IntegrityError):
+            await accounting.create_account(duplicate)
+    assert (await accounting.export()).accounts == before
     journal = schemas.Journal(
         date=date(2026, 1, 1),
         key="isolation",
@@ -118,10 +140,10 @@ async def test_isolation_grants_and_account_hierarchy(session: AsyncSession) -> 
             schemas.Posting(account_id=other_accounts["Capital"], amount=-10),
         ),
     )
-    with pytest.raises(exceptions.InvalidEntry):
+    with pytest.raises(exceptions.AccountingError):
         await accounting.post(journal)
     denied = Accounting(session, accounting.ledger_id, actor="outsider", grants=frozenset({other.ledger_id}))
-    with pytest.raises(exceptions.AccessDenied):
+    with pytest.raises(exceptions.AccessError):
         await denied.trial_balance(END)
     parent = await accounting.create_account(
         schemas.AccountConfig(code="Assets", name="Assets", kind=schemas.AccountType.ASSET, postable=False)
@@ -129,7 +151,7 @@ async def test_isolation_grants_and_account_hierarchy(session: AsyncSession) -> 
     child = await accounting.create_account(
         schemas.AccountConfig(code="PettyCash", name="Petty cash", kind=schemas.AccountType.ASSET, parent_id=parent.id)
     )
-    with pytest.raises(exceptions.InvalidEntry):
+    with pytest.raises(exceptions.AccountingError):
         await accounting.create_account(
             schemas.AccountConfig(code="Bad", name="Bad", kind=schemas.AccountType.REVENUE, parent_id=parent.id)
         )
@@ -140,7 +162,7 @@ async def test_isolation_grants_and_account_hierarchy(session: AsyncSession) -> 
     assert (await accounting.balance(parent.id, END)).net == 10
     assert (await accounting.trial_balance(END)).debit == 10
     await accounting.set_account_active(parent.id, active=False)
-    with pytest.raises(exceptions.InvalidEntry):
+    with pytest.raises(exceptions.AccountingError):
         await accounting.post(valid.model_copy(update={"key": "ancestor-inactive"}))
     assert not (await other.export()).entries
 
@@ -160,7 +182,7 @@ async def test_reversal_retry_and_later_period_correction(session: AsyncSession)
     await accounting.close_period((await accounting.export()).periods[0].id)
     reversal = await accounting.reverse(original.id, date=date(2027, 1, 1), key="reverse", description="Correction")
     assert (await accounting.reverse(original.id, date=date(2027, 1, 1), key="reverse", description="Correction")).id == reversal.id
-    with pytest.raises(exceptions.InvalidEntry):
+    with pytest.raises(exceptions.AccountingError):
         await accounting.reverse(original.id, date=date(2027, 1, 1), key="second", description="Duplicate")
     assert reversal.postings[0].dimensions == original.postings[0].dimensions
     assert (await accounting.balance(accounts["Cash"], schemas.ReportFilter(end=date(2027, 1, 1)))).net == 0

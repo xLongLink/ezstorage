@@ -19,10 +19,9 @@ class Accounting:
 
     async def create_ledger(self, config: schemas.LedgerConfig) -> schemas.LedgerConfig:
         """Create the ledger identified by this service's trusted grant."""
-        self._database.check()
-        if config.id != self.ledger_id:
-            raise exceptions.AccessDenied("Configuration does not match the granted ledger")
         async with self._database.operation():
+            if config.id != self.ledger_id:
+                raise exceptions.AccessError("Configuration does not match the granted ledger")
             self._database.session.add(models.Ledger(**config.model_dump()))
         return config
 

@@ -6,15 +6,17 @@ from sqlalchemy import select
 
 async def create_account(ledger: database.LedgerSession, config: schemas.AccountConfig) -> schemas.Account:
     """Validate account hierarchy and stage a ledger-local account."""
-    accounts = await ledger.accounts()
-    if any(account.code == config.code or account.id == config.id for account in accounts):
-        raise exceptions.InvalidEntry("Account code or ID already exists")
     if config.parent_id is not None:
-        parent = next((account for account in accounts if account.id == config.parent_id), None)
+        result = await ledger.session.scalars(
+            select(models.Account)
+            .where(models.Account.ledger_id == ledger.ledger_id, models.Account.id == config.parent_id)
+            .execution_options(populate_existing=True)
+        )
+        parent = result.one_or_none()
         if parent is None or parent.id == config.id:
-            raise exceptions.InvalidEntry("Parent must exist in the same ledger")
+            raise exceptions.AccountingError("Parent must exist in the same ledger")
         if parent.postable or parent.kind != config.kind or not parent.active:
-            raise exceptions.InvalidEntry("Parent must be active, non-postable, and of the same class")
+            raise exceptions.AccountingError("Parent must be active, non-postable, and of the same class")
     # Parents are existing accounts and cannot be reassigned, so cycles cannot form.
     account = models.Account(ledger_id=ledger.ledger_id, active=True, **config.model_dump())
     ledger.session.add(account)
@@ -30,7 +32,7 @@ async def set_account_active(ledger: database.LedgerSession, account_id: UUID, *
     )
     account = result.one_or_none()
     if account is None:
-        raise exceptions.NotFound("Account not found")
+        raise exceptions.AccountingError("Account not found")
     account.active = active
 
 
@@ -42,7 +44,7 @@ async def create_period(ledger: database.LedgerSession, config: schemas.PeriodCo
         )
     )
     if result.first() is not None:
-        raise exceptions.InvalidEntry("Accounting periods cannot overlap")
+        raise exceptions.AccountingError("Accounting periods cannot overlap")
     period = models.Period(ledger_id=ledger.ledger_id, closed_at=None, closed_by=None, **config.model_dump())
     ledger.session.add(period)
     return schemas.Period.model_validate(period)
@@ -57,7 +59,7 @@ async def close_period(ledger: database.LedgerSession, period_id: UUID) -> schem
     )
     period = result.one_or_none()
     if period is None:
-        raise exceptions.NotFound("Period not found")
+        raise exceptions.AccountingError("Period not found")
     if period.closed_at is None:
         period.closed_at = datetime.now(UTC)
         period.closed_by = ledger.actor

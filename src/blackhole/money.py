@@ -1,6 +1,6 @@
 from typing import cast
 from decimal import ROUND_HALF_EVEN, Decimal, InvalidOperation, localcontext
-from blackhole.exceptions import InvalidAmount
+from blackhole.exceptions import AccountingError
 
 MAX_UNITS = 9_000_000_000_000_000_000
 
@@ -8,19 +8,19 @@ MAX_UNITS = 9_000_000_000_000_000_000
 def validate_scale(scale: int) -> None:
     """Reject unsupported or coercion-sensitive monetary precision."""
     if isinstance(scale, bool) or not isinstance(scale, int) or not 0 <= scale <= 9:
-        raise InvalidAmount("Scale must be an integer from 0 to 9")
+        raise AccountingError("Scale must be an integer from 0 to 9")
 
 
 def decimal(value: Decimal | str | int) -> Decimal:
     """Parse exact finite input without accepting float or bool."""
     if isinstance(value, bool) or not isinstance(value, Decimal | str | int):
-        raise InvalidAmount("Use Decimal, a decimal string, or an integer, never float")
+        raise AccountingError("Use Decimal, a decimal string, or an integer, never float")
     try:
         amount = Decimal(value)
     except InvalidOperation as error:
-        raise InvalidAmount("Invalid decimal amount") from error
+        raise AccountingError("Invalid decimal amount") from error
     if not amount.is_finite():
-        raise InvalidAmount("Amount must be finite")
+        raise AccountingError("Amount must be finite")
     return amount
 
 
@@ -29,7 +29,7 @@ def units(value: Decimal | str | int, scale: int) -> int:
     validate_scale(scale)
     amount = decimal(value)
     if amount.copy_abs() > Decimal(MAX_UNITS):
-        raise InvalidAmount("Amount exceeds the supported range")
+        raise AccountingError("Amount exceeds the supported range")
     sign, digits, exponent = amount.as_tuple()
     exponent = cast(int, exponent)
     coefficient = int("".join(map(str, digits)))
@@ -38,16 +38,16 @@ def units(value: Decimal | str | int, scale: int) -> int:
         return 0
     if shift >= 0:
         if len(digits) + shift > 19:
-            raise InvalidAmount("Amount exceeds the supported range")
+            raise AccountingError("Amount exceeds the supported range")
         coefficient *= 10**shift
     else:
         if -shift > len(digits):
-            raise InvalidAmount("Amount has fractional minor units")
+            raise AccountingError("Amount has fractional minor units")
         coefficient, remainder = divmod(coefficient, 10 ** (-shift))
         if remainder:
-            raise InvalidAmount("Amount has fractional minor units")
+            raise AccountingError("Amount has fractional minor units")
     if coefficient > MAX_UNITS:
-        raise InvalidAmount("Amount exceeds the supported range")
+        raise AccountingError("Amount exceeds the supported range")
     return -coefficient if sign else coefficient
 
 
@@ -62,7 +62,7 @@ def quantize(value: Decimal | str | int, scale: int) -> Decimal:
     validate_scale(scale)
     parsed = decimal(value)
     if parsed.copy_abs() > Decimal(MAX_UNITS):
-        raise InvalidAmount("Amount exceeds the supported range")
+        raise AccountingError("Amount exceeds the supported range")
     with localcontext() as context:
         context.prec = max(40, len(parsed.as_tuple().digits) + scale + 1)
         rounded = parsed.quantize(Decimal((0, (1,), -scale)), rounding=ROUND_HALF_EVEN)

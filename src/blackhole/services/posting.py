@@ -23,14 +23,14 @@ async def validate_accounts(ledger: database.LedgerSession, request: schemas.Jou
     for posting in request.postings:
         account = accounts.get(posting.account_id)
         if account is None:
-            raise exceptions.InvalidEntry("Posting account must belong to this ledger")
+            raise exceptions.AccountingError("Posting account must belong to this ledger")
         if not account.active or not account.postable:
-            raise exceptions.InvalidEntry("Posting account must be active and postable")
+            raise exceptions.AccountingError("Posting account must be active and postable")
         parent_id = account.parent_id
         while parent_id is not None:
             parent = accounts[parent_id]
             if not parent.active:
-                raise exceptions.InvalidEntry("Posting account has an inactive ancestor")
+                raise exceptions.AccountingError("Posting account has an inactive ancestor")
             parent_id = parent.parent_id
 
 
@@ -43,9 +43,9 @@ async def posting_period(ledger: database.LedgerSession, accounting_date: date) 
     )
     period = result.one_or_none()
     if period is None:
-        raise exceptions.InvalidEntry("Accounting date is not covered by a period")
+        raise exceptions.AccountingError("Accounting date is not covered by a period")
     if period.closed_at is not None:
-        raise exceptions.PeriodLocked("Accounting period is closed")
+        raise exceptions.AccountingError("Accounting period is closed")
     return period.id
 
 
@@ -55,7 +55,7 @@ async def post(
     """Validate and append a journal while retaining identical retries."""
     amounts = tuple(money.units(posting.amount, config.scale) for posting in request.postings)
     if len(amounts) < 2 or any(value == 0 for value in amounts) or sum(amounts) != 0:
-        raise exceptions.InvalidEntry("At least two nonzero postings must sum exactly to zero")
+        raise exceptions.AccountingError("At least two nonzero postings must sum exactly to zero")
     digest = fingerprint(request, amounts, ledger.actor, reverses_id)
     result = await ledger.session.scalars(
         select(models.Entry).where(models.Entry.ledger_id == ledger.ledger_id, models.Entry.key == request.key)
@@ -63,7 +63,7 @@ async def post(
     existing = result.one_or_none()
     if existing is not None:
         if existing.fingerprint != digest:
-            raise exceptions.IdempotencyConflict("Idempotency key was used with a different payload or actor")
+            raise exceptions.IdempotencyError("Idempotency key was used with a different payload or actor")
         # A retry remains valid even if the period or accounts have since been closed.
         return await ledger.entry(existing.id, config.scale)
     await validate_accounts(ledger, request)
@@ -73,32 +73,38 @@ async def post(
             select(models.Entry.id).where(models.Entry.ledger_id == ledger.ledger_id, models.Entry.id == request.corrects_id)
         )
         if result.one_or_none() is None:
-            raise exceptions.NotFound("Journal entry not found")
+            raise exceptions.AccountingError("Journal entry not found")
     if reverses_id is not None:
         result = await ledger.session.scalars(
             select(models.Entry.id).where(models.Entry.ledger_id == ledger.ledger_id, models.Entry.reverses_id == reverses_id)
         )
         if result.first() is not None:
-            raise exceptions.InvalidEntry("Entry already has a direct reversal")
-    entry = models.Entry(
+            raise exceptions.AccountingError("Entry already has a direct reversal")
+    defaults = {dimension.key: dimension.value for dimension in request.dimensions}
+    postings = []
+    for posting, value in zip(request.postings, amounts, strict=True):
+        dimensions = defaults | {dimension.key: dimension.value for dimension in posting.dimensions}
+        postings.append(
+            posting.model_copy(
+                update={
+                    "amount": money.amount(value, config.scale),
+                    "dimensions": tuple(schemas.Dimension(key=key, value=value) for key, value in sorted(dimensions.items())),
+                }
+            )
+        )
+    entry = schemas.Entry(
+        **request.model_dump(exclude={"postings", "dimensions"}),
         id=uuid4(),
         ledger_id=ledger.ledger_id,
-        period_id=period_id,
-        date=request.date,
-        key=request.key,
-        fingerprint=digest,
-        description=request.description,
         recorded_at=datetime.now(UTC),
         actor=ledger.actor,
-        reference=request.reference,
-        corrects_id=request.corrects_id,
         reverses_id=reverses_id,
+        postings=tuple(postings),
     )
-    ledger.session.add(entry)
+    ledger.session.add(models.Entry(**entry.model_dump(exclude={"postings"}), period_id=period_id, fingerprint=digest))
     # No ORM relationships are needed; flush the header before its foreign-key lines.
     await ledger.session.flush()
-    defaults = {dimension.key: dimension.value for dimension in request.dimensions}
-    for position, (posting, value) in enumerate(zip(request.postings, amounts, strict=True)):
+    for position, (posting, value) in enumerate(zip(entry.postings, amounts, strict=True)):
         ledger.session.add(
             models.Line(
                 ledger_id=ledger.ledger_id,
@@ -106,12 +112,11 @@ async def post(
                 position=position,
                 account_id=posting.account_id,
                 units=value,
-                dimensions=defaults | {dimension.key: dimension.value for dimension in posting.dimensions},
+                dimensions={dimension.key: dimension.value for dimension in posting.dimensions},
                 reference=posting.reference,
             )
         )
-    await ledger.session.flush()
-    return await ledger.entry(entry.id, config.scale)
+    return entry
 
 
 async def reverse(

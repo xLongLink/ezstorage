@@ -35,7 +35,7 @@ class Snapshot:
         if filters.account_id is None:
             return {account.id for account in self.accounts}
         if not any(account.id == filters.account_id for account in self.accounts):
-            raise exceptions.NotFound("Report account not found")
+            raise exceptions.AccountingError("Report account not found")
         selected = {filters.account_id}
         if not filters.descendants:
             return selected
@@ -105,7 +105,7 @@ class Snapshot:
         """Roll up the selected account hierarchy using integer units."""
         account = next((account for account in self.accounts if account.id == account_id), None)
         if account is None:
-            raise exceptions.NotFound("Account not found")
+            raise exceptions.AccountingError("Account not found")
         totals = self.totals(filters.model_copy(update={"account_id": account_id}))
         combined = Totals(debit=sum(total.debit for total in totals.values()), credit=sum(total.credit for total in totals.values()))
         return self.row(account, combined)
@@ -133,9 +133,9 @@ class Snapshot:
     def balance_sheet(self, filters: schemas.ReportFilter, *, fiscal_start: date) -> schemas.BalanceSheet:
         """Include current and prior unclosed earnings in cumulative equity."""
         if filters.start is not None:
-            raise exceptions.InvalidEntry("Balance sheet is cumulative; omit filter start")
+            raise exceptions.AccountingError("Balance sheet is cumulative; omit filter start")
         if fiscal_start > filters.end:
-            raise exceptions.InvalidEntry("Fiscal start must not follow report end")
+            raise exceptions.AccountingError("Fiscal start must not follow report end")
         totals = self.classifications(filters)
         current = self.classifications(filters.model_copy(update={"start": fiscal_start}))
         profit = -current[schemas.AccountType.REVENUE] - current[schemas.AccountType.EXPENSE]
