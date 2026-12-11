@@ -7,9 +7,9 @@ from collections.abc import AsyncIterator
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine
 
 
-def sqlite_engine(url: str = "sqlite+aiosqlite:///:memory:") -> AsyncEngine:
+def sqlite_engine() -> AsyncEngine:
     """Enable foreign keys and explicit transaction control for host-managed SQLite."""
-    engine = create_async_engine(url)
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
 
     @event.listens_for(engine.sync_engine, "connect")
     def connect(connection: object, _: object) -> None:

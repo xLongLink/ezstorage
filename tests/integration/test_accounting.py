@@ -162,7 +162,7 @@ async def test_ledger_isolation_and_grants(session: AsyncSession) -> None:
         await accounting.journal(END.model_copy(update={"account_id": foreign["Cash"]}))
     denied = Accounting(session, accounting.ledger_id, actor="outsider", grants=frozenset({other.ledger_id}))
     with pytest.raises(exceptions.AccessError):
-        await denied.create_ledger(schemas.LedgerConfig(name="Denied", currency="USD"))
+        await denied.create_ledger(schemas.LedgerConfig(currency="USD"))
     with pytest.raises(exceptions.AccessError):
         await denied.journal(END)
     with pytest.raises(exceptions.AccessError):

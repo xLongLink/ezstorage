@@ -23,7 +23,6 @@ class Ledger(Base):
 
     __tablename__ = "bh_ledgers"
     id: Mapped[UUID] = mapped_column(primary_key=True)
-    name: Mapped[str]
     currency: Mapped[str]
 
 

@@ -27,9 +27,8 @@ class Schema(BaseModel):
 
 
 class LedgerConfig(Schema):
-    """Define ledger metadata and functional currency."""
+    """Define the ledger's functional currency."""
 
-    name: Text
     currency: Annotated[str, Field(pattern=r"^[A-Z]{3}$")]
 
 

@@ -30,7 +30,7 @@ from blackhole import Accounting, schemas
 ledger_id = uuid4()
 async with session.begin():  # session is provided by your application
     accounting = Accounting(session, ledger_id, actor="user:42", grants=frozenset({ledger_id}))
-    await accounting.create_ledger(schemas.LedgerConfig(name="Company", currency="USD"))
+    await accounting.create_ledger(schemas.LedgerConfig(currency="USD"))
     cash = await accounting.create_account(schemas.AccountConfig(code="1000", name="Cash"))
     capital = await accounting.create_account(schemas.AccountConfig(code="3000", name="Capital"))
     entry = await accounting.post(

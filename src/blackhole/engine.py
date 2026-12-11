@@ -18,7 +18,7 @@ class Accounting:
         self._session = session
         self._ledger_id = ledger_id
         self._actor = actor
-        self._grants = frozenset(grants)
+        self._authorized = ledger_id in grants
 
     @property
     def ledger_id(self) -> UUID:
@@ -26,7 +26,7 @@ class Accounting:
         return self._ledger_id
 
     def _check(self) -> None:
-        if self.ledger_id not in self._grants:
+        if not self._authorized:
             raise exceptions.AccessError("Ledger access was not granted")
         if not self._session.in_transaction():
             raise exceptions.AccountingError("Begin a host transaction before using accounting")
