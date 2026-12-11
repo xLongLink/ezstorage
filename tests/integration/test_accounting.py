@@ -1,5 +1,6 @@
 import pytest
 import asyncio
+from uuid import uuid4
 from tests import helpers
 from decimal import Decimal, localcontext
 from datetime import date
@@ -11,15 +12,50 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 END = schemas.ReportFilter(end=date(2026, 12, 31))
 
 
+async def test_missing_ledger_rejections_preserve_the_host_transaction(session: AsyncSession) -> None:
+    """Reject missing scopes without damaging another ledger or preventing recovery."""
+    accounting, accounts = await helpers.setup(session)
+    original = await accounting.post(helpers.sale(accounts))
+    missing = Accounting(session, uuid4(), actor="test:accountant")
+    for report in (missing.journal, missing.trial_balance):
+        with pytest.raises(exceptions.AccountingError, match="Ledger not found"):
+            await report(END)
+        assert session.in_transaction()
+    with pytest.raises(exceptions.AccountingError, match="Ledger not found"):
+        await missing.create_account(schemas.AccountConfig(code="Cash"))
+    assert session.in_transaction()
+    with pytest.raises(exceptions.AccountingError, match="Ledger not found"):
+        await missing.post(helpers.sale(accounts))
+    assert session.in_transaction()
+    assert await accounting.journal(END) == (original,)
+    await missing.create_ledger()
+    account = await missing.create_account(schemas.AccountConfig(code="Cash"))
+    assert account.ledger_id == missing.ledger_id
+    assert await missing.journal(END) == ()
+
+
+async def test_maximum_length_actor_survives_posting_and_retry(session: AsyncSession) -> None:
+    """Preserve the full accepted actor identity through persistence and idempotency."""
+    accounting, accounts = await helpers.setup(session)
+    actor = "a" * 255
+    accounting = Accounting(session, accounting.ledger_id, actor=actor)
+    request = helpers.sale(accounts)
+    entry = await accounting.post(request)
+    assert entry.actor == actor
+    assert await accounting.journal(END) == (entry,)
+    assert await accounting.post(request) == entry
+
+
 async def test_reads_and_writes_require_a_host_transaction(engine: AsyncEngine) -> None:
     """Reject calls before autobegin and preserve the previously committed journal."""
     async with AsyncSession(engine) as session:
         async with session.begin():
             accounting, accounts = await helpers.setup(session)
             original = await accounting.post(helpers.sale(accounts))
-        with pytest.raises(exceptions.AccountingError, match="Begin a host transaction"):
-            await accounting.journal(END)
-        assert not session.in_transaction()
+        for report in (accounting.journal, accounting.trial_balance):
+            with pytest.raises(exceptions.AccountingError, match="Begin a host transaction"):
+                await report(END)
+            assert not session.in_transaction()
         with pytest.raises(exceptions.AccountingError, match="Begin a host transaction"):
             await accounting.post(helpers.sale(accounts, key="outside"))
         assert not session.in_transaction()
@@ -126,8 +162,35 @@ async def test_rejections_and_retries_preserve_the_transaction(session: AsyncSes
     assert next(row.debit for row in await accounting.trial_balance(END) if row.account.id == accounts["Cash"]) == Decimal("37.02")
 
 
+async def test_repeated_accounts_keep_journal_order_and_gross_movements(session: AsyncSession) -> None:
+    """Keep individual posting order while aggregating both signs for the same account."""
+    accounting, accounts = await helpers.setup(session)
+    bank = await accounting.create_account(schemas.AccountConfig(code="Bank"))
+    request = schemas.Journal(
+        key="split",
+        date=date(2026, 1, 1),
+        description="Split settlement",
+        postings=(
+            schemas.Posting(account_id=accounts["Cash"], amount="100"),
+            schemas.Posting(account_id=accounts["Sales"], amount="-60"),
+            schemas.Posting(account_id=accounts["Cash"], amount="-10"),
+            schemas.Posting(account_id=bank.id, amount="-30"),
+        ),
+    )
+    entry = await accounting.post(request)
+    assert entry.postings == request.postings
+    assert await accounting.journal(END) == (entry,)
+    balances = {row.account.id: row for row in await accounting.trial_balance(END)}
+    cash = balances[accounts["Cash"]]
+    sales = balances[accounts["Sales"]]
+    bank_balance = balances[bank.id]
+    assert (cash.debit, cash.credit, cash.net) == (100, 10, 90)
+    assert (sales.debit, sales.credit, sales.net) == (0, 60, -60)
+    assert (bank_balance.debit, bank_balance.credit, bank_balance.net) == (0, 30, -30)
+
+
 async def test_ledger_isolation(session: AsyncSession) -> None:
-    """Reject foreign posting accounts and keep reports scoped to their ledger."""
+    """Reject foreign or missing accounts and keep reports scoped to their ledger."""
     accounting, accounts = await helpers.setup(session)
     other, foreign = await helpers.setup(session)
     original = await accounting.post(helpers.sale(accounts))
@@ -137,15 +200,19 @@ async def test_ledger_isolation(session: AsyncSession) -> None:
         with pytest.raises(IntegrityError):
             await accounting.create_account(duplicate)
     request = helpers.sale(accounts, key="invalid")
-    with pytest.raises(exceptions.AccountingError, match="belong to this ledger"):
-        await accounting.post(
-            request.model_copy(update={"postings": (request.postings[0], schemas.Posting(account_id=foreign["Sales"], amount="-10.01"))})
-        )
+    for account_id in (foreign["Sales"], uuid4()):
+        with pytest.raises(exceptions.AccountingError, match="belong to this ledger"):
+            await accounting.post(
+                request.model_copy(update={"postings": (request.postings[0], schemas.Posting(account_id=account_id, amount="-10.01"))})
+            )
+        assert session.in_transaction()
     assert await accounting.trial_balance(END) == before
     assert await accounting.journal(END) == (original,)
     assert await other.journal(END) == (foreign_entry,)
     assert {row.account.id for row in before} == set(accounts.values())
     assert {row.account.id for row in await other.trial_balance(END)} == set(foreign.values())
+    recovered = await accounting.post(request)
+    assert {entry.id for entry in await accounting.journal(END)} == {original.id, recovered.id}
 
 
 async def test_large_aggregate_reports_and_corrections_ignore_decimal_context(session: AsyncSession) -> None:

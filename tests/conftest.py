@@ -2,6 +2,7 @@ import os
 import pytest
 from uuid import uuid4
 from ezstorage import models
+from contextlib import AsyncExitStack
 from sqlalchemy import text
 from collections.abc import AsyncIterator
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine
@@ -27,27 +28,25 @@ def postgres_url() -> str:
 async def empty_engine(postgres_url: str) -> AsyncIterator[AsyncEngine]:
     """Isolate PostgreSQL tests in independently removable schemas."""
     schema = f"test_{uuid4().hex}"
-    administration = create_async_engine(postgres_url)
-    try:
+    async with AsyncExitStack() as stack:
+        administration = create_async_engine(postgres_url)
+        stack.push_async_callback(administration.dispose)
         async with administration.begin() as connection:
             await connection.execute(text(f'CREATE SCHEMA "{schema}"'))
-        try:
-            engine = create_async_engine(postgres_url, connect_args={"server_settings": {"search_path": schema}})
-            try:
-                yield engine
-            finally:
-                await engine.dispose()
-        finally:
+
+        async def drop_schema() -> None:
             async with administration.begin() as connection:
                 await connection.execute(text(f'DROP SCHEMA "{schema}" CASCADE'))
-    finally:
-        await administration.dispose()
+
+        stack.push_async_callback(drop_schema)
+        engine = create_async_engine(postgres_url, connect_args={"server_settings": {"search_path": schema}})
+        stack.push_async_callback(engine.dispose)
+        yield engine
 
 
 @pytest.fixture
 async def engine(empty_engine: AsyncEngine) -> AsyncEngine:
     """Create accounting tables inside the test-owned PostgreSQL schema."""
-    engine = empty_engine
-    async with engine.begin() as connection:
+    async with empty_engine.begin() as connection:
         await connection.run_sync(models.Base.metadata.create_all)
-    return engine
+    return empty_engine

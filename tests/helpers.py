@@ -7,8 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 async def setup(session: AsyncSession) -> tuple[Accounting, dict[str, UUID]]:
     """Create a ledger and two flat accounts."""
-    ledger_id = uuid4()
-    accounting = Accounting(session, ledger_id, actor="test:accountant")
+    accounting = Accounting(session, uuid4(), actor="test:accountant")
     await accounting.create_ledger()
     accounts = {}
     for code in ("Cash", "Sales"):

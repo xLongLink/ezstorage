@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 
 async def test_host_postgres_migration(empty_engine: AsyncEngine, tmp_path: Path) -> None:
-    """Generate an initial host revision and preserve existing business data."""
+    """Upgrade, downgrade, and re-upgrade without losing existing business data."""
     metadata = MetaData()
     business = Table("host_records", metadata, Column("id", Integer, primary_key=True))
     async with empty_engine.begin() as connection:
@@ -32,16 +32,22 @@ async def test_host_postgres_migration(empty_engine: AsyncEngine, tmp_path: Path
     )
     config.attributes["metadata"] = target_metadata
 
-    def generate_and_upgrade(connection: Connection) -> None:
+    def generate_and_round_trip(connection: Connection) -> None:
         config.attributes["connection"] = connection
         command.revision(config, message="Add accounting", autogenerate=True)
         command.upgrade(config, "head")
         context = MigrationContext.configure(connection)
         assert compare_metadata(context, target_metadata) == []
         assert connection.scalar(select(business.c.id)) == 42
+        command.downgrade(config, "base")
+        assert compare_metadata(context, metadata) == []
+        assert connection.scalar(select(business.c.id)) == 42
+        command.upgrade(config, "head")
+        assert compare_metadata(context, target_metadata) == []
+        assert connection.scalar(select(business.c.id)) == 42
 
     async with empty_engine.begin() as connection:
-        await connection.run_sync(generate_and_upgrade)
+        await connection.run_sync(generate_and_round_trip)
     async with AsyncSession(empty_engine) as session, session.begin():
         accounting, accounts = await helpers.setup(session)
         entry = await accounting.post(helpers.sale(accounts))

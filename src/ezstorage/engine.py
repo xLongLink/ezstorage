@@ -1,7 +1,7 @@
 from uuid import UUID, uuid4
 from datetime import UTC, datetime
 from ezstorage import money, models, schemas, exceptions
-from itertools import groupby
+from itertools import chain, groupby
 from contextlib import asynccontextmanager
 from sqlalchemy import func, select
 from collections.abc import AsyncGenerator
@@ -34,16 +34,9 @@ class Accounting:
         async with self._session.begin_nested():
             yield
 
-    @asynccontextmanager
-    async def _write(self) -> AsyncGenerator[None]:
-        async with self._operation():
-            await self._ledger()
-            yield
-
     async def _ledger(self) -> None:
         self._check()
-        result = await self._session.scalars(select(models.Ledger.id).where(models.Ledger.id == self.ledger_id).with_for_update())
-        ledger = result.one_or_none()
+        ledger = await self._session.scalar(select(models.Ledger.id).where(models.Ledger.id == self.ledger_id).with_for_update())
         if ledger is None:
             raise exceptions.AccountingError("Ledger not found")
 
@@ -64,8 +57,8 @@ class Accounting:
         result = await self._session.execute(query)
         entries = []
         for _, rows in groupby(result, key=lambda row: row[0].id):
-            lines = tuple(rows)
-            entry = lines[0][0]
+            first = next(rows)
+            entry = first[0]
             entries.append(
                 schemas.Entry(
                     id=entry.id,
@@ -75,7 +68,9 @@ class Accounting:
                     description=entry.description,
                     recorded_at=entry.recorded_at,
                     actor=entry.actor,
-                    postings=tuple(schemas.Posting(account_id=line.account_id, amount=money.amount(line.units)) for _, line in lines),
+                    postings=tuple(
+                        schemas.Posting(account_id=line.account_id, amount=money.amount(line.units)) for _, line in chain((first,), rows)
+                    ),
                 )
             )
         return tuple(entries)
@@ -87,14 +82,16 @@ class Accounting:
 
     async def create_account(self, config: schemas.AccountConfig) -> schemas.Account:
         """Add an account with a fixed code."""
-        async with self._write():
+        async with self._operation():
+            await self._ledger()
             account = models.Account(ledger_id=self.ledger_id, **config.model_dump())
             self._session.add(account)
             return schemas.Account.model_validate(account)
 
     async def post(self, journal: schemas.Journal) -> schemas.Entry:
         """Append a balanced entry, or return an identical idempotent submission."""
-        async with self._write():
+        async with self._operation():
+            await self._ledger()
             amounts = tuple(money.units(posting.amount) for posting in journal.postings)
             if len(amounts) < 2 or any(value == 0 for value in amounts) or sum(amounts) != 0:
                 raise exceptions.AccountingError("At least two nonzero postings must sum exactly to zero")
@@ -120,25 +117,27 @@ class Accounting:
             )
             if set(account_ids) != requested:
                 raise exceptions.AccountingError("Posting account must belong to this ledger")
-            header = dict(
-                **journal.model_dump(exclude={"postings"}),
+            entry = schemas.Entry(
+                date=journal.date,
+                description=journal.description,
+                key=journal.key,
                 id=uuid4(),
                 ledger_id=self.ledger_id,
                 recorded_at=datetime.now(UTC),
                 actor=self._actor,
+                postings=tuple(
+                    schemas.Posting(account_id=posting.account_id, amount=money.amount(value))
+                    for posting, value in zip(journal.postings, amounts, strict=True)
+                ),
             )
-            self._session.add(models.Entry(**header))
+            self._session.add(models.Entry(**entry.model_dump(exclude={"postings"})))
             # No ORM relationships are needed; flush the header before its foreign-key lines.
             await self._session.flush()
-            postings = []
             for position, (posting, value) in enumerate(zip(journal.postings, amounts, strict=True)):
-                postings.append(schemas.Posting(account_id=posting.account_id, amount=money.amount(value)))
                 self._session.add(
-                    models.Line(
-                        ledger_id=self.ledger_id, entry_id=header["id"], position=position, account_id=posting.account_id, units=value
-                    )
+                    models.Line(ledger_id=self.ledger_id, entry_id=entry.id, position=position, account_id=posting.account_id, units=value)
                 )
-            return schemas.Entry.model_validate(header | {"postings": tuple(postings)})
+            return entry
 
     async def journal(self, filters: schemas.ReportFilter) -> tuple[schemas.Entry, ...]:
         """Return whole ledger entries within the inclusive date range."""
