@@ -6,12 +6,13 @@ from blackhole import models, schemas
 from sqlalchemy import Table, Column, Integer, MetaData, Connection, select, inspect
 from alembic.config import Config
 from tests.conftest import sqlite_engine
+from collections.abc import Sequence
 from alembic.migration import MigrationContext
 from alembic.autogenerate import compare_metadata
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 
-def host_config(directory: Path, metadata: MetaData) -> Config:
+def host_config(directory: Path, metadata: Sequence[MetaData]) -> Config:
     """Create a temporary application's Alembic environment and revision directory."""
     config = Config(str(directory / "alembic.ini"))
     command.init(config, str(directory / "migrations"))
@@ -37,8 +38,8 @@ async def cycle(engine: AsyncEngine, directory: Path) -> None:
     async with engine.begin() as connection:
         await connection.run_sync(metadata.create_all)
         await connection.execute(business.insert().values(id=42))
-    models.register(metadata)
-    config = host_config(directory, metadata)
+    target_metadata = [metadata, models.Base.metadata]
+    config = host_config(directory, target_metadata)
 
     def generate_and_upgrade(connection: Connection) -> None:
         config.attributes["connection"] = connection
@@ -47,7 +48,7 @@ async def cycle(engine: AsyncEngine, directory: Path) -> None:
         assert Path(revision.path).is_relative_to(directory / "migrations" / "versions")
         command.upgrade(config, "head")
         context = MigrationContext.configure(connection)
-        assert compare_metadata(context, metadata) == []
+        assert compare_metadata(context, target_metadata) == []
 
     async with engine.begin() as connection:
         await connection.run_sync(generate_and_upgrade)
@@ -63,7 +64,7 @@ async def cycle(engine: AsyncEngine, directory: Path) -> None:
         assert connection.scalar(select(business.c.id)) == 42
         command.upgrade(config, "head")
         context = MigrationContext.configure(connection)
-        assert compare_metadata(context, metadata) == []
+        assert compare_metadata(context, target_metadata) == []
         assert connection.scalar(select(business.c.id)) == 42
 
     async with engine.begin() as connection:

@@ -30,19 +30,14 @@ class Ledger(Base):
 
 
 class Account(Base):
-    """Define a ledger-local account with fixed classification."""
+    """Define a ledger-local account."""
 
     __tablename__ = "bh_accounts"
-    __table_args__ = (
-        UniqueConstraint("ledger_id", "id"),
-        UniqueConstraint("ledger_id", "code"),
-        CheckConstraint("kind IN ('asset', 'liability', 'equity', 'revenue', 'expense')", name="kind"),
-    )
+    __table_args__ = (UniqueConstraint("ledger_id", "id"), UniqueConstraint("ledger_id", "code"))
     id: Mapped[UUID] = mapped_column(primary_key=True)
     ledger_id: Mapped[UUID] = mapped_column(ForeignKey("bh_ledgers.id"))
     code: Mapped[str]
     name: Mapped[str]
-    kind: Mapped[str]
     active: Mapped[bool] = mapped_column(default=True)
 
 
@@ -84,13 +79,3 @@ class Line(Base):
     ledger_id: Mapped[UUID]
     account_id: Mapped[UUID] = mapped_column(index=True)
     units: Mapped[int] = mapped_column(BigInteger)
-
-
-def register(metadata: MetaData) -> None:
-    """Register tables in host metadata before migration discovery."""
-    for table in Base.metadata.sorted_tables:
-        if table.name in metadata.tables:
-            if metadata.tables[table.name] is not table:
-                raise ValueError(f"Table already registered: {table.name}")
-        else:
-            table.to_metadata(metadata)

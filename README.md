@@ -5,10 +5,10 @@ An embeddable Python double-entry accounting engine. Distribution:
 
 ## What it does
 
-- Independent ledgers, flat classified accounts with an active flag, and exact money.
+- Independent ledgers, flat accounts with an active flag, and exact money.
 - Caller-owned asynchronous SQLAlchemy sessions and transactions.
 - Idempotent single-currency posting and linked reversals.
-- Typed `journal()`, `balance()`, and `trial_balance()` reports with
+- Typed `journal()` and `trial_balance()` reports with
   `ReportFilter(start=..., end=..., account_id=...)`.
 
 This is an initial implementation, not a claim of production readiness.
@@ -31,8 +31,8 @@ ledger_id = uuid4()
 async with session.begin():  # session is provided by your application
     accounting = Accounting(session, ledger_id, actor="user:42", grants=frozenset({ledger_id}))
     await accounting.create_ledger(schemas.LedgerConfig(id=ledger_id, name="Company", currency="USD"))
-    cash = await accounting.create_account(schemas.AccountConfig(code="1000", name="Cash", kind=schemas.AccountType.ASSET))
-    capital = await accounting.create_account(schemas.AccountConfig(code="3000", name="Capital", kind=schemas.AccountType.EQUITY))
+    cash = await accounting.create_account(schemas.AccountConfig(code="1000", name="Cash"))
+    capital = await accounting.create_account(schemas.AccountConfig(code="3000", name="Capital"))
     entry = await accounting.post(
         schemas.Journal(
             date=date(2026, 1, 1),
@@ -47,26 +47,18 @@ async with session.begin():  # session is provided by your application
 Positive amounts are debits; negative amounts are credits. Supply trusted grants
 from your application's authorization layer. Blackhole does not authenticate users.
 The host must enforce any closed-date or backdating policy.
+For one account's balance, filter `trial_balance()` by `account_id` and read
+`rows[0].net`. Net amounts are debit-positive; rounding belongs to the caller.
 
-Register `blackhole.models.Base.metadata` with your migration tooling, or use
-`blackhole.models.register(host_metadata)` before model discovery.
+Use `blackhole.models.Base.metadata` as your Alembic `target_metadata`.
+Alembic accepts a sequence of metadata objects when including host tables.
 Your project generates, reviews, stores, and applies its own migrations.
 Blackhole ships no migration revisions and never changes the schema at runtime.
+This MVP targets fresh accounting schemas; no legacy-schema upgrade path is provided.
 
-### Breaking schema changes
-
-The minimal schema removes the period table, ledger `scope`, entry `period_id`
-and `corrects_id`, account `parent_id` / `postable`, and line dimensions and
-references. Journal references and `reverses_id` remain. Hosts must generate and
-review migrations, preserve existing records and any needed historical metadata,
-and review foreign-key dependency order before dropping columns or tables.
-There is no automated database reset.
-
-Removing dimensions, correction links, and line references changes idempotency
-fingerprints, even when those fields were empty. Hosts must review existing
-idempotency records and retry handling; old fingerprints are not automatically
-compatible with new requests. Correct posted entries with a reversal and a
-replacement journal.
+SQLite hosts must enable `PRAGMA foreign_keys=ON` on every connection before
+transactions begin. Configure a `connect` listener on `engine.sync_engine`,
+following [SQLAlchemy's SQLite guidance](https://docs.sqlalchemy.org/en/20/dialects/sqlite.html#foreign-key-support).
 
 ## Errors
 
@@ -87,5 +79,5 @@ uv run pytest -m postgres
 uv build
 ```
 
-PostgreSQL tests require Docker or a disposable database.
+PostgreSQL tests require `DATABASE_URL` pointing to a disposable database.
 See [contributing](CONTRIBUTING.md). License: [Apache-2.0](LICENSE).

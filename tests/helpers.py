@@ -11,8 +11,8 @@ async def setup(session: AsyncSession) -> tuple[Accounting, dict[str, UUID]]:
     accounting = Accounting(session, config.id, actor="test:accountant", grants=frozenset({config.id}))
     await accounting.create_ledger(config)
     accounts = {}
-    for name, kind in (("Cash", schemas.AccountType.ASSET), ("Sales", schemas.AccountType.REVENUE)):
-        account = await accounting.create_account(schemas.AccountConfig(code=name, name=name, kind=kind))
+    for name in ("Cash", "Sales"):
+        account = await accounting.create_account(schemas.AccountConfig(code=name, name=name))
         accounts[name] = account.id
     return accounting, accounts
 

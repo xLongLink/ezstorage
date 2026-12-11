@@ -1,5 +1,5 @@
 from typing import cast
-from decimal import ROUND_HALF_EVEN, Decimal, InvalidOperation, localcontext
+from decimal import Decimal, InvalidOperation
 from blackhole.exceptions import AccountingError
 
 MAX_UNITS = 9_000_000_000_000_000_000
@@ -51,16 +51,3 @@ def amount(value: int, scale: int) -> Decimal:
     """Construct a Decimal without applying the ambient precision context."""
     validate_scale(scale)
     return Decimal((int(value < 0), tuple(map(int, str(abs(value)))), -scale))
-
-
-def quantize(value: Decimal | str | int, scale: int) -> Decimal:
-    """Explicitly round half-even; posting itself never rounds."""
-    validate_scale(scale)
-    parsed = decimal(value)
-    if parsed.copy_abs() > Decimal(MAX_UNITS):
-        raise AccountingError("Amount exceeds the supported range")
-    with localcontext() as context:
-        context.prec = max(40, len(parsed.as_tuple().digits) + scale + 1)
-        rounded = parsed.quantize(Decimal((0, (1,), -scale)), rounding=ROUND_HALF_EVEN)
-    units(rounded, scale)
-    return rounded

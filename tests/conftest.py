@@ -3,9 +3,8 @@ import pytest
 from uuid import uuid4
 from blackhole import models
 from sqlalchemy import text, event
-from collections.abc import Iterator, AsyncIterator
+from collections.abc import AsyncIterator
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine
-from testcontainers.community.postgres import PostgresContainer
 
 
 def sqlite_engine(url: str = "sqlite+aiosqlite:///:memory:") -> AsyncEngine:
@@ -46,14 +45,12 @@ async def session(engine: AsyncEngine) -> AsyncIterator[AsyncSession]:
 
 
 @pytest.fixture(scope="session")
-def postgres_url() -> Iterator[str]:
-    """Use an explicit disposable database or start the pinned PostgreSQL container."""
+def postgres_url() -> str:
+    """Require an explicit disposable PostgreSQL database."""
     url = os.environ.get("DATABASE_URL")
-    if url:
-        yield url
-    else:
-        with PostgresContainer("postgres:17.7-alpine", driver="asyncpg") as postgres:
-            yield postgres.get_connection_url()
+    if not url:
+        pytest.fail("Set DATABASE_URL to a disposable PostgreSQL database for PostgreSQL tests")
+    return url
 
 
 @pytest.fixture

@@ -45,6 +45,32 @@ async def test_concurrent_posting_and_idempotency(postgres_engine: AsyncEngine) 
             await accounting.post(helpers.sale(accounts, "same").model_copy(update={"description": "Changed"}))
 
 
+async def test_concurrent_reversals_append_once(postgres_engine: AsyncEngine) -> None:
+    """Serialize competing reversal keys and reject the loser without partial entries."""
+    ledger_id, accounts = await seeded(postgres_engine)
+    async with AsyncSession(postgres_engine) as session, session.begin():
+        original = await service(session, ledger_id).post(helpers.sale(accounts))
+
+    async def reverse(key: str) -> schemas.Entry | exceptions.AccountingError:
+        async with AsyncSession(postgres_engine) as session, session.begin():
+            try:
+                return await service(session, ledger_id).reverse(original.id, date=original.date, key=key, description="Reverse sale")
+            except exceptions.AccountingError as error:
+                return error
+
+    results = await asyncio.wait_for(asyncio.gather(reverse("first"), reverse("second")), timeout=20)
+    successes = [result for result in results if isinstance(result, schemas.Entry)]
+    failures = [result for result in results if isinstance(result, exceptions.AccountingError)]
+    assert len(successes) == len(failures) == 1
+    assert successes[0].reverses_id == original.id
+    async with AsyncSession(postgres_engine) as session, session.begin():
+        accounting = service(session, ledger_id)
+        filters = schemas.ReportFilter(end=original.date)
+        assert {entry.id for entry in await accounting.journal(filters)} == {original.id, successes[0].id}
+        assert await session.scalar(select(func.count()).select_from(models.Entry)) == 2
+        assert all(row.net == 0 for row in (await accounting.trial_balance(filters)).rows)
+
+
 async def test_deactivation_serializes_with_posting(postgres_engine: AsyncEngine) -> None:
     """Reject posting after another transaction has acquired the account deactivation lock."""
     ledger_id, accounts = await seeded(postgres_engine)
@@ -74,7 +100,8 @@ async def test_deactivation_serializes_with_posting(postgres_engine: AsyncEngine
         accounting = service(session, ledger_id)
         filters = schemas.ReportFilter(end=date(2026, 12, 31))
         assert not await accounting.journal(filters)
-        assert not (await accounting.balance(accounts["Cash"], filters)).account.active
+        report = await accounting.trial_balance(filters.model_copy(update={"account_id": accounts["Cash"]}))
+        assert not report.rows[0].account.active
 
 
 async def test_business_and_accounting_rollback_together(postgres_engine: AsyncEngine) -> None:

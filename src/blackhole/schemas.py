@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from enum import StrEnum
 from uuid import UUID, uuid4
 from typing import Annotated
 from decimal import Decimal
@@ -27,16 +26,6 @@ class Schema(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid", str_strip_whitespace=True, from_attributes=True)
 
 
-class AccountType(StrEnum):
-    """Classify accounts under the five fundamental accounting categories."""
-
-    ASSET = "asset"
-    LIABILITY = "liability"
-    EQUITY = "equity"
-    REVENUE = "revenue"
-    EXPENSE = "expense"
-
-
 class LedgerConfig(Schema):
     """Define ledger identity and functional currency."""
 
@@ -47,12 +36,11 @@ class LedgerConfig(Schema):
 
 
 class AccountConfig(Schema):
-    """Define a ledger-local account with fixed classification."""
+    """Define a ledger-local account."""
 
     id: UUID = Field(default_factory=uuid4)
     code: Text
     name: Text
-    kind: AccountType
 
 
 class Account(AccountConfig):
@@ -110,13 +98,12 @@ class ReportFilter(Schema):
 
 
 class Balance(Schema):
-    """Report gross movements, debit-minus-credit net, and normal balance."""
+    """Report gross movements and debit-minus-credit net."""
 
     account: Account
     debit: Decimal
     credit: Decimal
     net: Decimal
-    normal: Decimal
 
 
 class TrialBalance(Schema):

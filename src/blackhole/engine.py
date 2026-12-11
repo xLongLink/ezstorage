@@ -1,10 +1,9 @@
 from uuid import UUID
 from typing import cast
 from datetime import date
-from blackhole import models, schemas, database, reporting, exceptions
+from blackhole import models, posting, schemas, database, reporting, exceptions
 from sqlalchemy import update
 from sqlalchemy.engine import CursorResult
-from blackhole.services import posting
 from sqlalchemy.ext.asyncio import AsyncSession
 
 
@@ -29,7 +28,7 @@ class Accounting:
         return config
 
     async def create_account(self, config: schemas.AccountConfig) -> schemas.Account:
-        """Add an account with a fixed code and classification."""
+        """Add an account with a fixed code."""
         async with self._database.write():
             account = models.Account(ledger_id=self.ledger_id, active=True, **config.model_dump())
             self._database.session.add(account)
@@ -75,8 +74,3 @@ class Accounting:
         """Return direct account movements and balanced ledger totals."""
         snapshot = await self._snapshot()
         return snapshot.trial_balance(filters)
-
-    async def balance(self, account_id: UUID, filters: schemas.ReportFilter) -> schemas.Balance:
-        """Return the selected account's balance over inclusive dates."""
-        snapshot = await self._snapshot()
-        return snapshot.balance(account_id, filters)

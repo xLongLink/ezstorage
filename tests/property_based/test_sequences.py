@@ -27,13 +27,14 @@ async def test_posting_sequences_preserve_identities_and_reverse(engine: AsyncEn
             trial = await accounting.trial_balance(filters)
             assert trial.debit == trial.credit
             assert trial.difference == 0
-            assert (await accounting.balance(accounts["Cash"], filters)).net == expected
+            assert next(row.net for row in trial.rows if row.account.id == accounts["Cash"]) == expected
             assert trial.debit == expected
         for entry in originals:
             await accounting.reverse(entry.id, date=date(2026, 1, 2), key=f"reverse:{entry.key}", description="Exact reversal")
         entries = await accounting.journal(filters)
         reconstructed = sum(posting.amount for entry in entries for posting in entry.postings if posting.account_id == accounts["Cash"])
-        assert reconstructed == (await accounting.balance(accounts["Cash"], filters)).net == 0
+        assert reconstructed == 0
+        assert all(row.net == 0 for row in (await accounting.trial_balance(filters)).rows)
         assert len(entries) == len(values) * 2
 
 

@@ -33,7 +33,6 @@ dev = [
   "pytest>=9,<10",
   "pytest-asyncio>=1.3,<2",
   "ruff>=0.14,<1",
-  "testcontainers[postgres]>=4.13,<5",
   "ty>=0.0.1",
 ]
 
@@ -73,7 +72,7 @@ testpaths = ["tests"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 markers = [
-  "postgres: requires PostgreSQL (DATABASE_URL or Docker)",
+  "postgres: requires a disposable PostgreSQL database via DATABASE_URL",
 ]
 
 [tool.ty.src]
