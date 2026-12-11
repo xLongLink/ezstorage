@@ -6,7 +6,7 @@ from decimal import Decimal
 from datetime import date
 from ezstorage import Accounting, models, schemas, exceptions
 from sqlalchemy import Uuid, Table, Column, Engine, Integer, MetaData, Connection, func, text, event, select
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, PendingRollbackError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine
 
 
@@ -130,6 +130,73 @@ async def test_locked_ledger_does_not_block_another_ledger(engine: AsyncEngine) 
         assert await accounting.journal(schemas.ReportFilter(end=date(2026, 12, 31))) == (entry,)
 
 
+async def test_cancelled_ledger_lock_wait_requires_host_rollback(engine: AsyncEngine) -> None:
+    """Recover from query cancellation by rolling back the host transaction before retry."""
+    ledger_id, accounts = await seeded(engine)
+    request = helpers.sale(accounts)
+    filters = schemas.ReportFilter(end=date(2026, 12, 31))
+    async with AsyncSession(engine) as session, session.begin():
+        earlier, earlier_accounts = await helpers.setup(session)
+        original = await earlier.post(helpers.sale(earlier_accounts))
+        accounting = Accounting(session, ledger_id, actor="postgres:accountant")
+        waiter_pid = await session.scalar(text("SELECT pg_backend_pid()"))
+        async with AsyncSession(engine) as blocker, blocker.begin():
+            blocker_pid = await blocker.scalar(text("SELECT pg_backend_pid()"))
+            assert await blocker.scalar(select(models.Ledger.id).where(models.Ledger.id == ledger_id).with_for_update()) == ledger_id
+            task = asyncio.create_task(accounting.post(request))
+            try:
+                async with engine.connect() as observer:
+
+                    async def wait_for_lock() -> None:
+                        while blocker_pid not in await observer.scalar(text("SELECT pg_blocking_pids(:pid)"), {"pid": waiter_pid}):
+                            pass
+
+                    await asyncio.wait_for(wait_for_lock(), timeout=5)
+            finally:
+                task.cancel()
+                with pytest.raises(asyncio.CancelledError):
+                    await asyncio.wait_for(task, timeout=5)
+        with pytest.raises(PendingRollbackError):
+            await earlier.journal(filters)
+        await session.rollback()
+    async with AsyncSession(engine) as session, session.begin():
+        assert await session.scalar(select(models.Ledger.id).where(models.Ledger.id == earlier.ledger_id)) is None
+        assert await session.scalar(select(models.Entry.id).where(models.Entry.id == original.id)) is None
+        accounting = Accounting(session, ledger_id, actor="postgres:accountant")
+        assert await accounting.journal(filters) == ()
+        recovered = await accounting.post(request)
+    async with AsyncSession(engine) as session, session.begin():
+        accounting = Accounting(session, ledger_id, actor="postgres:accountant")
+        assert await accounting.journal(filters) == (recovered,)
+        assert await accounting.post(request) == recovered
+
+
+async def test_concurrent_duplicate_accounts_allow_loser_recovery(engine: AsyncEngine) -> None:
+    """Keep one account per code and let the rejected transaction continue."""
+    ledger_id, _ = await seeded(engine)
+    ready = asyncio.Barrier(2)
+
+    async def create_account() -> schemas.Account:
+        async with AsyncSession(engine) as session, session.begin():
+            accounting = Accounting(session, ledger_id, actor="postgres:accountant")
+            await ready.wait()
+            try:
+                return await accounting.create_account(schemas.AccountConfig(code="Bank"))
+            except IntegrityError:
+                assert session.in_transaction()
+                return await accounting.create_account(schemas.AccountConfig(code="Recovered"))
+
+    accounts = await asyncio.wait_for(asyncio.gather(create_account(), create_account()), timeout=20)
+    assert {account.code for account in accounts} == {"Bank", "Recovered"}
+    async with AsyncSession(engine) as session, session.begin():
+        stored = await session.scalars(select(models.Account).where(models.Account.ledger_id == ledger_id))
+        persisted = tuple(stored)
+        assert len(persisted) == 4
+        by_code = {account.code: account.id for account in persisted}
+        for account in accounts:
+            assert by_code[account.code] == account.id
+
+
 async def test_concurrent_conflicting_payloads_have_one_winner(engine: AsyncEngine) -> None:
     """Commit one payload and reject the competing payload without extra rows."""
     ledger_id, accounts = await seeded(engine)
@@ -169,22 +236,24 @@ async def test_failed_flush_preserves_outer_transaction_and_constraints(engine: 
         accounting = Accounting(session, ledger_id, actor="postgres:accountant")
         other, other_accounts = await helpers.setup(session)
         entry = await accounting.post(helpers.sale(accounts, "valid"))
-        for account_id, position, units in (
-            (other_accounts["Cash"], 100, 100),
-            (accounts["Cash"], 100, 0),
-            (accounts["Cash"], 100, 9_000_000_000_000_000_001),
-            (accounts["Cash"], 100, -9_000_000_000_000_000_001),
-            (accounts["Cash"], -1, 100),
+        foreign_entry = await other.post(helpers.sale(other_accounts))
+        for posting_entry_id, account_id, position, units in (
+            (foreign_entry.id, accounts["Cash"], 100, 100),
+            (entry.id, other_accounts["Cash"], 100, 100),
+            (entry.id, accounts["Cash"], 100, 0),
+            (entry.id, accounts["Cash"], 100, 9_000_000_000_000_000_001),
+            (entry.id, accounts["Cash"], 100, -9_000_000_000_000_000_001),
+            (entry.id, accounts["Cash"], -1, 100),
         ):
             with pytest.raises(IntegrityError):
                 async with session.begin_nested():
                     await session.execute(
                         models.Line.__table__.insert().values(
-                            entry_id=entry.id, ledger_id=ledger_id, position=position, account_id=account_id, units=units
+                            entry_id=posting_entry_id, ledger_id=ledger_id, position=position, account_id=account_id, units=units
                         )
                     )
         filters = schemas.ReportFilter(end=date(2026, 12, 31))
-        assert not await other.journal(filters)
+        assert await other.journal(filters) == (foreign_entry,)
         assert len((await accounting.journal(filters))[0].postings) == 2
         with pytest.raises(IntegrityError):
             await accounting.post(helpers.sale(accounts, "rejected", amount="0.13"))

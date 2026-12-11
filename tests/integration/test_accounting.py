@@ -46,6 +46,37 @@ async def test_maximum_length_actor_survives_posting_and_retry(session: AsyncSes
     assert await accounting.post(request) == entry
 
 
+async def test_duplicate_ledger_creation_preserves_existing_work(session: AsyncSession) -> None:
+    """Recover from duplicate ledger creation without losing posted entries."""
+    accounting, accounts = await helpers.setup(session)
+    original = await accounting.post(helpers.sale(accounts))
+    with pytest.raises(IntegrityError):
+        await accounting.create_ledger()
+    assert session.in_transaction()
+    assert await accounting.journal(END) == (original,)
+    recovered = await accounting.post(helpers.sale(accounts, key="recovered"))
+    assert {entry.id for entry in await accounting.journal(END)} == {original.id, recovered.id}
+    cash = next(row for row in await accounting.trial_balance(END) if row.account.id == accounts["Cash"])
+    assert cash.net == Decimal("20.02")
+
+
+async def test_accounting_with_autoflush_disabled(engine: AsyncEngine) -> None:
+    """Persist accounts and complete journals without relying on session autoflush."""
+    async with AsyncSession(engine, autoflush=False) as session, session.begin():
+        accounting, accounts = await helpers.setup(session)
+        request = helpers.sale(accounts)
+        entry = await accounting.post(request)
+        assert await accounting.journal(END) == (entry,)
+        assert await accounting.post(request) == entry
+        cash, sales = await accounting.trial_balance(END)
+        assert cash.debit == sales.credit == Decimal("10.01")
+        assert cash.credit == sales.debit == 0
+    async with AsyncSession(engine, autoflush=False) as session, session.begin():
+        accounting = Accounting(session, entry.ledger_id, actor="test:accountant")
+        assert await accounting.journal(END) == (entry,)
+        assert await accounting.post(request) == entry
+
+
 async def test_reads_and_writes_require_a_host_transaction(engine: AsyncEngine) -> None:
     """Reject calls before autobegin and preserve the previously committed journal."""
     async with AsyncSession(engine) as session:

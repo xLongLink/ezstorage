@@ -50,6 +50,13 @@ async with session.begin():
 The host controls commit and rollback. Each write runs in a savepoint.
 Do not share one `AsyncSession` across concurrent tasks.
 
+Cancellation during a database query, including a ledger-lock wait, can
+invalidate the connection. A savepoint cannot recover an invalidated connection.
+Let `CancelledError` propagate out of `session.begin()`, or explicitly roll back
+the entire host transaction before reusing the session. Earlier uncommitted host
+and accounting writes are lost. Retry the complete host operation in a new
+transaction, keeping journal keys and actor identities stable.
+
 ## Host responsibilities
 
 - Authenticate the caller and authorize ledger access before creating `Accounting`.

@@ -74,6 +74,11 @@ Catch `exceptions.AccountingError` for invalid accounting input or state.
 Pydantic schema failures retain `ValidationError`; database failures retain
 their native SQLAlchemy exception types.
 
+Cancellation during a database query can invalidate the connection. Roll back
+the entire host transaction before retrying; earlier uncommitted host and
+accounting writes are lost. Retry the complete host operation with stable keys
+and actor identities.
+
 ## Operations
 
 ```sh
