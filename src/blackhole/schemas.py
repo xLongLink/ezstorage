@@ -27,12 +27,10 @@ class Schema(BaseModel):
 
 
 class LedgerConfig(Schema):
-    """Define ledger identity and functional currency."""
+    """Define ledger metadata and functional currency."""
 
-    id: UUID = Field(default_factory=uuid4)
     name: Text
     currency: Annotated[str, Field(pattern=r"^[A-Z]{3}$")]
-    scale: Annotated[int, Field(strict=True, ge=0, le=9)] = 2
 
 
 class AccountConfig(Schema):
@@ -44,9 +42,8 @@ class AccountConfig(Schema):
 
 
 class Account(AccountConfig):
-    """Expose account ownership and current posting eligibility."""
+    """Expose account ownership."""
 
-    active: bool = True
     ledger_id: UUID
 
 
@@ -64,7 +61,6 @@ class Journal(Schema):
     description: Annotated[str, Field(min_length=1, max_length=4000)]
     key: Text
     postings: Annotated[tuple[Posting, ...], Field(min_length=2, max_length=10000)]
-    reference: Text | None = None
 
 
 class Entry(Schema):
@@ -78,7 +74,6 @@ class Entry(Schema):
     postings: tuple[Posting, ...]
     recorded_at: Timestamp
     actor: str
-    reference: str | None = None
     reverses_id: UUID | None = None
 
 
@@ -107,9 +102,8 @@ class Balance(Schema):
 
 
 class TrialBalance(Schema):
-    """Report direct account movements and ledger-wide debit-credit difference."""
+    """Report direct account movements and ledger-wide totals."""
 
     rows: tuple[Balance, ...]
     debit: Decimal
     credit: Decimal
-    difference: Decimal

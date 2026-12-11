@@ -71,39 +71,6 @@ async def test_concurrent_reversals_append_once(postgres_engine: AsyncEngine) ->
         assert all(row.net == 0 for row in (await accounting.trial_balance(filters)).rows)
 
 
-async def test_deactivation_serializes_with_posting(postgres_engine: AsyncEngine) -> None:
-    """Reject posting after another transaction has acquired the account deactivation lock."""
-    ledger_id, accounts = await seeded(postgres_engine)
-    locked = asyncio.Event()
-    posting_started = asyncio.Event()
-
-    async def deactivate() -> None:
-        async with AsyncSession(postgres_engine) as session, session.begin():
-            loaded = await session.get(models.Account, accounts["Cash"])
-            assert loaded is not None
-            accounting = service(session, ledger_id)
-            await accounting.set_account_active(loaded.id, active=False)
-            await accounting.set_account_active(loaded.id, active=False)
-            assert loaded.active is False
-            locked.set()
-            await posting_started.wait()
-
-    async def post() -> None:
-        await locked.wait()
-        async with AsyncSession(postgres_engine) as session, session.begin():
-            posting_started.set()
-            with pytest.raises(exceptions.AccountingError, match="must be active"):
-                await service(session, ledger_id).post(helpers.sale(accounts, "inactive"))
-
-    await asyncio.wait_for(asyncio.gather(deactivate(), post()), timeout=20)
-    async with AsyncSession(postgres_engine) as session, session.begin():
-        accounting = service(session, ledger_id)
-        filters = schemas.ReportFilter(end=date(2026, 12, 31))
-        assert not await accounting.journal(filters)
-        report = await accounting.trial_balance(filters.model_copy(update={"account_id": accounts["Cash"]}))
-        assert not report.rows[0].account.active
-
-
 async def test_business_and_accounting_rollback_together(postgres_engine: AsyncEngine) -> None:
     """Commit or roll back host business records and accounting entries together."""
     ledger_id, accounts = await seeded(postgres_engine)

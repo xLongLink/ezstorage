@@ -16,12 +16,12 @@ def test_money_conversion_ignores_ambient_context() -> None:
     """Keep bounded units exact without accepting fractional minor units."""
     with localcontext() as context:
         context.prec = 2
-        assert money.units("90000000000000000.00", 2) == 9_000_000_000_000_000_000
-        assert money.amount(9_000_000_000_000_000_001, 2) == Decimal("90000000000000000.01")
+        assert money.units("90000000000000000.00") == 9_000_000_000_000_000_000
+        assert money.amount(9_000_000_000_000_000_001) == Decimal("90000000000000000.01")
         with pytest.raises(exceptions.AccountingError):
-            money.units("1.005", 2)
+            money.units("1.005")
         with pytest.raises(exceptions.AccountingError):
-            money.units("90000000000000000.01", 2)
+            money.units("90000000000000000.01")
 
 
 def test_long_decimal_spellings_keep_exact_units_without_large_integer_conversion() -> None:
@@ -29,17 +29,12 @@ def test_long_decimal_spellings_keep_exact_units_without_large_integer_conversio
     zeros = "0" * 5000
     with localcontext() as context:
         context.prec = 2
-        assert money.units("1." + zeros, 2) == 100
-        assert money.units("90000000000000000." + zeros, 2) == 9_000_000_000_000_000_000
-        assert money.units("-0." + zeros, 9) == 0
+        assert money.units("1." + zeros) == 100
+        assert money.units("90000000000000000." + zeros) == 9_000_000_000_000_000_000
+        assert money.units("-0." + zeros) == 0
         for value in ("1." + zeros + "1", "1e-1000000000000"):
             with pytest.raises(exceptions.AccountingError, match="fractional minor units"):
-                money.units(value, 2)
-
-
-@pytest.mark.parametrize("scale", [-1, 10, True, 2.5])
-def test_invalid_scale_is_rejected_by_all_monetary_operations(scale: int) -> None:
-    """Reject out-of-range, fractional, and boolean scale values consistently."""
-    for operation in (money.units, money.amount):
-        with pytest.raises(exceptions.AccountingError):
-            operation(1, scale)
+                money.units(value)
+        for value in ("1e1000000000000", "-1e1000000000000"):
+            with pytest.raises(exceptions.AccountingError, match="supported range"):
+                money.units(value)

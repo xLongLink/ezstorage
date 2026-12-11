@@ -26,7 +26,6 @@ async def test_posting_sequences_preserve_identities_and_reverse(engine: AsyncEn
             expected += amount
             trial = await accounting.trial_balance(filters)
             assert trial.debit == trial.credit
-            assert trial.difference == 0
             assert next(row.net for row in trial.rows if row.account.id == accounts["Cash"]) == expected
             assert trial.debit == expected
         for entry in originals:
@@ -38,11 +37,11 @@ async def test_posting_sequences_preserve_identities_and_reverse(engine: AsyncEn
         assert len(entries) == len(values) * 2
 
 
-@given(st.integers(min_value=0, max_value=9), st.integers(min_value=-9_000_000_000_000_000_000, max_value=9_000_000_000_000_000_000))
-def test_exact_money_round_trip_under_low_context(scale: int, value: int) -> None:
+@given(st.integers(min_value=-9_000_000_000_000_000_000, max_value=9_000_000_000_000_000_000))
+def test_exact_money_round_trip_under_low_context(value: int) -> None:
     """Preserve every generated minor unit independently of ambient Decimal precision."""
     from blackhole import money
 
     with localcontext() as context:
         context.prec = 2
-        assert money.units(money.amount(value, scale), scale) == value
+        assert money.units(money.amount(value)) == value

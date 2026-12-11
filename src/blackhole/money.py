@@ -5,12 +5,6 @@ from blackhole.exceptions import AccountingError
 MAX_UNITS = 9_000_000_000_000_000_000
 
 
-def validate_scale(scale: int) -> None:
-    """Reject unsupported or coercion-sensitive monetary precision."""
-    if isinstance(scale, bool) or not isinstance(scale, int) or not 0 <= scale <= 9:
-        raise AccountingError("Scale must be an integer from 0 to 9")
-
-
 def decimal(value: Decimal | str | int) -> Decimal:
     """Parse exact finite input without accepting float or bool."""
     if isinstance(value, bool) or not isinstance(value, Decimal | str | int):
@@ -24,16 +18,13 @@ def decimal(value: Decimal | str | int) -> Decimal:
     return amount
 
 
-def units(value: Decimal | str | int, scale: int) -> int:
+def units(value: Decimal | str | int) -> int:
     """Convert to bounded minor units, rejecting any loss of precision."""
-    validate_scale(scale)
     amount = decimal(value)
-    if amount.copy_abs() > Decimal(MAX_UNITS):
-        raise AccountingError("Amount exceeds the supported range")
     if amount.is_zero():
         return 0
     sign, digits, exponent = amount.as_tuple()
-    shift = cast(int, exponent) + scale
+    shift = cast(int, exponent) + 2
     if shift < 0:
         if -shift >= len(digits) or any(digits[shift:]):
             raise AccountingError("Amount has fractional minor units")
@@ -47,7 +38,6 @@ def units(value: Decimal | str | int, scale: int) -> int:
     return -coefficient if sign else coefficient
 
 
-def amount(value: int, scale: int) -> Decimal:
+def amount(value: int) -> Decimal:
     """Construct a Decimal without applying the ambient precision context."""
-    validate_scale(scale)
-    return Decimal((int(value < 0), tuple(map(int, str(abs(value)))), -scale))
+    return Decimal((int(value < 0), tuple(map(int, str(abs(value)))), -2))

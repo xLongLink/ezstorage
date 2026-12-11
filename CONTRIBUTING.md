@@ -25,9 +25,7 @@ Never point these tests at an application database.
 
 ## Code layout
 
-- `src/blackhole/engine.py`: supported API and operation boundaries.
-- `src/blackhole/database.py`: scoped authorization, locking, and record loading.
-- `src/blackhole/posting.py`: journal validation, idempotency, and reversals.
+- `src/blackhole/engine.py`: supported API, authorization, transactions, posting, and record loading.
 - `src/blackhole/reporting.py`: database-independent report calculations.
 - `src/blackhole/models.py`: accounting tables and host metadata registration.
 - `src/blackhole/schemas.py`: typed public inputs and results.
@@ -36,8 +34,8 @@ Never point these tests at an application database.
 - `tests/integration/`: persistence, atomicity, PostgreSQL concurrency, and host migrations.
 - `tests/property_based/`: generated transaction sequences and accounting identities.
 
-Keep accounting rules in services, SQL operations in persistence code, and
-report arithmetic independent of the database. Add comments for invariants
+Keep session and transaction ownership in `Accounting` and report arithmetic
+independent of the database. Add comments for invariants
 and non-obvious backend behavior, not line-by-line narration.
 
 ## Accounting changes

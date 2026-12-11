@@ -1,4 +1,4 @@
-from uuid import UUID
+from uuid import UUID, uuid4
 from decimal import Decimal
 from datetime import date
 from blackhole import Accounting, schemas
@@ -8,7 +8,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 async def setup(session: AsyncSession) -> tuple[Accounting, dict[str, UUID]]:
     """Create an authorized ledger and two flat accounts."""
     config = schemas.LedgerConfig(name="Test", currency="USD")
-    accounting = Accounting(session, config.id, actor="test:accountant", grants=frozenset({config.id}))
+    ledger_id = uuid4()
+    accounting = Accounting(session, ledger_id, actor="test:accountant", grants=frozenset({ledger_id}))
     await accounting.create_ledger(config)
     accounts = {}
     for name in ("Cash", "Sales"):

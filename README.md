@@ -5,7 +5,7 @@ An embeddable Python double-entry accounting engine. Distribution:
 
 ## What it does
 
-- Independent ledgers, flat accounts with an active flag, and exact money.
+- Independent ledgers, flat accounts, and exact money with two decimal places.
 - Caller-owned asynchronous SQLAlchemy sessions and transactions.
 - Idempotent single-currency posting and linked reversals.
 - Typed `journal()` and `trial_balance()` reports with
@@ -30,7 +30,7 @@ from blackhole import Accounting, schemas
 ledger_id = uuid4()
 async with session.begin():  # session is provided by your application
     accounting = Accounting(session, ledger_id, actor="user:42", grants=frozenset({ledger_id}))
-    await accounting.create_ledger(schemas.LedgerConfig(id=ledger_id, name="Company", currency="USD"))
+    await accounting.create_ledger(schemas.LedgerConfig(name="Company", currency="USD"))
     cash = await accounting.create_account(schemas.AccountConfig(code="1000", name="Cash"))
     capital = await accounting.create_account(schemas.AccountConfig(code="3000", name="Capital"))
     entry = await accounting.post(
@@ -46,6 +46,7 @@ async with session.begin():  # session is provided by your application
 
 Positive amounts are debits; negative amounts are credits. Supply trusted grants
 from your application's authorization layer. Blackhole does not authenticate users.
+Only currencies compatible with two-decimal accounting are supported.
 The host must enforce any closed-date or backdating policy.
 For one account's balance, filter `trial_balance()` by `account_id` and read
 `rows[0].net`. Net amounts are debit-positive; rounding belongs to the caller.
@@ -81,3 +82,7 @@ uv build
 
 PostgreSQL tests require `DATABASE_URL` pointing to a disposable database.
 See [contributing](CONTRIBUTING.md). License: [Apache-2.0](LICENSE).
+
+
+
+we need to remove code, like a lot. we need a minimal MVP that can be used

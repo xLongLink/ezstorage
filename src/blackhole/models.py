@@ -19,14 +19,12 @@ class Base(DeclarativeBase):
 
 
 class Ledger(Base):
-    """Define an independent accounting scope and its immutable currency scale."""
+    """Define an independent accounting scope and its currency."""
 
     __tablename__ = "bh_ledgers"
-    __table_args__ = (CheckConstraint("scale BETWEEN 0 AND 9", name="scale"),)
     id: Mapped[UUID] = mapped_column(primary_key=True)
     name: Mapped[str]
     currency: Mapped[str]
-    scale: Mapped[int]
 
 
 class Account(Base):
@@ -38,7 +36,6 @@ class Account(Base):
     ledger_id: Mapped[UUID] = mapped_column(ForeignKey("bh_ledgers.id"))
     code: Mapped[str]
     name: Mapped[str]
-    active: Mapped[bool] = mapped_column(default=True)
 
 
 class Entry(Base):
@@ -56,11 +53,9 @@ class Entry(Base):
     ledger_id: Mapped[UUID] = mapped_column(ForeignKey("bh_ledgers.id"))
     date: Mapped[date]
     key: Mapped[str]
-    fingerprint: Mapped[str]
     description: Mapped[str]
     recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     actor: Mapped[str]
-    reference: Mapped[str | None]
     reverses_id: Mapped[UUID | None]
 
 
