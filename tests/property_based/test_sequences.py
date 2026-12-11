@@ -1,7 +1,7 @@
 from tests import helpers
 from decimal import Decimal, localcontext
 from datetime import date
-from blackhole import schemas
+from ezstorage import schemas
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
@@ -25,9 +25,8 @@ async def test_posting_sequences_preserve_identities_and_corrections(engine: Asy
             assert (await accounting.post(journal)).id == entry.id
             expected += amount
             trial = await accounting.trial_balance(filters)
-            assert trial.debit == trial.credit
-            assert next(row.net for row in trial.rows if row.account.id == accounts["Cash"]) == expected
-            assert trial.debit == expected
+            assert sum(row.debit for row in trial) == sum(row.credit for row in trial) == expected
+            assert next(row.net for row in trial if row.account.id == accounts["Cash"]) == expected
         for entry in originals:
             await accounting.post(
                 helpers.sale(accounts, key=f"correct:{entry.key}", amount=entry.postings[0].amount.copy_negate()).model_copy(
@@ -37,14 +36,14 @@ async def test_posting_sequences_preserve_identities_and_corrections(engine: Asy
         entries = await accounting.journal(filters)
         reconstructed = sum(posting.amount for entry in entries for posting in entry.postings if posting.account_id == accounts["Cash"])
         assert reconstructed == 0
-        assert all(row.net == 0 for row in (await accounting.trial_balance(filters)).rows)
+        assert all(row.net == 0 for row in await accounting.trial_balance(filters))
         assert len(entries) == len(values) * 2
 
 
 @given(st.integers(min_value=-9_000_000_000_000_000_000, max_value=9_000_000_000_000_000_000))
 def test_exact_money_round_trip_under_low_context(value: int) -> None:
     """Preserve every generated minor unit independently of ambient Decimal precision."""
-    from blackhole import money
+    from ezstorage import money
 
     with localcontext() as context:
         context.prec = 2

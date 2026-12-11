@@ -24,23 +24,24 @@ Never point these tests at an application database.
 
 ## Code layout
 
-- `src/blackhole/engine.py`: supported API, ledger scoping, transactions, posting, and record loading.
-- `src/blackhole/reporting.py`: database-independent report calculations.
-- `src/blackhole/models.py`: accounting tables and host metadata registration.
-- `src/blackhole/schemas.py`: typed public inputs and results.
-- `src/blackhole/money.py`: exact monetary conversion.
+- `src/ezstorage/engine.py`: supported API, ledger scoping, transactions, posting, and record loading.
+- `src/ezstorage/models.py`: accounting tables and host metadata registration.
+- `src/ezstorage/schemas.py`: typed public inputs and results.
+- `src/ezstorage/money.py`: exact monetary conversion.
 - `tests/unit/`: numeric boundaries.
 - `tests/integration/`: persistence, atomicity, PostgreSQL concurrency, and host migrations.
 - `tests/property_based/`: generated transaction sequences and accounting identities.
+- `docs/`: VitePress documentation source and website configuration.
 
-Keep session and outer transaction ownership in the host and report arithmetic
-independent of the database. `Accounting` owns operation savepoints. Add comments for invariants
+Keep session and outer transaction ownership in the host. Aggregate reports in
+PostgreSQL integer units; convert to Decimal only after aggregation.
+`Accounting` owns operation savepoints. Add comments for invariants
 and non-obvious backend behavior, not line-by-line narration.
 
 ## Accounting changes
 
 Document new semantics before adding functionality. Derive expected results
-independently, not from Blackhole output. Run relevant integration, property,
+independently, not from ezstorage output. Run relevant integration, property,
 PostgreSQL, and migration smoke tests before claiming correctness.
 
 PostgreSQL is the only supported database. Hosts own authentication and ledger
@@ -51,5 +52,19 @@ accounting schema alongside host tables. Legacy-schema upgrades are not provided
 
 Public methods on `Accounting`, schemas, monetary functions, exception types,
 and `models.Base.metadata` form the supported interface.
-Persistence classes and service/reporting internals are not extension APIs.
+Persistence classes and service internals are not extension APIs.
 Use semantic versioning and document breaking changes in the changelog.
+
+## Documentation
+
+Use Node.js 22.12+ and npm:
+
+```sh
+cd docs
+npm ci
+npm run dev
+```
+
+Open the local URL printed by VitePress. Run `npm run build` before publishing.
+Changes to `docs/` on `main` deploy automatically to
+[GitHub Pages](https://xlonglink.github.io/ezstorage/).

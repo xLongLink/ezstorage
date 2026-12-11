@@ -5,7 +5,7 @@ from typing import Annotated
 from decimal import Decimal
 from datetime import date, datetime
 from pydantic import Field, BaseModel, ConfigDict, BeforeValidator, StringConstraints, model_validator
-from blackhole import money
+from ezstorage import money
 
 Text = Annotated[str, Field(min_length=1, max_length=255)]
 Amount = Annotated[Decimal, BeforeValidator(money.decimal)]
@@ -17,18 +17,11 @@ class Schema(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid", str_strip_whitespace=True, from_attributes=True)
 
 
-class LedgerConfig(Schema):
-    """Define the ledger's functional currency."""
-
-    currency: Annotated[str, Field(pattern=r"^[A-Z]{3}$")]
-
-
 class AccountConfig(Schema):
     """Define a ledger-local account."""
 
     id: UUID = Field(default_factory=uuid4)
     code: Text
-    name: Text
 
 
 class Account(AccountConfig):
@@ -87,11 +80,3 @@ class Balance(Schema):
     debit: Decimal
     credit: Decimal
     net: Decimal
-
-
-class TrialBalance(Schema):
-    """Report direct account movements and ledger-wide totals."""
-
-    rows: tuple[Balance, ...]
-    debit: Decimal
-    credit: Decimal

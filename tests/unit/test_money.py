@@ -2,7 +2,7 @@ import pytest
 from uuid import uuid4
 from decimal import Decimal, localcontext
 from pydantic import ValidationError
-from blackhole import money, schemas, exceptions
+from ezstorage import money, schemas, exceptions
 
 
 @pytest.mark.parametrize("value", [1.2, True, "NaN", "Infinity", "-Infinity", "not a number"])

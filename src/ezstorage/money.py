@@ -1,6 +1,6 @@
 from typing import cast
 from decimal import Decimal, InvalidOperation
-from blackhole.exceptions import AccountingError
+from ezstorage.exceptions import AccountingError
 
 MAX_UNITS = 9_000_000_000_000_000_000
 

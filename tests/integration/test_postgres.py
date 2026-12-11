@@ -4,7 +4,7 @@ from uuid import UUID, uuid4
 from tests import helpers
 from decimal import Decimal
 from datetime import date
-from blackhole import Accounting, models, schemas, exceptions
+from ezstorage import Accounting, models, schemas, exceptions
 from sqlalchemy import Uuid, Table, Column, Integer, MetaData, func, text, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
@@ -37,7 +37,8 @@ async def test_concurrent_posting_and_idempotency(engine: AsyncEngine) -> None:
     async with AsyncSession(engine) as session, session.begin():
         accounting = service(session, ledger_id)
         trial = await accounting.trial_balance(schemas.ReportFilter(end=date(2026, 12, 31)))
-        assert trial.debit == trial.credit == Decimal("90.09")
+        assert trial[0].debit == trial[1].credit == Decimal("90.09")
+        assert trial[0].credit == trial[1].debit == 0
         assert len(await accounting.journal(schemas.ReportFilter(end=date(2026, 12, 31)))) == 9
         with pytest.raises(exceptions.IdempotencyError):
             await accounting.post(helpers.sale(accounts, "same").model_copy(update={"description": "Changed"}))

@@ -1,7 +1,7 @@
 from tests import helpers
 from alembic import command
 from pathlib import Path
-from blackhole import models, schemas
+from ezstorage import models, schemas
 from sqlalchemy import Table, Column, Integer, MetaData, Connection, select
 from alembic.config import Config
 from alembic.migration import MigrationContext

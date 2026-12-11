@@ -1,9 +1,9 @@
 from uuid import UUID, uuid4
 from datetime import UTC, datetime
-from blackhole import money, models, schemas, reporting, exceptions
+from ezstorage import money, models, schemas, exceptions
 from itertools import groupby
 from contextlib import asynccontextmanager
-from sqlalchemy import select
+from sqlalchemy import func, select
 from collections.abc import AsyncGenerator
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -47,11 +47,6 @@ class Accounting:
         if ledger is None:
             raise exceptions.AccountingError("Ledger not found")
 
-    async def _accounts(self) -> tuple[schemas.Account, ...]:
-        query = select(models.Account).where(models.Account.ledger_id == self.ledger_id).order_by(models.Account.code)
-        result = await self._session.scalars(query.execution_options(populate_existing=True))
-        return tuple(schemas.Account.model_validate(account) for account in result)
-
     async def _entries(self, entry_id: UUID | None = None, filters: schemas.ReportFilter | None = None) -> tuple[schemas.Entry, ...]:
         query = (
             select(models.Entry, models.Line)
@@ -85,10 +80,10 @@ class Accounting:
             )
         return tuple(entries)
 
-    async def create_ledger(self, config: schemas.LedgerConfig) -> None:
+    async def create_ledger(self) -> None:
         """Create the ledger selected by the host."""
         async with self._operation():
-            self._session.add(models.Ledger(id=self.ledger_id, **config.model_dump()))
+            self._session.add(models.Ledger(id=self.ledger_id))
 
     async def create_account(self, config: schemas.AccountConfig) -> schemas.Account:
         """Add an account with a fixed code."""
@@ -150,16 +145,38 @@ class Accounting:
         await self._ledger()
         return await self._entries(filters=filters)
 
-    async def trial_balance(self, filters: schemas.ReportFilter) -> schemas.TrialBalance:
-        """Return direct account movements and balanced ledger totals."""
+    async def trial_balance(self, filters: schemas.ReportFilter) -> tuple[schemas.Balance, ...]:
+        """Return ledger account movements aggregated in exact minor units."""
         await self._ledger()
-        accounts = await self._accounts()
         query = (
-            select(models.Line.account_id, models.Line.units)
+            select(
+                models.Line.account_id,
+                func.sum(models.Line.units).filter(models.Line.units > 0).label("debit"),
+                func.sum(-models.Line.units).filter(models.Line.units < 0).label("credit"),
+            )
             .join(models.Entry, models.Entry.id == models.Line.entry_id)
             .where(models.Entry.ledger_id == self.ledger_id, models.Line.ledger_id == self.ledger_id, models.Entry.date <= filters.end)
         )
         if filters.start is not None:
             query = query.where(models.Entry.date >= filters.start)
+        movements = query.group_by(models.Line.account_id).subquery()
+        query = (
+            select(models.Account, movements.c.debit, movements.c.credit)
+            .outerjoin(movements, movements.c.account_id == models.Account.id)
+            .where(models.Account.ledger_id == self.ledger_id)
+            .order_by(models.Account.code)
+            .execution_options(populate_existing=True)
+        )
         result = await self._session.execute(query)
-        return reporting.trial_balance(accounts, result.tuples())
+        balances = []
+        for account, debit, credit in result:
+            debit_units, credit_units = int(debit or 0), int(credit or 0)
+            balances.append(
+                schemas.Balance(
+                    account=schemas.Account.model_validate(account),
+                    debit=money.amount(debit_units),
+                    credit=money.amount(credit_units),
+                    net=money.amount(debit_units - credit_units),
+                )
+            )
+        return tuple(balances)

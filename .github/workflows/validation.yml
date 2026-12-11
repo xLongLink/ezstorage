@@ -16,17 +16,17 @@ jobs:
       matrix:
         python: ["3.12", "3.13", "3.14"]
     env:
-      DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/blackhole_test
+      DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/ezstorage_test
     services:
       postgres:
         image: postgres:17.7-alpine
         env:
           POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: blackhole_test
+          POSTGRES_DB: ezstorage_test
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U postgres -d blackhole_test"
+          --health-cmd "pg_isready -U postgres -d ezstorage_test"
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
@@ -49,7 +49,7 @@ jobs:
           uv export --locked --no-dev --no-emit-project --format requirements-txt > artifacts/runtime.txt
           uv venv artifacts/installed --python "${{ matrix.python }}"
           uv pip install --python artifacts/installed/bin/python -r artifacts/runtime.txt dist/*.whl
-          artifacts/installed/bin/python -c "from blackhole import Accounting, schemas"
+          artifacts/installed/bin/python -c "from ezstorage import Accounting, schemas"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:

@@ -19,11 +19,10 @@ class Base(DeclarativeBase):
 
 
 class Ledger(Base):
-    """Define an independent accounting scope and its currency."""
+    """Define an independent accounting scope."""
 
     __tablename__ = "bh_ledgers"
     id: Mapped[UUID] = mapped_column(primary_key=True)
-    currency: Mapped[str]
 
 
 class Account(Base):
@@ -34,7 +33,6 @@ class Account(Base):
     id: Mapped[UUID] = mapped_column(primary_key=True)
     ledger_id: Mapped[UUID] = mapped_column(ForeignKey("bh_ledgers.id"))
     code: Mapped[str]
-    name: Mapped[str]
 
 
 class Entry(Base):

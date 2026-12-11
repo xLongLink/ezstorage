@@ -1,7 +1,9 @@
-# Blackhole
+# ezstorage
 
 An embeddable Python double-entry accounting engine. Distribution:
-`blackhole-accounting`; imports: `blackhole`.
+`ezstorage`; imports: `ezstorage`.
+
+[Documentation](https://xlonglink.github.io/ezstorage/)
 
 ## What it does
 
@@ -25,14 +27,14 @@ uv sync --locked
 ```python
 from datetime import date
 from uuid import uuid4
-from blackhole import Accounting, schemas
+from ezstorage import Accounting, schemas
 
 ledger_id = uuid4()
 async with session.begin():  # session is provided by your application
     accounting = Accounting(session, ledger_id, actor="user:42")
-    await accounting.create_ledger(schemas.LedgerConfig(currency="USD"))
-    cash = await accounting.create_account(schemas.AccountConfig(code="1000", name="Cash"))
-    capital = await accounting.create_account(schemas.AccountConfig(code="3000", name="Capital"))
+    await accounting.create_ledger()
+    cash = await accounting.create_account(schemas.AccountConfig(code="1000"))
+    capital = await accounting.create_account(schemas.AccountConfig(code="3000"))
     entry = await accounting.post(
         schemas.Journal(
             date=date(2026, 1, 1),
@@ -41,23 +43,27 @@ async with session.begin():  # session is provided by your application
             postings=(schemas.Posting(account_id=cash.id, amount="1000.00"), schemas.Posting(account_id=capital.id, amount="-1000.00")),
         )
     )
-    totals = await accounting.trial_balance(schemas.ReportFilter(end=date(2026, 1, 31)))
+    balances = await accounting.trial_balance(schemas.ReportFilter(end=date(2026, 1, 31)))
 ```
 
 Positive amounts are debits; negative amounts are credits. The host must
 authenticate users and authorize ledger access before constructing `Accounting`.
-Blackhole scopes data to the selected ledger but does not check user permissions.
+ezstorage scopes data to the selected ledger but does not check user permissions.
 Only currencies compatible with two-decimal accounting are supported.
+The host owns currency and account display names and must keep each ledger's
+postings in one currency.
 The host must enforce any closed-date or backdating policy.
 Reports cover all accounts in the ledger. For one account's balance, select its
-row from `trial_balance().rows` and read `net`. Net amounts are debit-positive;
-rounding belongs to the caller. Record corrections as ordinary balanced journals.
-Blackhole does not link corrections or limit how often they can be posted.
+row from the tuple returned by `trial_balance()` and read `net`. Each row includes
+`account`, `debit`, `credit`, and `net`; there are no ledger-wide totals.
+Net amounts are debit-positive; rounding belongs to the caller.
+Record corrections as ordinary balanced journals.
+ezstorage does not link corrections or limit how often they can be posted.
 
-Use `blackhole.models.Base.metadata` as your Alembic `target_metadata`.
+Use `ezstorage.models.Base.metadata` as your Alembic `target_metadata`.
 Alembic accepts a sequence of metadata objects when including host tables.
 Your project generates, reviews, stores, and applies its own migrations.
-Blackhole ships no migration revisions and never changes the schema at runtime.
+ezstorage ships no migration revisions and never changes the schema at runtime.
 This MVP targets fresh accounting schemas; no legacy-schema upgrade path is provided.
 
 ## Errors

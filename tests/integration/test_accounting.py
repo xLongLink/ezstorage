@@ -3,7 +3,7 @@ import asyncio
 from tests import helpers
 from decimal import Decimal, localcontext
 from datetime import date
-from blackhole import Accounting, models, schemas, exceptions
+from ezstorage import Accounting, models, schemas, exceptions
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
@@ -69,26 +69,24 @@ async def test_journal_balances_dates_and_corrections(session: AsyncSession) -> 
     assert await accounting.journal(filters) == (later,)
     assert await accounting.journal(schemas.ReportFilter(end=date(2026, 1, 31))) == (original,)
     trial = await accounting.trial_balance(filters)
-    assert trial.debit == trial.credit == 25
-    cash, sales = trial.rows
+    cash, sales = trial
     assert (cash.debit, cash.credit, cash.net) == (25, 0, 25)
     assert (sales.debit, sales.credit, sales.net) == (0, 25, -25)
     empty = schemas.ReportFilter(end=date(2025, 12, 31))
     assert await accounting.journal(empty) == ()
     empty_trial = await accounting.trial_balance(empty)
-    assert len(empty_trial.rows) == 2
-    assert empty_trial.debit == empty_trial.credit == 0
-    assert all(row.net == 0 for row in empty_trial.rows)
-    unused = await accounting.create_account(schemas.AccountConfig(code="Bank", name="Bank"))
-    unused_row = next(row for row in (await accounting.trial_balance(END)).rows if row.account.id == unused.id)
+    assert len(empty_trial) == 2
+    assert all(row.debit == row.credit == row.net == 0 for row in empty_trial)
+    unused = await accounting.create_account(schemas.AccountConfig(code="Bank"))
+    unused_row = next(row for row in await accounting.trial_balance(END) if row.account.id == unused.id)
     assert unused_row.debit == unused_row.credit == unused_row.net == 0
     correction = helpers.sale(accounts, key="correction", amount="-100").model_copy(
         update={"date": date(2026, 3, 1), "description": "Correct sale"}
     )
     corrected = await accounting.post(correction)
     assert await accounting.post(correction) == corrected
-    cash_row = next(row for row in (await accounting.trial_balance(END)).rows if row.account.id == accounts["Cash"])
-    assert cash_row.net == 25
+    cash_row = next(row for row in await accounting.trial_balance(END) if row.account.id == accounts["Cash"])
+    assert (cash_row.debit, cash_row.credit, cash_row.net) == (125, 100, 25)
     assert (await accounting.journal(END))[0] == original
 
 
@@ -125,7 +123,7 @@ async def test_rejections_and_retries_preserve_the_transaction(session: AsyncSes
     assert await accounting.post(request) == original
     assert {entry.id for entry in await accounting.journal(END)} == {original.id, padded_entry.id}
     await accounting.post(request.model_copy(update={"key": "old-date", "date": date(1900, 1, 1)}))
-    assert (await accounting.trial_balance(END)).debit == Decimal("37.02")
+    assert next(row.debit for row in await accounting.trial_balance(END) if row.account.id == accounts["Cash"]) == Decimal("37.02")
 
 
 async def test_ledger_isolation(session: AsyncSession) -> None:
@@ -135,10 +133,7 @@ async def test_ledger_isolation(session: AsyncSession) -> None:
     original = await accounting.post(helpers.sale(accounts))
     foreign_entry = await other.post(helpers.sale(foreign))
     before = await accounting.trial_balance(END)
-    for duplicate in (
-        schemas.AccountConfig(code="Cash", name="Duplicate code"),
-        schemas.AccountConfig(id=accounts["Cash"], code="Duplicate", name="Duplicate ID"),
-    ):
+    for duplicate in (schemas.AccountConfig(code="Cash"), schemas.AccountConfig(id=accounts["Cash"], code="Duplicate")):
         with pytest.raises(IntegrityError):
             await accounting.create_account(duplicate)
     request = helpers.sale(accounts, key="invalid")
@@ -149,8 +144,8 @@ async def test_ledger_isolation(session: AsyncSession) -> None:
     assert await accounting.trial_balance(END) == before
     assert await accounting.journal(END) == (original,)
     assert await other.journal(END) == (foreign_entry,)
-    assert {row.account.id for row in before.rows} == set(accounts.values())
-    assert {row.account.id for row in (await other.trial_balance(END)).rows} == set(foreign.values())
+    assert {row.account.id for row in before} == set(accounts.values())
+    assert {row.account.id for row in await other.trial_balance(END)} == set(foreign.values())
 
 
 async def test_large_aggregate_reports_and_corrections_ignore_decimal_context(session: AsyncSession) -> None:
@@ -162,8 +157,11 @@ async def test_large_aggregate_reports_and_corrections_ignore_decimal_context(se
         first = await accounting.post(request)
         second = await accounting.post(request.model_copy(update={"key": "large:second"}))
         trial = await accounting.trial_balance(END)
-        assert trial.debit == trial.credit == Decimal("180000000000000000.00")
-        assert {row.net for row in trial.rows} == {Decimal("180000000000000000.00"), Decimal("-180000000000000000.00")}
+        assert trial[0].debit == trial[1].credit == Decimal("180000000000000000.00")
+        assert trial[0].credit == trial[1].debit == 0
+        assert {row.net for row in trial} == {Decimal("180000000000000000.00"), Decimal("-180000000000000000.00")}
         for entry in (first, second):
             await accounting.post(helpers.sale(accounts, key=f"correct:{entry.key}", amount="-90000000000000000.00"))
-        assert all(row.net == 0 for row in (await accounting.trial_balance(END)).rows)
+        assert all(
+            row.debit == row.credit == Decimal("180000000000000000.00") and row.net == 0 for row in await accounting.trial_balance(END)
+        )

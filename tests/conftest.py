@@ -1,7 +1,7 @@
 import os
 import pytest
 from uuid import uuid4
-from blackhole import models
+from ezstorage import models
 from sqlalchemy import text
 from collections.abc import AsyncIterator
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine

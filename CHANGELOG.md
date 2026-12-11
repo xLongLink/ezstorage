@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- Rename the project, Python package, and distribution to `ezstorage`.
+- Add a VitePress documentation site published through GitHub Pages.
+- Aggregate trial balances in PostgreSQL instead of loading individual postings;
+  remove the reporting module and account-loading helper. Preserve zero-movement
+  accounts, inclusive dates, ledger isolation, and exact totals beyond bigint.
+- Return `tuple[Balance, ...]` from `trial_balance()`. Remove `TrialBalance` and
+  its ledger-wide totals.
+- Remove `LedgerConfig`; call `create_ledger()` without arguments. Hosts own
+  currency metadata and must keep each ledger's postings in a single currency.
+- Remove `AccountConfig.name` and `Account.name`. Hosts own account display names.
 - Install asyncpg by default; remove the `postgres` extra.
 - Fold posting and retry loading into `Accounting.post()` and inline the
   PostgreSQL migration test setup.
@@ -30,11 +40,13 @@
 - Remove `TrialBalance.difference`; callers can subtract credit from debit.
 
 Existing hosts must review and apply their own migrations to drop
-`bh_accounts.active`, `bh_entries.reference`, `bh_entries.fingerprint`, and
+`bh_ledgers.currency`, `bh_accounts.name`, `bh_accounts.active`,
+`bh_entries.reference`, `bh_entries.fingerprint`, and
 `bh_entries.reverses_id` with its foreign-key and unique constraints.
 Archive any required reversal links before dropping them. Review host
 authorization before removing grants from constructor calls. SQLite hosts must
 migrate their data to PostgreSQL before upgrading.
+Preserve currency and account-name metadata in host tables before dropping it.
 Before migration, preserve needed reference data and decide whether formerly
 disabled accounts may accept postings. No automatic upgrade is provided.
 
