@@ -3,20 +3,12 @@ from __future__ import annotations
 from uuid import UUID, uuid4
 from typing import Annotated
 from decimal import Decimal
-from datetime import UTC, date, datetime
-from pydantic import Field, BaseModel, ConfigDict, AfterValidator, BeforeValidator, StringConstraints, model_validator
+from datetime import date, datetime
+from pydantic import Field, BaseModel, ConfigDict, BeforeValidator, StringConstraints, model_validator
 from blackhole import money
 
 Text = Annotated[str, Field(min_length=1, max_length=255)]
 Amount = Annotated[Decimal, BeforeValidator(money.decimal)]
-
-
-def utc_timestamp(value: datetime) -> datetime:
-    """Normalize persisted recording times to explicit UTC."""
-    return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
-
-
-Timestamp = Annotated[datetime, AfterValidator(utc_timestamp)]
 
 
 class Schema(BaseModel):
@@ -70,7 +62,7 @@ class Entry(Schema):
     description: str
     key: str
     postings: tuple[Posting, ...]
-    recorded_at: Timestamp
+    recorded_at: datetime
     actor: Annotated[str, StringConstraints(strip_whitespace=False)]
 
 

@@ -9,17 +9,17 @@ from alembic.autogenerate import compare_metadata
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 
-async def migrate(engine: AsyncEngine, directory: Path) -> None:
+async def test_host_postgres_migration(empty_engine: AsyncEngine, tmp_path: Path) -> None:
     """Generate an initial host revision and preserve existing business data."""
     metadata = MetaData()
     business = Table("host_records", metadata, Column("id", Integer, primary_key=True))
-    async with engine.begin() as connection:
+    async with empty_engine.begin() as connection:
         await connection.run_sync(metadata.create_all)
         await connection.execute(business.insert().values(id=42))
     target_metadata = [metadata, models.Base.metadata]
-    config = Config(str(directory / "alembic.ini"))
-    command.init(config, str(directory / "migrations"))
-    (directory / "migrations" / "env.py").write_text(
+    config = Config(str(tmp_path / "alembic.ini"))
+    command.init(config, str(tmp_path / "migrations"))
+    (tmp_path / "migrations" / "env.py").write_text(
         "from alembic import context\n"
         "\n"
         "config = context.config\n"
@@ -40,14 +40,9 @@ async def migrate(engine: AsyncEngine, directory: Path) -> None:
         assert compare_metadata(context, target_metadata) == []
         assert connection.scalar(select(business.c.id)) == 42
 
-    async with engine.begin() as connection:
+    async with empty_engine.begin() as connection:
         await connection.run_sync(generate_and_upgrade)
-    async with AsyncSession(engine) as session, session.begin():
+    async with AsyncSession(empty_engine) as session, session.begin():
         accounting, accounts = await helpers.setup(session)
         entry = await accounting.post(helpers.sale(accounts))
         assert (await accounting.journal(schemas.ReportFilter(end=entry.date))) == (entry,)
-
-
-async def test_host_postgres_migration(empty_engine: AsyncEngine, tmp_path: Path) -> None:
-    """Generate and execute accounting revisions in a PostgreSQL host project."""
-    await migrate(empty_engine, tmp_path)

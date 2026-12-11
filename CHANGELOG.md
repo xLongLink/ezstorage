@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Install asyncpg by default; remove the `postgres` extra.
+- Fold posting and retry loading into `Accounting.post()` and inline the
+  PostgreSQL migration test setup.
+- Remove legacy timestamp normalization. Database reads remain timezone-aware;
+  manually constructed `Entry.recorded_at` values keep their supplied timezone
+  or lack of one.
 - Support PostgreSQL only. Remove SQLite dependencies, locking workarounds, and
   tests. Run all database tests against disposable PostgreSQL schemas.
 - Remove `Accounting.reverse()` and `Entry.reverses_id`. Corrections are ordinary

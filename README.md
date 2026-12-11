@@ -15,7 +15,7 @@ This is an initial implementation, not a claim of production readiness.
 
 ## Getting started
 
-Requires Python 3.12+ and PostgreSQL with asyncpg (the `postgres` extra).
+Requires Python 3.12+ and PostgreSQL. The package includes the asyncpg driver.
 SQLite is not supported. The package has not been published.
 
 ```sh

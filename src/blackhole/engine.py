@@ -85,12 +85,6 @@ class Accounting:
             )
         return tuple(entries)
 
-    async def _entry(self, entry_id: UUID) -> schemas.Entry:
-        entries = await self._entries(entry_id)
-        if not entries:
-            raise exceptions.AccountingError("Journal entry not found")
-        return entries[0]
-
     async def create_ledger(self, config: schemas.LedgerConfig) -> None:
         """Create the ledger selected by the host."""
         async with self._operation():
@@ -106,48 +100,50 @@ class Accounting:
     async def post(self, journal: schemas.Journal) -> schemas.Entry:
         """Append a balanced entry, or return an identical idempotent submission."""
         async with self._write():
-            return await self._post(journal)
-
-    async def _post(self, request: schemas.Journal) -> schemas.Entry:
-        amounts = tuple(money.units(posting.amount) for posting in request.postings)
-        if len(amounts) < 2 or any(value == 0 for value in amounts) or sum(amounts) != 0:
-            raise exceptions.AccountingError("At least two nonzero postings must sum exactly to zero")
-        existing_id = await self._session.scalar(
-            select(models.Entry.id).where(models.Entry.ledger_id == self.ledger_id, models.Entry.key == request.key)
-        )
-        if existing_id is not None:
-            existing = await self._entry(existing_id)
-            if (
-                existing.date != request.date
-                or existing.description != request.description
-                or existing.postings != request.postings
-                or existing.actor != self._actor
-            ):
-                raise exceptions.IdempotencyError("Idempotency key was used with a different payload or actor")
-            return existing
-        requested = {posting.account_id for posting in request.postings}
-        account_ids = await self._session.scalars(
-            select(models.Account.id).where(models.Account.ledger_id == self.ledger_id, models.Account.id.in_(requested))
-        )
-        if set(account_ids) != requested:
-            raise exceptions.AccountingError("Posting account must belong to this ledger")
-        header = dict(
-            **request.model_dump(exclude={"postings"}),
-            id=uuid4(),
-            ledger_id=self.ledger_id,
-            recorded_at=datetime.now(UTC),
-            actor=self._actor,
-        )
-        self._session.add(models.Entry(**header))
-        # No ORM relationships are needed; flush the header before its foreign-key lines.
-        await self._session.flush()
-        postings = []
-        for position, (posting, value) in enumerate(zip(request.postings, amounts, strict=True)):
-            postings.append(schemas.Posting(account_id=posting.account_id, amount=money.amount(value)))
-            self._session.add(
-                models.Line(ledger_id=self.ledger_id, entry_id=header["id"], position=position, account_id=posting.account_id, units=value)
+            amounts = tuple(money.units(posting.amount) for posting in journal.postings)
+            if len(amounts) < 2 or any(value == 0 for value in amounts) or sum(amounts) != 0:
+                raise exceptions.AccountingError("At least two nonzero postings must sum exactly to zero")
+            existing_id = await self._session.scalar(
+                select(models.Entry.id).where(models.Entry.ledger_id == self.ledger_id, models.Entry.key == journal.key)
             )
-        return schemas.Entry.model_validate(header | {"postings": tuple(postings)})
+            if existing_id is not None:
+                entries = await self._entries(existing_id)
+                if not entries:
+                    raise exceptions.AccountingError("Journal entry not found")
+                existing = entries[0]
+                if (
+                    existing.date != journal.date
+                    or existing.description != journal.description
+                    or existing.postings != journal.postings
+                    or existing.actor != self._actor
+                ):
+                    raise exceptions.IdempotencyError("Idempotency key was used with a different payload or actor")
+                return existing
+            requested = {posting.account_id for posting in journal.postings}
+            account_ids = await self._session.scalars(
+                select(models.Account.id).where(models.Account.ledger_id == self.ledger_id, models.Account.id.in_(requested))
+            )
+            if set(account_ids) != requested:
+                raise exceptions.AccountingError("Posting account must belong to this ledger")
+            header = dict(
+                **journal.model_dump(exclude={"postings"}),
+                id=uuid4(),
+                ledger_id=self.ledger_id,
+                recorded_at=datetime.now(UTC),
+                actor=self._actor,
+            )
+            self._session.add(models.Entry(**header))
+            # No ORM relationships are needed; flush the header before its foreign-key lines.
+            await self._session.flush()
+            postings = []
+            for position, (posting, value) in enumerate(zip(journal.postings, amounts, strict=True)):
+                postings.append(schemas.Posting(account_id=posting.account_id, amount=money.amount(value)))
+                self._session.add(
+                    models.Line(
+                        ledger_id=self.ledger_id, entry_id=header["id"], position=position, account_id=posting.account_id, units=value
+                    )
+                )
+            return schemas.Entry.model_validate(header | {"postings": tuple(postings)})
 
     async def journal(self, filters: schemas.ReportFilter) -> tuple[schemas.Entry, ...]:
         """Return whole ledger entries within the inclusive date range."""
