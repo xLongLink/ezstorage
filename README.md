@@ -7,16 +7,16 @@ An embeddable Python double-entry accounting engine. Distribution:
 
 - Independent ledgers, flat accounts, and exact money with two decimal places.
 - Caller-owned asynchronous SQLAlchemy sessions and transactions.
-- Idempotent single-currency posting and linked reversals.
+- Idempotent single-currency posting.
 - Typed `journal()` and `trial_balance()` reports with
-  `ReportFilter(start=..., end=..., account_id=...)`.
+  `ReportFilter(start=..., end=...)`.
 
 This is an initial implementation, not a claim of production readiness.
 
 ## Getting started
 
-Requires Python 3.12+. PostgreSQL is the production target; SQLite is for local
-development. The package is prepared for distribution but has not been published.
+Requires Python 3.12+ and PostgreSQL with asyncpg (the `postgres` extra).
+SQLite is not supported. The package has not been published.
 
 ```sh
 uv sync --locked
@@ -29,7 +29,7 @@ from blackhole import Accounting, schemas
 
 ledger_id = uuid4()
 async with session.begin():  # session is provided by your application
-    accounting = Accounting(session, ledger_id, actor="user:42", grants=frozenset({ledger_id}))
+    accounting = Accounting(session, ledger_id, actor="user:42")
     await accounting.create_ledger(schemas.LedgerConfig(currency="USD"))
     cash = await accounting.create_account(schemas.AccountConfig(code="1000", name="Cash"))
     capital = await accounting.create_account(schemas.AccountConfig(code="3000", name="Capital"))
@@ -44,12 +44,15 @@ async with session.begin():  # session is provided by your application
     totals = await accounting.trial_balance(schemas.ReportFilter(end=date(2026, 1, 31)))
 ```
 
-Positive amounts are debits; negative amounts are credits. Supply trusted grants
-from your application's authorization layer. Blackhole does not authenticate users.
+Positive amounts are debits; negative amounts are credits. The host must
+authenticate users and authorize ledger access before constructing `Accounting`.
+Blackhole scopes data to the selected ledger but does not check user permissions.
 Only currencies compatible with two-decimal accounting are supported.
 The host must enforce any closed-date or backdating policy.
-For one account's balance, filter `trial_balance()` by `account_id` and read
-`rows[0].net`. Net amounts are debit-positive; rounding belongs to the caller.
+Reports cover all accounts in the ledger. For one account's balance, select its
+row from `trial_balance().rows` and read `net`. Net amounts are debit-positive;
+rounding belongs to the caller. Record corrections as ordinary balanced journals.
+Blackhole does not link corrections or limit how often they can be posted.
 
 Use `blackhole.models.Base.metadata` as your Alembic `target_metadata`.
 Alembic accepts a sequence of metadata objects when including host tables.
@@ -57,15 +60,11 @@ Your project generates, reviews, stores, and applies its own migrations.
 Blackhole ships no migration revisions and never changes the schema at runtime.
 This MVP targets fresh accounting schemas; no legacy-schema upgrade path is provided.
 
-SQLite hosts must enable `PRAGMA foreign_keys=ON` on every connection before
-transactions begin. Configure a `connect` listener on `engine.sync_engine`,
-following [SQLAlchemy's SQLite guidance](https://docs.sqlalchemy.org/en/20/dialects/sqlite.html#foreign-key-support).
-
 ## Errors
 
 Catch `exceptions.AccountingError` for invalid accounting input or state.
-`exceptions.AccessError` and `exceptions.IdempotencyError` distinguish denied
-ledger access and conflicting retries. Both derive from `AccountingError`.
+`exceptions.IdempotencyError` distinguishes conflicting retries and derives from
+`AccountingError`.
 Pydantic schema failures retain `ValidationError`; database failures retain
 their native SQLAlchemy exception types.
 
@@ -75,14 +74,9 @@ their native SQLAlchemy exception types.
 uv run ruff format --check .
 uv run ruff check .
 uv run ty check
-uv run pytest -m 'not postgres'
-uv run pytest -m postgres
+uv run pytest
 uv build
 ```
 
-PostgreSQL tests require `DATABASE_URL` pointing to a disposable database.
+Database tests require `DATABASE_URL` pointing to a disposable PostgreSQL database.
 See [contributing](CONTRIBUTING.md). License: [Apache-2.0](LICENSE).
-
-
-
-we need to remove code, like a lot. we need a minimal MVP that can be used

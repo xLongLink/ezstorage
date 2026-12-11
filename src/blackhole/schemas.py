@@ -4,7 +4,7 @@ from uuid import UUID, uuid4
 from typing import Annotated
 from decimal import Decimal
 from datetime import UTC, date, datetime
-from pydantic import Field, BaseModel, ConfigDict, AfterValidator, BeforeValidator, model_validator
+from pydantic import Field, BaseModel, ConfigDict, AfterValidator, BeforeValidator, StringConstraints, model_validator
 from blackhole import money
 
 Text = Annotated[str, Field(min_length=1, max_length=255)]
@@ -13,7 +13,6 @@ Amount = Annotated[Decimal, BeforeValidator(money.decimal)]
 
 def utc_timestamp(value: datetime) -> datetime:
     """Normalize persisted recording times to explicit UTC."""
-    # SQLite returns naive values for columns that contain UTC timestamps.
     return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
 
 
@@ -72,16 +71,14 @@ class Entry(Schema):
     key: str
     postings: tuple[Posting, ...]
     recorded_at: Timestamp
-    actor: str
-    reverses_id: UUID | None = None
+    actor: Annotated[str, StringConstraints(strip_whitespace=False)]
 
 
 class ReportFilter(Schema):
-    """Select inclusive dates and an optional account."""
+    """Select inclusive reporting dates."""
 
     start: date | None = None
     end: date
-    account_id: UUID | None = None
 
     @model_validator(mode="after")
     def dates(self) -> ReportFilter:

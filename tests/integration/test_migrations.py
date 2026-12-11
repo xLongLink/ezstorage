@@ -1,11 +1,9 @@
-import pytest
 from tests import helpers
 from alembic import command
 from pathlib import Path
 from blackhole import models, schemas
 from sqlalchemy import Table, Column, Integer, MetaData, Connection, select
 from alembic.config import Config
-from tests.conftest import sqlite_engine
 from alembic.migration import MigrationContext
 from alembic.autogenerate import compare_metadata
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
@@ -50,16 +48,6 @@ async def migrate(engine: AsyncEngine, directory: Path) -> None:
         assert (await accounting.journal(schemas.ReportFilter(end=entry.date))) == (entry,)
 
 
-async def test_host_sqlite_migration(tmp_path: Path) -> None:
-    """Generate and execute accounting revisions in a SQLite host project."""
-    engine = sqlite_engine()
-    try:
-        await migrate(engine, tmp_path)
-    finally:
-        await engine.dispose()
-
-
-@pytest.mark.postgres
-async def test_host_postgres_migration(postgres_empty_engine: AsyncEngine, tmp_path: Path) -> None:
+async def test_host_postgres_migration(empty_engine: AsyncEngine, tmp_path: Path) -> None:
     """Generate and execute accounting revisions in a PostgreSQL host project."""
-    await migrate(postgres_empty_engine, tmp_path)
+    await migrate(empty_engine, tmp_path)

@@ -9,8 +9,8 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 @settings(max_examples=25, deadline=None, suppress_health_check=[HealthCheck.function_scoped_fixture])
 @given(st.lists(st.integers(min_value=1, max_value=1_000_000), min_size=1, max_size=15))
-async def test_posting_sequences_preserve_identities_and_reverse(engine: AsyncEngine, values: list[int]) -> None:
-    """Preserve accounting identities, retries, and reversibility across generated sequences."""
+async def test_posting_sequences_preserve_identities_and_corrections(engine: AsyncEngine, values: list[int]) -> None:
+    """Preserve accounting identities and retries across generated sales and corrections."""
     async with AsyncSession(engine) as session:
         await session.begin()
         accounting, accounts = await helpers.setup(session)
@@ -29,7 +29,11 @@ async def test_posting_sequences_preserve_identities_and_reverse(engine: AsyncEn
             assert next(row.net for row in trial.rows if row.account.id == accounts["Cash"]) == expected
             assert trial.debit == expected
         for entry in originals:
-            await accounting.reverse(entry.id, date=date(2026, 1, 2), key=f"reverse:{entry.key}", description="Exact reversal")
+            await accounting.post(
+                helpers.sale(accounts, key=f"correct:{entry.key}", amount=entry.postings[0].amount.copy_negate()).model_copy(
+                    update={"date": date(2026, 1, 2)}
+                )
+            )
         entries = await accounting.journal(filters)
         reconstructed = sum(posting.amount for entry in entries for posting in entry.postings if posting.account_id == accounts["Cash"])
         assert reconstructed == 0

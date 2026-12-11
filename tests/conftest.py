@@ -2,39 +2,9 @@ import os
 import pytest
 from uuid import uuid4
 from blackhole import models
-from sqlalchemy import text, event
+from sqlalchemy import text
 from collections.abc import AsyncIterator
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine
-
-
-def sqlite_engine() -> AsyncEngine:
-    """Enable foreign keys and explicit transaction control for host-managed SQLite."""
-    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
-
-    @event.listens_for(engine.sync_engine, "connect")
-    def connect(connection: object, _: object) -> None:
-        connection.isolation_level = None  # type: ignore[attr-defined]
-        cursor = connection.cursor()  # type: ignore[attr-defined]
-        cursor.execute("PRAGMA foreign_keys=ON")
-        cursor.close()
-
-    @event.listens_for(engine.sync_engine, "begin")
-    def begin(connection: object) -> None:
-        connection.exec_driver_sql("BEGIN")  # type: ignore[attr-defined]
-
-    return engine
-
-
-@pytest.fixture
-async def engine() -> AsyncIterator[AsyncEngine]:
-    """Provide an isolated SQLite accounting schema."""
-    engine = sqlite_engine()
-    try:
-        async with engine.begin() as connection:
-            await connection.run_sync(models.Base.metadata.create_all)
-        yield engine
-    finally:
-        await engine.dispose()
 
 
 @pytest.fixture
@@ -54,7 +24,7 @@ def postgres_url() -> str:
 
 
 @pytest.fixture
-async def postgres_empty_engine(postgres_url: str) -> AsyncIterator[AsyncEngine]:
+async def empty_engine(postgres_url: str) -> AsyncIterator[AsyncEngine]:
     """Isolate PostgreSQL tests in independently removable schemas."""
     schema = f"test_{uuid4().hex}"
     administration = create_async_engine(postgres_url)
@@ -75,9 +45,9 @@ async def postgres_empty_engine(postgres_url: str) -> AsyncIterator[AsyncEngine]
 
 
 @pytest.fixture
-async def postgres_engine(postgres_empty_engine: AsyncEngine) -> AsyncEngine:
+async def engine(empty_engine: AsyncEngine) -> AsyncEngine:
     """Create accounting tables inside the test-owned PostgreSQL schema."""
-    engine = postgres_empty_engine
+    engine = empty_engine
     async with engine.begin() as connection:
         await connection.run_sync(models.Base.metadata.create_all)
     return engine

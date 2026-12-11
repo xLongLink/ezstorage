@@ -22,11 +22,9 @@ classifiers = [
 
 [project.optional-dependencies]
 postgres = ["asyncpg>=0.31,<1"]
-sqlite = ["aiosqlite>=0.22,<1"]
 
 [dependency-groups]
 dev = [
-  "aiosqlite>=0.22,<1",
   "alembic>=1.17,<2",
   "asyncpg>=0.31,<1",
   "hypothesis>=6.148,<7",
@@ -71,9 +69,6 @@ split-on-trailing-comma = false
 testpaths = ["tests"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
-markers = [
-  "postgres: requires a disposable PostgreSQL database via DATABASE_URL",
-]
 
 [tool.ty.src]
 include = ["src"]

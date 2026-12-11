@@ -38,16 +38,10 @@ class Account(Base):
 
 
 class Entry(Base):
-    """Store posted journal provenance, idempotency, and reversal links."""
+    """Store posted journal provenance and idempotency."""
 
     __tablename__ = "bh_entries"
-    __table_args__ = (
-        Index("ix_bh_entries_date", "date"),
-        UniqueConstraint("ledger_id", "id"),
-        UniqueConstraint("ledger_id", "key"),
-        UniqueConstraint("ledger_id", "reverses_id"),
-        ForeignKeyConstraint(["ledger_id", "reverses_id"], ["bh_entries.ledger_id", "bh_entries.id"]),
-    )
+    __table_args__ = (Index("ix_bh_entries_date", "date"), UniqueConstraint("ledger_id", "id"), UniqueConstraint("ledger_id", "key"))
     id: Mapped[UUID] = mapped_column(primary_key=True)
     ledger_id: Mapped[UUID] = mapped_column(ForeignKey("bh_ledgers.id"))
     date: Mapped[date]
@@ -55,7 +49,6 @@ class Entry(Base):
     description: Mapped[str]
     recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     actor: Mapped[str]
-    reverses_id: Mapped[UUID | None]
 
 
 class Line(Base):

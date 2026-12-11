@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- Support PostgreSQL only. Remove SQLite dependencies, locking workarounds, and
+  tests. Run all database tests against disposable PostgreSQL schemas.
+- Remove `Accounting.reverse()` and `Entry.reverses_id`. Corrections are ordinary
+  balanced journals with no link or one-correction limit.
+- Remove `Accounting(grants=...)` and `exceptions.AccessError`. Hosts must
+  authorize ledger selection before constructing `Accounting`. Ledger-scoped
+  queries and cross-ledger database constraints remain.
+- Remove `ReportFilter.account_id`. Reports cover all accounts in the ledger.
+- Reuse the loaded entry's actor when checking idempotent retries.
+  Entry outputs now preserve actor whitespace, matching the stored identity.
 - Remove account activation and `Accounting.set_account_active()`. All accounts
   are eligible for posting.
 - Remove `Journal.reference` and `Entry.reference`. Hosts own external links.
@@ -14,7 +24,11 @@
 - Remove `TrialBalance.difference`; callers can subtract credit from debit.
 
 Existing hosts must review and apply their own migrations to drop
-`bh_accounts.active`, `bh_entries.reference`, and `bh_entries.fingerprint`.
+`bh_accounts.active`, `bh_entries.reference`, `bh_entries.fingerprint`, and
+`bh_entries.reverses_id` with its foreign-key and unique constraints.
+Archive any required reversal links before dropping them. Review host
+authorization before removing grants from constructor calls. SQLite hosts must
+migrate their data to PostgreSQL before upgrading.
 Before migration, preserve needed reference data and decide whether formerly
 disabled accounts may accept postings. No automatic upgrade is provided.
 

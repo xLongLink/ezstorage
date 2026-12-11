@@ -6,10 +6,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 
 async def setup(session: AsyncSession) -> tuple[Accounting, dict[str, UUID]]:
-    """Create an authorized ledger and two flat accounts."""
+    """Create a ledger and two flat accounts."""
     config = schemas.LedgerConfig(currency="USD")
     ledger_id = uuid4()
-    accounting = Accounting(session, ledger_id, actor="test:accountant", grants=frozenset({ledger_id}))
+    accounting = Accounting(session, ledger_id, actor="test:accountant")
     await accounting.create_ledger(config)
     accounts = {}
     for name in ("Cash", "Sales"):
