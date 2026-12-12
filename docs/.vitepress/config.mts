@@ -1,5 +1,6 @@
 import { defineConfig } from 'vitepress';
 import { createRequire } from 'node:module';
+import { chapters } from './chapters';
 
 const katex = createRequire(import.meta.url)('@vscode/markdown-it-katex').default;
 
@@ -17,7 +18,6 @@ export default defineConfig({
     },
     themeConfig: {
         logo: '/mark.svg',
-        aside: false,
         editLink: {
             pattern: 'https://github.com/xLongLink/ezstorage/edit/main/docs/src/:path',
             text: 'Edit this page on GitHub'
@@ -28,28 +28,9 @@ export default defineConfig({
         },
         sidebarMenuLabel: 'Browse docs',
         sidebar: [
-            { text: 'Start here', items: [
-                { text: 'Overview', link: '/' },
-                { text: 'Accounting basics', link: '/guide' },
-                { text: 'First Python example', link: '/getting-started' }
-            ] },
-            { text: 'Transactions', items: [
-                { text: 'Ledgers and accounts', link: '/ledger' },
-                { text: 'Transfers and journals', link: '/posting' }
-            ] },
-            { text: 'Reports', items: [
-                { text: 'Balances and activity', link: '/reports' },
-                { text: 'Financial statements', link: '/statements' },
-                { text: 'Console output', link: '/console' }
-            ] },
-            { text: 'Advanced', collapsed: true, items: [
-                { text: 'Tax, depreciation and currency', link: '/calculations' },
-                { text: 'Database setup', link: '/database' }
-            ] },
-            { text: 'Reference', items: [
-                { text: 'Glossary', link: '/glossary' },
-                { text: 'API reference', link: '/api' }
-            ] }
+            { text: 'Overview', link: '/' },
+            { text: 'Chapters', items: chapters },
+            { text: 'Reference', items: [{ text: 'Glossary', link: '/glossary' }] }
         ],
         socialLinks: [{ icon: 'github', link: 'https://github.com/xLongLink/ezstorage' }],
         search: {

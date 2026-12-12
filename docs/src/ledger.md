@@ -1,36 +1,53 @@
-# Ledgers and accounts
+# Accounts, debits and credits
 
-A **ledger** holds all your accounts. Each **account** tracks one balance.
+A ledger keeps one business’s accounts together. Bank tracks available cash. Rent tracks how much the business spends on its space.
+
+## Debits and credits
+
+Paying CHF 120 in rent increases an expense and reduces cash. EZstorages records the rent as a debit (+) and the bank payment as a credit (−).
+
+<svg class="lesson" viewBox="0 0 420 168" role="img" aria-label="Debits increase assets and expenses. Credits increase liabilities, equity and income.">
+  <rect class="debit-box" x="12" y="12" width="192" height="144" rx="10"/>
+  <rect class="credit-box" x="216" y="12" width="192" height="144" rx="10"/>
+  <g text-anchor="middle">
+    <text class="plus" x="108" y="43">Debit +</text>
+    <text class="minus" x="312" y="43">Credit −</text>
+    <path d="M28 57H188M232 57H392" class="trace"/>
+    <text x="108" y="89">↑ Assets</text>
+    <text x="108" y="119">↑ Expenses</text>
+    <text x="312" y="83">↑ Liabilities</text>
+    <text x="312" y="110">↑ Equity</text>
+    <text x="312" y="137">↑ Income</text>
+  </g>
+</svg>
+
+```python
+rent_debit = 120
+bank_credit = -120
+print(rent_debit + bank_credit)  # 0
+```
 
 ## Chart of accounts
 
-Give each account a unique code.
+The chart lists every account. [Open a practice ledger](#open-a-temporary-ledger), then give Bank and Rent different codes so you can find them in reports.
 
-::: details Create the ledger in an active session
-
-Authorize access first. Create each ledger once and save its ID.
+<Flow :steps="[['1000 · Cash', 'Bank', 'bank'], ['6000 · Expense', 'Rent', 'bill']]" operators="+" />
 
 ```python
-from datetime import date
-from uuid import uuid4
-from ezstorages import Accounting, schemas
+from ezstorages import schemas
 
-ledger_id = uuid4()
-accounting = Accounting(session, ledger_id, actor="user:42")
-await accounting.create_ledger(currency="CHF")
-```
-:::
-
-```python
 bank = await accounting.create_account(code="1000", name="Bank", kind="cash")
-rent = await accounting.create_account(code="6000", name="Rent", kind="expense")
+rent_config = schemas.AccountConfig(code="6000", name="Rent", kind="expense")
+rent = await accounting.create_account(rent_config)
+for account in await accounting.chart():
+    print(account.code, account.name)  # 1000 Bank, then 6000 Rent
 ```
 
-`chart()` sorts by code. [Account kinds](./guide#debits-and-credits) determine how reports group balances.
+`create_account()` accepts fields directly or an `AccountConfig` you can reuse across ledgers. Both forms return an `Account` linked to this ledger. Use a unique code of 1–255 characters.
 
 ## Cost centers
 
-One ledger per building. One cost center per wing.
+Each building has its own ledger. Tag rent with the wing that used the space, then check the east wing’s total.
 
 <svg class="lesson" viewBox="0 0 420 200" role="img" aria-label="Buildings A and B have separate ledgers. Each ledger has its own east and west wing cost centers.">
   <g text-anchor="middle">
@@ -48,65 +65,24 @@ One ledger per building. One cost center per wing.
   </g>
 </svg>
 
-::: details Track rent for the east wing
-
 ```python
-payment = await accounting.transfer(
+await accounting.transfer(
     debit=rent,
     credit=bank,
-    amount="1200.00",
+    amount="120.00",
     cost_center="east",
     date=date(2026, 1, 5),
     key="rent:jan:east",
     description="January rent",
 )
 east = schemas.ReportFilter(cost_center="east")
-print(await accounting.balance(rent, east))  # 1200.00
+print(await accounting.balance(rent, east))  # 120.00
 ```
 
-`transfer` tags both lines. For shared costs, tag individual postings instead.
+`journal(east)` returns whole entries. Balances count only East lines.
 
-| Filter by `east` | Includes |
-| --- | --- |
-| `journal(east)` | Whole entries with an East line |
-| `trial_balance(east)` | East lines only; totals may differ |
-| `balance(bank, east)` | East lines on Bank only |
-:::
+<!--@include: ../examples/start.md-->
 
-## Fiscal periods and corrections
+<!--@include: ../examples/end.md-->
 
-**Closing a period permanently locks its dates.** Post closing journals first.
-
-<svg class="lesson" viewBox="0 0 420 134" role="img" aria-label="January stays locked with a 1200 payment. A February reversal restores the balance to zero.">
-  <rect x="12" y="12" width="196" height="110" rx="9" class="credit-box"/>
-  <rect x="212" y="12" width="196" height="110" rx="9" class="debit-box"/>
-  <g text-anchor="middle">
-    <text x="110" y="40">January · locked</text><text x="310" y="40">February · open</text>
-    <path d="M110 65H310" class="trace"/>
-    <circle cx="110" cy="65" r="6" fill="var(--credit)"/><circle cx="310" cy="65" r="6" fill="var(--inflow)"/>
-    <text x="110" y="99">Payment −1,200</text><text x="310" y="99">Reversal +1,200</text>
-  </g>
-</svg>
-
-```python
-await accounting.close_period(date(2026, 1, 1), date(2026, 1, 31))
-```
-
-::: details Reverse the payment in February
-
-```python
-await accounting.reverse(
-    payment.id,
-    date=date(2026, 2, 1),
-    key="undo:rent:jan:east",
-    description="Duplicate rent payment",
-)
-print(await accounting.balance(bank))  # 0.00
-```
-
-Reversal negates every line, including foreign amounts. Post a replacement
-with a new key in the same transaction.
-
-Both boundaries are inclusive. Identical posting and closing retries return
-the original record. Other overlaps fail. Closing does not transfer earnings.
-:::
+<!--@include: ../examples/storage.md-->

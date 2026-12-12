@@ -2,55 +2,43 @@
 import BalanceLab from '../.vitepress/theme/BalanceLab.vue'
 </script>
 
-# Accounting basics
+# Accounting fundamentals
 
-Start with **CHF 1,000**. How much is left after rent?
+Accounting tracks what a business owns, owes, earns and spends.
+
+The owner deposits **CHF 1,000**. How much is left after rent?
 
 <BalanceLab />
 
-## Debits and credits
+```python
+capital = 1000
+rent = 120
+print(capital - rent)  # 880
+```
 
-In double-entry accounting, the two sides of each transaction add up to zero.
+## Cash and profit
 
-| Transaction | Debit (+) | Credit (−) |
-| --- | --- | --- |
-| Owner deposit | Bank +1,000 | Capital −1,000 |
-| Pay rent | Rent +120 | Bank −120 |
+The deposit comes from the owner, so it isn’t income. With no sales, rent leaves a loss.
 
-::: details Why is capital negative?
-Capital is the owner’s contribution. A minus sign marks a credit.
-It increases capital but decreases the bank balance.
+<Flow :steps="[['Sales', '0', 'bill'], ['Rent', '120', 'building'], ['Profit', '−120', 'book']]" operators="−=" />
 
-<svg class="lesson" viewBox="0 0 420 168" role="img" aria-label="Debits increase assets and expenses. Credits increase liabilities, equity and income.">
-  <rect class="debit-box" x="12" y="12" width="192" height="144" rx="10"/>
-  <rect class="credit-box" x="216" y="12" width="192" height="144" rx="10"/>
-  <g text-anchor="middle">
-    <text class="plus" x="108" y="43">Debit +</text>
-    <text class="minus" x="312" y="43">Credit −</text>
-    <path d="M28 57H188M232 57H392" class="trace"/>
-    <text x="108" y="89">↑ Assets</text>
-    <text x="108" y="119">↑ Expenses</text>
-    <text x="312" y="83">↑ Liabilities</text>
-    <text x="312" y="110">↑ Equity</text>
-    <text x="312" y="137">↑ Income</text>
-  </g>
-</svg>
+```python
+sales = 0
+print(sales - rent)  # -120
+```
 
-To decrease an account, use the opposite side.
-:::
+## Record a deposit {#post-your-first-journal}
 
-::: details Check the accounting equation
-$$
-\text{Assets} = \text{Liabilities} + \text{Equity}
-$$
+Start with the owner’s first deposit, before paying rent. Bank tracks the cash received. Capital tracks how much the owner contributed.
 
-$$
-880 = 0 + (1{,}000 - 120)
-$$
+`database` opens SQLite and `models` defines the tables. `AsyncSession` groups the changes. `Accounting` uses that session, a unique ledger ID from `uuid4()` and the name of the person recording the deposit.
 
-The signed account balances also sum to zero:
+Save this example as `deposit.py` and run `python deposit.py` with Python 3.12 or later. `asyncio.run()` starts the program. Each `await` waits for a database operation to finish.
 
-$$
-\sum_i a_i = 880 + 120 - 1{,}000 = 0
-$$
-:::
+<Flow :steps="[['Owner’s capital', 'CHF 1,000', 'wallet'], ['Bank balance', 'CHF 1,000', 'bank']]" />
+
+<<< @/../examples/deposit.py
+
+```text
+Bank balance: 1000.00 CHF
+```

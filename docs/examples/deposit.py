@@ -15,16 +15,8 @@ async def main() -> None:
         async with AsyncSession(engine) as session, session.begin():
             accounting = Accounting(session, uuid4(), actor="owner")
             await accounting.create_ledger(currency="CHF")
-            bank = await accounting.create_account(
-                code="1000",
-                name="Bank",
-                kind="cash",
-            )
-            capital = await accounting.create_account(
-                code="3000",
-                name="Capital",
-                kind="equity",
-            )
+            bank = await accounting.create_account(code="1000", kind="cash")
+            capital = await accounting.create_account(code="3000", kind="equity")
 
             await accounting.transfer(
                 debit=bank,
