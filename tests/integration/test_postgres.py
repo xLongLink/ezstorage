@@ -111,6 +111,7 @@ async def test_host_savepoint_rollback_preserves_outer_work(engine: AsyncEngine)
         assert await accounting.post(request) == recovered
 
 
+@pytest.mark.parametrize("backend", ["postgresql"], indirect=True)
 async def test_locked_ledger_does_not_block_another_ledger(engine: AsyncEngine) -> None:
     """Commit a posting to another ledger while the first ledger remains locked."""
     locked_id, _ = await seeded(engine)
@@ -130,6 +131,7 @@ async def test_locked_ledger_does_not_block_another_ledger(engine: AsyncEngine) 
         assert await accounting.journal(schemas.ReportFilter(end=date(2026, 12, 31))) == (entry,)
 
 
+@pytest.mark.parametrize("backend", ["postgresql"], indirect=True)
 async def test_cancelled_ledger_lock_wait_requires_host_rollback(engine: AsyncEngine) -> None:
     """Recover from query cancellation by rolling back the host transaction before retry."""
     ledger_id, accounts = await seeded(engine)
@@ -227,6 +229,7 @@ async def test_concurrent_conflicting_payloads_have_one_winner(engine: AsyncEngi
         assert cash.credit == sales.debit == 0
 
 
+@pytest.mark.parametrize("backend", ["postgresql"], indirect=True)
 async def test_failed_flush_preserves_outer_transaction_and_constraints(engine: AsyncEngine) -> None:
     """Reject database-invalid lines and remove partially flushed journals before recovery."""
     ledger_id, accounts = await seeded(engine)
@@ -268,25 +271,26 @@ async def test_failed_flush_preserves_outer_transaction_and_constraints(engine: 
 
 async def test_schema_cleanup_after_dependent_setup_failure(postgres_url: str) -> None:
     """Remove the real fixture schema when a dependent fixture fails during setup."""
-    fixture = conftest.empty_engine.__wrapped__(postgres_url)
-    engine = await anext(fixture)
-    try:
-        async with engine.connect() as connection:
+    schema = None
+
+    async def fail_setup() -> None:
+        nonlocal schema
+        async with conftest.postgres_engine(postgres_url) as engine, engine.connect() as connection:
             schema = await connection.scalar(text("SELECT current_schema()"))
-        assert schema is not None
-        assert schema.startswith("test_")
-        with pytest.raises(RuntimeError, match="dependent setup failed"):
-            await fixture.athrow(RuntimeError("dependent setup failed"))
-        administration = create_async_engine(postgres_url)
-        try:
-            async with administration.connect() as connection:
-                assert not await connection.scalar(
-                    text("SELECT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = :schema)"), {"schema": schema}
-                )
-        finally:
-            await administration.dispose()
+            raise RuntimeError("dependent setup failed")
+
+    with pytest.raises(RuntimeError, match="dependent setup failed"):
+        await fail_setup()
+    assert schema is not None
+    assert schema.startswith("test_")
+    administration = create_async_engine(postgres_url)
+    try:
+        async with administration.connect() as connection:
+            assert not await connection.scalar(
+                text("SELECT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = :schema)"), {"schema": schema}
+            )
     finally:
-        await fixture.aclose()
+        await administration.dispose()
 
 
 async def test_schema_cleanup_after_engine_construction_failure(postgres_url: str, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -300,23 +304,20 @@ async def test_schema_cleanup_after_engine_construction_failure(postgres_url: st
             raise RuntimeError("scoped engine failed")
         return create_async_engine(url)
 
-    fixture = conftest.empty_engine.__wrapped__(postgres_url)
+    with monkeypatch.context() as patch:
+        patch.setattr(conftest, "create_async_engine", fail_scoped_engine)
+        with pytest.raises(RuntimeError, match="scoped engine failed"):
+            async with conftest.postgres_engine(postgres_url):
+                pytest.fail("Unexpected scoped engine")
+    assert schema is not None
+    administration = create_async_engine(postgres_url)
     try:
-        with monkeypatch.context() as patch:
-            patch.setattr(conftest, "create_async_engine", fail_scoped_engine)
-            with pytest.raises(RuntimeError, match="scoped engine failed"):
-                await anext(fixture)
-        assert schema is not None
-        administration = create_async_engine(postgres_url)
-        try:
-            async with administration.connect() as connection:
-                assert not await connection.scalar(
-                    text("SELECT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = :schema)"), {"schema": schema}
-                )
-        finally:
-            await administration.dispose()
+        async with administration.connect() as connection:
+            assert not await connection.scalar(
+                text("SELECT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = :schema)"), {"schema": schema}
+            )
     finally:
-        await fixture.aclose()
+        await administration.dispose()
 
 
 async def test_schema_drop_failure_still_disposes_administration(postgres_url: str, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -340,22 +341,18 @@ async def test_schema_drop_failure_still_disposes_administration(postgres_url: s
 
     event.listen(administration.sync_engine, "engine_disposed", mark_disposed)
     event.listen(administration.sync_engine, "before_cursor_execute", fail_drop)
-    fixture = conftest.empty_engine.__wrapped__(postgres_url)
     try:
         with monkeypatch.context() as patch:
             patch.setattr(conftest, "create_async_engine", fixture_engine)
-            engine = await anext(fixture)
-        async with engine.connect() as connection:
-            schema = await connection.scalar(text("SELECT current_schema()"))
+            with pytest.raises(RuntimeError, match="schema drop failed"):
+                async with conftest.postgres_engine(postgres_url) as engine, engine.connect() as connection:
+                    schema = await connection.scalar(text("SELECT current_schema()"))
         assert schema is not None
         assert schema.startswith("test_")
-        with pytest.raises(RuntimeError, match="schema drop failed"):
-            await fixture.aclose()
         assert disposed
     finally:
         event.remove(administration.sync_engine, "before_cursor_execute", fail_drop)
         try:
-            await fixture.aclose()
             if schema is not None:
                 async with administration.begin() as connection:
                     await connection.execute(text(f'DROP SCHEMA IF EXISTS "{schema}" CASCADE'))

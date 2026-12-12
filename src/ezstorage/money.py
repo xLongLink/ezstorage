@@ -20,6 +20,14 @@ def decimal(value: Decimal | str | int) -> Decimal:
 
 def units(value: Decimal | str | int) -> int:
     """Convert to bounded minor units, rejecting any loss of precision."""
+    coefficient = total_units(value)
+    if abs(coefficient) > MAX_UNITS:
+        raise AccountingError("Amount exceeds the supported range")
+    return coefficient
+
+
+def total_units(value: Decimal | str | int) -> int:
+    """Convert exact report totals, which can exceed a single posting's storage range."""
     amount = decimal(value)
     if amount.is_zero():
         return 0
@@ -30,11 +38,9 @@ def units(value: Decimal | str | int) -> int:
             raise AccountingError("Amount has fractional minor units")
         digits = digits[:shift]
         shift = 0
-    if len(digits) + shift > 19:
+    if len(digits) + shift > 64:
         raise AccountingError("Amount exceeds the supported range")
     coefficient = int("".join(map(str, digits))) * 10**shift
-    if coefficient > MAX_UNITS:
-        raise AccountingError("Amount exceeds the supported range")
     return -coefficient if sign else coefficient
 
 

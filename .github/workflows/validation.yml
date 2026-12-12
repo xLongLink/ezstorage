@@ -41,7 +41,7 @@ jobs:
       - run: uv run ruff format --check .
       - run: uv run ruff check .
       - run: uv run ty check
-      - name: Accounting, property, PostgreSQL, and migration tests
+      - name: Shared SQLite and PostgreSQL contracts, property, and migration tests
         run: |
           mkdir -p artifacts
           uv run pytest --basetemp=artifacts/pytest --junitxml=artifacts/results.xml

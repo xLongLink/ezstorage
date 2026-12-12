@@ -1,10 +1,11 @@
 import os
 import pytest
 from uuid import uuid4
-from ezstorage import models
-from contextlib import AsyncExitStack
+from pathlib import Path
+from ezstorage import models, database
+from contextlib import AsyncExitStack, asynccontextmanager
 from sqlalchemy import text
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, AsyncGenerator
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine
 
 
@@ -20,12 +21,12 @@ def postgres_url() -> str:
     """Require an explicit disposable PostgreSQL database."""
     url = os.environ.get("DATABASE_URL")
     if not url:
-        pytest.fail("Set DATABASE_URL to a disposable PostgreSQL database for PostgreSQL tests")
+        pytest.skip("Set DATABASE_URL to run PostgreSQL tests")
     return url
 
 
-@pytest.fixture
-async def empty_engine(postgres_url: str) -> AsyncIterator[AsyncEngine]:
+@asynccontextmanager
+async def postgres_engine(postgres_url: str) -> AsyncGenerator[AsyncEngine]:
     """Isolate PostgreSQL tests in independently removable schemas."""
     schema = f"test_{uuid4().hex}"
     async with AsyncExitStack() as stack:
@@ -44,9 +45,22 @@ async def empty_engine(postgres_url: str) -> AsyncIterator[AsyncEngine]:
         yield engine
 
 
+@pytest.fixture(params=["sqlite", "postgresql"])
+async def backend(request: pytest.FixtureRequest, tmp_path: Path) -> AsyncIterator[AsyncEngine]:
+    """Run the same accounting contracts against both supported databases."""
+    async with AsyncExitStack() as stack:
+        if request.param == "sqlite":
+            engine = database.create_engine(f"sqlite+aiosqlite:///{tmp_path / 'accounting.db'}")
+            stack.push_async_callback(engine.dispose)
+        else:
+            url = request.getfixturevalue("postgres_url")
+            engine = await stack.enter_async_context(postgres_engine(url))
+        yield engine
+
+
 @pytest.fixture
-async def engine(empty_engine: AsyncEngine) -> AsyncEngine:
-    """Create accounting tables inside the test-owned PostgreSQL schema."""
-    async with empty_engine.begin() as connection:
+async def engine(backend: AsyncEngine) -> AsyncEngine:
+    """Install accounting tables for integration scenarios."""
+    async with backend.begin() as connection:
         await connection.run_sync(models.Base.metadata.create_all)
-    return empty_engine
+    return backend

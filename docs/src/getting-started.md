@@ -2,8 +2,7 @@
 
 ## Install
 
-Requires Python 3.12+ and PostgreSQL. The asyncpg driver is included.
-Until a PyPI release is available, install from the repository:
+Requires Python 3.12+. Until a PyPI release is available, install from the repository:
 
 ```sh
 pip install "ezstorage @ git+https://github.com/xLongLink/ezstorage.git"
@@ -17,52 +16,49 @@ cd ezstorage
 uv sync --locked
 ```
 
-## Create the schema
+## Configure a database
 
-Use `ezstorage.models.Base.metadata` in your application's Alembic configuration.
-Generate, review, and apply a migration before running the example.
-See [database and migrations](./database.md).
+Choose [SQLite or PostgreSQL](./database.md) and set `DATABASE_URL` to its
+SQLAlchemy asynchronous URL:
 
-ezstorage never creates or upgrades tables at runtime.
+```sh
+export DATABASE_URL='sqlite+aiosqlite:///./accounting.db'
+```
+
+The example explicitly creates tables in a fresh database. For an application,
+use `ezstorage.models.Base.metadata` in Alembic and apply reviewed migrations
+instead. ezstorage never creates or upgrades tables on its own.
 
 ## Post your first journal
 
-Set `DATABASE_URL` to your application's database, for example
-`postgresql+asyncpg://user:password@localhost/ezstorage`.
-Run this after applying your migration:
+This example creates a fresh CHF ledger, deposits capital, and prints its trial
+balance. Save it as `first_journal.py`, then run `python first_journal.py`.
 
 ```python
-import os
 import asyncio
-from uuid import uuid4
+import os
 from datetime import date
-from ezstorage import Accounting, schemas
-from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
+from uuid import uuid4
+from ezstorage import Accounting, models
+from ezstorage.database import create_engine
+from sqlalchemy.ext.asyncio import AsyncSession
 
 
 async def main() -> None:
-    engine = create_async_engine(os.environ["DATABASE_URL"])
+    engine = create_engine(os.environ["DATABASE_URL"])
     try:
-        ledger_id = uuid4()
+        async with engine.begin() as connection:
+            await connection.run_sync(models.Base.metadata.create_all)
         async with AsyncSession(engine) as session, session.begin():
-            accounting = Accounting(session, ledger_id, actor="user:42")
-            await accounting.create_ledger()
-            cash = await accounting.create_account(schemas.AccountConfig(code="1000"))
-            capital = await accounting.create_account(schemas.AccountConfig(code="3000"))
-            entry = await accounting.post(
-                schemas.Journal(
-                    date=date(2026, 1, 1),
-                    key="capital:1",
-                    description="Initial capital",
-                    postings=(
-                        schemas.Posting(account_id=cash.id, amount="1000.00"),
-                        schemas.Posting(account_id=capital.id, amount="-1000.00"),
-                    ),
-                )
+            accounting = Accounting(session, uuid4(), actor="user:42")
+            await accounting.create_ledger(currency="CHF")
+            bank = await accounting.create_account(code="1000", name="Bank", kind="cash")
+            capital = await accounting.create_account(code="3000", name="Capital", kind="equity")
+            entry = await accounting.transfer(
+                date=date(2026, 1, 1), key="capital:1", description="Initial capital", debit=bank, credit=capital, amount="1000.00"
             )
-            balances = await accounting.trial_balance(schemas.ReportFilter(end=date(2026, 1, 31)))
-            print(entry.id)
-            for balance in balances:
+            print(entry.key)
+            for balance in await accounting.trial_balance():
                 print(balance.account.code, balance.net)
     finally:
         await engine.dispose()
@@ -71,14 +67,27 @@ async def main() -> None:
 asyncio.run(main())
 ```
 
-The cash account has a net of `1000.00`; capital has `-1000.00`.
-The outer transaction commits when its context exits successfully.
+Expected output:
 
-## Integrate with your application
+```text
+capital:1
+1000 1000.00
+3000 -1000.00
+```
 
-Authorize the caller's access to a ledger **before** constructing `Accounting`.
-Supply a stable actor identity and reuse the ledger's UUID for subsequent work.
-The example creates a fresh ledger each time it runs.
+Bank has a debit of `1000.00`; capital has a credit of `1000.00`. Together they
+sum to zero. The outer transaction commits when its context exits successfully.
+See [accounting basics](./guide.md) for why both accounts increase economically.
 
-Your application owns the session and outer transaction. Each write uses a
-savepoint; ezstorage does not commit the outer transaction.
+## Reuse the ledger
+
+Persist the ledger UUID in your application. For subsequent operations, construct
+`Accounting` with that same UUID; do not call `create_ledger()` again.
+
+Authorize the caller's access **before** constructing `Accounting`. Supply a
+stable actor identity. The example creates a new ledger each time it runs, so its
+key does not demonstrate a retry across runs.
+
+Your application owns the session and transaction. Each write uses a savepoint;
+ezstorage does not commit the outer transaction. See [LongLink SDK integration](./database.md#longlink-sdk-integration)
+to reuse a Solution's session rather than creating a second engine.

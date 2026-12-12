@@ -1,41 +1,47 @@
 # ezstorage
 
-An embeddable asynchronous double-entry accounting engine for Python.
-Use it inside your application's SQLAlchemy sessions and transactions.
+An asynchronous double-entry accounting engine for Python. Embed it in your
+application's SQLAlchemy session, including a LongLink Solution.
 
-## What it does
-
-- Independent ledgers and ledger-local account codes.
-- Balanced, idempotent journal posting.
-- Exact two-decimal monetary amounts.
-- Typed journal and trial-balance reports.
-- PostgreSQL persistence with host-managed migrations.
+## Post a transfer
 
 ```python
-from ezstorage import Accounting, schemas
+from datetime import date
+from ezstorage import Accounting
 
 async with session.begin():
     accounting = Accounting(session, ledger_id, actor="user:42")
-    balances = await accounting.trial_balance(schemas.ReportFilter(end=report_date))
+    await accounting.create_ledger(currency="CHF")
+    bank = await accounting.create_account(code="1000", name="Bank", kind="cash")
+    capital = await accounting.create_account(code="3000", name="Capital", kind="equity")
+    await accounting.transfer(
+        date=date(2026, 1, 1), key="capital:1", description="Initial capital", debit=bank, credit=capital, amount="1000.00"
+    )
+    balances = await accounting.trial_balance()
 ```
 
-The application supplies `session`, an authorized `ledger_id`, and `report_date`.
-The ledger must already exist.
+The application supplies `session` and a new `ledger_id`. The transaction commits
+both accounts and the journal together. Bank receives a debit of CHF 1,000.00;
+capital receives an equal credit.
 
-## Start here
+## Learn and integrate
 
-[Getting started](./getting-started.md) covers installation, schema setup, and a
-complete first posting. See the [API reference](./api.md) for public types and
-methods.
+- [Getting started](./getting-started.md): install, configure a database, and run a complete example.
+- [Accounting basics](./guide.md): understand debits, credits, and balanced journals.
+- [Ledgers and accounts](./ledger.md): organize your chart of accounts.
+- [Posting journals](./posting.md): transfers, compound entries, and safe retries.
+- [Calculations](./calculations.md): work through exact monetary calculations.
+- [Reports](./reports.md) and [financial statements](./statements.md): read and interpret posted data.
+- [Console](./console.md): explore the accounting workflow.
+- [Database and migrations](./database.md): SQLite, PostgreSQL, and LongLink SDK integration.
+- [API reference](./api.md): public methods, schemas, and errors.
 
 ## Scope
 
-Requires Python 3.12+ and PostgreSQL. SQLite is not supported.
-This is an initial implementation and has not been published to PyPI.
+Requires Python 3.12+. The package is under development and has not been published
+to PyPI. Use SQLite locally or PostgreSQL for concurrent application workloads.
 
-Your application owns authentication, ledger authorization, currency metadata,
-account display names, migrations, and closed-date policies. ezstorage scopes
-queries to a ledger; it does not grant or check user permissions.
-
-Use one currency per ledger. Only currencies compatible with two-decimal
-accounting are supported.
+Amounts use exact two-decimal arithmetic. Each ledger balances in one base
+currency and can retain original foreign amounts.
+The host application owns authentication, ledger authorization, migrations, and
+closed-date policies. Ledger scoping does not grant or check user permissions.

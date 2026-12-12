@@ -9,11 +9,11 @@ from alembic.autogenerate import compare_metadata
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 
-async def test_host_postgres_migration(empty_engine: AsyncEngine, tmp_path: Path) -> None:
+async def test_host_migration(backend: AsyncEngine, tmp_path: Path) -> None:
     """Upgrade, downgrade, and re-upgrade without losing existing business data."""
     metadata = MetaData()
     business = Table("host_records", metadata, Column("id", Integer, primary_key=True))
-    async with empty_engine.begin() as connection:
+    async with backend.begin() as connection:
         await connection.run_sync(metadata.create_all)
         await connection.execute(business.insert().values(id=42))
     target_metadata = [metadata, models.Base.metadata]
@@ -46,9 +46,9 @@ async def test_host_postgres_migration(empty_engine: AsyncEngine, tmp_path: Path
         assert compare_metadata(context, target_metadata) == []
         assert connection.scalar(select(business.c.id)) == 42
 
-    async with empty_engine.begin() as connection:
+    async with backend.begin() as connection:
         await connection.run_sync(generate_and_round_trip)
-    async with AsyncSession(empty_engine) as session, session.begin():
+    async with AsyncSession(backend) as session, session.begin():
         accounting, accounts = await helpers.setup(session)
         entry = await accounting.post(helpers.sale(accounts))
         assert (await accounting.journal(schemas.ReportFilter(end=entry.date))) == (entry,)

@@ -1,8 +1,18 @@
 # Database and migrations
 
+## Choose a backend
+
+| Backend | Typical use | Async URL |
+| --- | --- | --- |
+| SQLite | Local examples and single-writer development | `sqlite+aiosqlite:///./accounting.db` |
+| PostgreSQL | Shared services and concurrent writers | `postgresql+asyncpg://user:password@localhost/ezstorage` |
+
+Both use the same accounting API and metadata. Do not use a development SQLite
+file as a substitute for testing PostgreSQL concurrency.
+
 ## PostgreSQL
 
-PostgreSQL is the only supported backend. The package includes asyncpg.
+The package includes asyncpg.
 Use a SQLAlchemy asynchronous URL:
 
 ```text
@@ -12,6 +22,53 @@ postgresql+asyncpg://user:password@localhost/ezstorage
 ezstorage uses ledger-scoped queries, composite foreign keys, and
 ledger-row locks for write serialization. These do not replace application-level
 authorization.
+
+## SQLite
+
+SQLite uses the asynchronous `aiosqlite` driver. Use the supplied engine factory
+to enable foreign keys and safe outer transactions:
+
+```python
+from ezstorage.database import create_engine
+
+engine = create_engine("sqlite+aiosqlite:///./accounting.db")
+```
+
+The factory enables `PRAGMA foreign_keys=ON`, sets a 30-second busy timeout, and
+starts transactions with `BEGIN IMMEDIATE`. It also accepts PostgreSQL URLs,
+which are passed to SQLAlchemy without SQLite-specific configuration.
+
+For a host-created SQLAlchemy or SQLModel engine, enable foreign keys on every
+connection before writes or a physical transaction begins:
+
+```python
+from sqlalchemy import event
+
+
+@event.listens_for(engine.sync_engine, "connect")
+def enable_foreign_keys(connection, _record):
+    cursor = connection.cursor()
+    cursor.execute("PRAGMA foreign_keys=ON")
+    cursor.close()
+```
+
+Register this listener during engine setup, before its first connection is
+opened. `engine` is the host's asynchronous SQLite engine. If your driver starts
+transactions immediately, run the pragma in autocommit mode during connection
+setup.
+
+ezstorage enables foreign keys and starts `BEGIN IMMEDIATE` when no physical
+SQLite transaction exists yet. If the host already started a physical
+transaction with foreign keys disabled, accounting rejects the operation;
+SQLite cannot enable that pragma inside the transaction. Roll back, configure
+the connection, and retry the complete host operation.
+
+This explicit transaction handling also prevents legacy SQLite savepoints from
+escaping the rollback guarantees of the outer SQLAlchemy transaction.
+
+SQLite serializes writers at database level; it does not provide PostgreSQL's
+ledger-row locks. Keep transactions short. A file-backed database persists across
+runs; `sqlite+aiosqlite:///:memory:` is transient and tied to connection lifetime.
 
 ## Host-managed migrations
 
@@ -34,8 +91,8 @@ objects must be unique.
 
 Generate, review, store, and apply migration revisions in the host project.
 ezstorage ships no migration revisions and never changes the schema at runtime.
-This initial implementation targets fresh schemas; it provides no legacy-schema
-upgrade path. The existing `bh_` table names remain unchanged by the package rename.
+Review migrations when adopting new ledger or account fields; `create_all()`
+does not upgrade existing tables. The existing `bh_` table names remain unchanged.
 
 ## Session ownership
 
@@ -60,7 +117,61 @@ transaction, keeping journal keys and actor identities stable.
 ## Host responsibilities
 
 - Authenticate the caller and authorize ledger access before creating `Accounting`.
-- Store currency metadata and use a single two-decimal currency per ledger.
-- Store account display names and external references.
-- Enforce closed dates, backdating rules, and correction policies.
+- Choose one two-decimal currency per ledger.
+- Maintain account metadata and external business references.
+- Choose when to call `close_period()` and enforce additional backdating rules.
 - Apply migrations and operate database backups.
+
+## LongLink SDK integration
+
+A LongLink Solution already has an asynchronous SQLAlchemy-compatible session.
+Reuse `Context.database`; do not create a separate accounting database or engine
+for each request.
+
+The following helper assumes the host has already checked that the current user
+may read `authorized_ledger_id`:
+
+```python
+from uuid import UUID
+from fastapi import HTTPException
+from longlink import Context
+from ezstorage import Accounting, schemas
+
+
+async def read_balances(ctx: Context, authorized_ledger_id: UUID) -> tuple[schemas.Balance, ...]:
+    if ctx.user is None:
+        raise HTTPException(status_code=401, detail="Authentication required")
+    accounting = Accounting(ctx.database, authorized_ledger_id, actor=f"user:{ctx.user.id}")
+    return await accounting.trial_balance()
+```
+
+`authorized_ledger_id` is a host-resolved value, not an unchecked URL parameter.
+An authenticated LongLink context has already queried the user through this
+session, which starts a transaction. Do not blindly call `session.begin()` again.
+For writes, the host handler must explicitly commit that transaction on success
+and roll it back on failure; closing the context does not commit accounting
+writes.
+
+Keep Solution business changes and accounting entries in the same session and
+outer transaction so they commit together. Derive retry keys from stable business
+identifiers and the actor from the authenticated context.
+
+Include both metadata collections in the Solution's Alembic configuration:
+
+```python
+from sqlmodel import SQLModel
+from ezstorage import models
+
+target_metadata = [SQLModel.metadata, models.Base.metadata]
+```
+
+Import the Solution's models before Alembic reads its metadata. ezstorage tables
+use their own declarative base: LongLink's `SQLModel.metadata.create_all()` alone
+does not create them. Apply accounting migrations in each environment, and
+enable `PRAGMA foreign_keys=ON` per connection on the Solution's SQLite engine
+before writes. Use the connection listener above in the host's engine setup.
+ezstorage supplies a physical transaction when one has not started yet, but
+cannot repair a transaction already running with foreign keys disabled.
+
+See the [LongLink SDK documentation](https://www.longlink.dev/docs/sdk/) for
+request context and Solution setup.

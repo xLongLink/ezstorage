@@ -1,14 +1,17 @@
 from __future__ import annotations
 
 from uuid import UUID, uuid4
-from typing import Annotated
+from typing import Literal, Annotated
 from decimal import Decimal
-from datetime import date, datetime
-from pydantic import Field, BaseModel, ConfigDict, BeforeValidator, StringConstraints, model_validator
+from datetime import UTC, date, datetime
+from pydantic import Field, BaseModel, ConfigDict, AfterValidator, BeforeValidator, StringConstraints, model_validator
 from ezstorage import money
 
 Text = Annotated[str, Field(min_length=1, max_length=255)]
+Currency = Annotated[str, Field(pattern=r"^[A-Z]{3}$")]
+AccountKind = Literal["asset", "cash", "liability", "equity", "income", "expense", "unclassified"]
 Amount = Annotated[Decimal, BeforeValidator(money.decimal)]
+RecordedAt = Annotated[datetime, AfterValidator(lambda value: value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC))]
 
 
 class Schema(BaseModel):
@@ -22,6 +25,8 @@ class AccountConfig(Schema):
 
     id: UUID = Field(default_factory=uuid4)
     code: Text
+    name: Text | None = None
+    kind: AccountKind = "unclassified"
 
 
 class Account(AccountConfig):
@@ -35,6 +40,20 @@ class Posting(Schema):
 
     account_id: UUID
     amount: Amount
+    cost_center: Text | None = None
+    currency: Currency | None = None
+    foreign_amount: Amount | None = None
+
+    @model_validator(mode="after")
+    def validate_currency(self) -> Posting:
+        """Tie the source amount to its currency and direction."""
+        if (self.currency is None) != (self.foreign_amount is None):
+            raise ValueError("Supply both currency and foreign_amount")
+        if self.foreign_amount is not None:
+            units = money.units(self.foreign_amount)
+            if not units or (units < 0) != (self.amount < 0):
+                raise ValueError("Foreign amount must be nonzero and match the base amount sign")
+        return self
 
 
 class Journal(Schema):
@@ -46,16 +65,13 @@ class Journal(Schema):
     postings: Annotated[tuple[Posting, ...], Field(min_length=2, max_length=10000)]
 
 
-class Entry(Schema):
+class Entry(Journal):
     """Expose a posted journal without persistence-model access."""
 
     id: UUID
     ledger_id: UUID
-    date: date
-    description: str
-    key: str
-    postings: tuple[Posting, ...]
-    recorded_at: datetime
+    reversal_of: UUID | None = None
+    recorded_at: RecordedAt
     actor: Annotated[str, StringConstraints(strip_whitespace=False)]
 
 
@@ -63,7 +79,8 @@ class ReportFilter(Schema):
     """Select inclusive reporting dates."""
 
     start: date | None = None
-    end: date
+    end: date = date.max
+    cost_center: Text | None = None
 
     @model_validator(mode="after")
     def dates(self) -> ReportFilter:
@@ -71,6 +88,15 @@ class ReportFilter(Schema):
         if self.start is not None and self.start > self.end:
             raise ValueError("Report start must not exceed end")
         return self
+
+
+class ClosedPeriod(Schema):
+    """Record an inclusive posting lock and its author."""
+
+    start: date
+    end: date
+    actor: Annotated[str, StringConstraints(strip_whitespace=False)]
+    recorded_at: RecordedAt
 
 
 class Balance(Schema):
