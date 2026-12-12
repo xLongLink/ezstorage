@@ -19,7 +19,7 @@ Use a SQLAlchemy asynchronous URL:
 postgresql+asyncpg://user:password@localhost/ezstorage
 ```
 
-ezstorage uses ledger-scoped queries, composite foreign keys, and
+EZstorages uses ledger-scoped queries, composite foreign keys, and
 ledger-row locks for write serialization. These do not replace application-level
 authorization.
 
@@ -57,7 +57,7 @@ opened. `engine` is the host's asynchronous SQLite engine. If your driver starts
 transactions immediately, run the pragma in autocommit mode during connection
 setup.
 
-ezstorage enables foreign keys and starts `BEGIN IMMEDIATE` when no physical
+EZstorages enables foreign keys and starts `BEGIN IMMEDIATE` when no physical
 SQLite transaction exists yet. If the host already started a physical
 transaction with foreign keys disabled, accounting rejects the operation;
 SQLite cannot enable that pragma inside the transaction. Roll back, configure
@@ -90,7 +90,7 @@ target_metadata = [HostBase.metadata, models.Base.metadata]
 objects must be unique.
 
 Generate, review, store, and apply migration revisions in the host project.
-ezstorage ships no migration revisions and never changes the schema at runtime.
+EZstorages ships no migration revisions and never changes the schema at runtime.
 Review migrations when adopting new ledger or account fields; `create_all()`
 does not upgrade existing tables. The existing `bh_` table names remain unchanged.
 
@@ -138,10 +138,14 @@ from longlink import Context
 from ezstorage import Accounting, schemas
 
 
-async def read_balances(ctx: Context, authorized_ledger_id: UUID) -> tuple[schemas.Balance, ...]:
+async def read_balances(
+    ctx: Context, authorized_ledger_id: UUID
+) -> tuple[schemas.Balance, ...]:
     if ctx.user is None:
         raise HTTPException(status_code=401, detail="Authentication required")
-    accounting = Accounting(ctx.database, authorized_ledger_id, actor=f"user:{ctx.user.id}")
+    accounting = Accounting(
+        ctx.database, authorized_ledger_id, actor=f"user:{ctx.user.id}"
+    )
     return await accounting.trial_balance()
 ```
 
@@ -165,12 +169,12 @@ from ezstorage import models
 target_metadata = [SQLModel.metadata, models.Base.metadata]
 ```
 
-Import the Solution's models before Alembic reads its metadata. ezstorage tables
+Import the Solution's models before Alembic reads its metadata. EZstorages tables
 use their own declarative base: LongLink's `SQLModel.metadata.create_all()` alone
 does not create them. Apply accounting migrations in each environment, and
 enable `PRAGMA foreign_keys=ON` per connection on the Solution's SQLite engine
 before writes. Use the connection listener above in the host's engine setup.
-ezstorage supplies a physical transaction when one has not started yet, but
+EZstorages supplies a physical transaction when one has not started yet, but
 cannot repair a transaction already running with foreign keys disabled.
 
 See the [LongLink SDK documentation](https://www.longlink.dev/docs/sdk/) for

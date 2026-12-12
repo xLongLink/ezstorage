@@ -3,7 +3,7 @@ requires = ["hatchling>=1.27,<2"]
 build-backend = "hatchling.build"
 
 [project]
-name = "ezstorage"
+name = "EZstorages"
 version = "0.1.0"
 description = "An embeddable asynchronous double-entry accounting engine."
 readme = "README.md"
@@ -20,6 +20,10 @@ classifiers = [
   "Topic :: Office/Business :: Financial :: Accounting",
 ]
 
+[project.urls]
+Documentation = "https://xlonglink.github.io/ezstorage/"
+Repository = "https://github.com/xLongLink/ezstorage"
+
 [project.optional-dependencies]
 console = ["rich>=14,<16"]
 
@@ -33,6 +37,9 @@ dev = [
   "ty>=0.0.1",
   "rich>=14,<16",
 ]
+
+[tool.hatch.build.targets.sdist]
+include = ["/src/ezstorage", "/tests"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/ezstorage"]

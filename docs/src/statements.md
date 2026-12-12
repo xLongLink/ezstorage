@@ -1,9 +1,19 @@
 # Financial statements
 
-`ezstorage.reports` contains pure functions over immutable `schemas.Entry`,
-`schemas.Account`, and `schemas.Balance` tuples. They do not query, post, print,
-or change a transaction. The host authorizes and selects one ledger before
-fetching their inputs. Mixed ledgers and duplicate account or entry IDs are rejected.
+**January profit: CHF 180. Cash change: −CHF 20.** Why?
+
+<figure class="cash-bridge" aria-label="January cash movements in CHF">
+  <div><span>Sales</span><i style="width:100%"></i><b>+300</b></div>
+  <div><span>Rent</span><i style="width:40%"></i><b>−120</b></div>
+  <div><span>Equipment</span><i style="width:66.67%"></i><b>−200</b></div>
+  <figcaption>Opening cash CHF 1,000 → Closing cash CHF 980</figcaption>
+</figure>
+
+Equipment costs cash but remains an asset. Only rent reduces this month's profit.
+
+::: details How report functions handle data and precision
+`ezstorage.reports` calculates results from the records you supply. It does
+not access the database. Mixed ledgers and duplicate account or entry IDs are rejected.
 
 Amounts use exact base-currency minor units, then return `Decimal`. Calculations
 do not depend on decimal-context precision, and aggregate totals can exceed the
@@ -14,10 +24,13 @@ Accounts use `kind`: `cash`, `asset`, `liability`, `equity`, `income`, `expense`
 or `unclassified`. Optional account names are retained on result accounts.
 Rows use account-code order; journal lines use accounting date, recorded
 timestamp, entry UUID, then original posting order.
+:::
 
 ## Fetch the right inputs
 
-Given an authorized `accounting` engine inside the host's transaction:
+Use [two date ranges](./reports#date-ranges) inside one ledger transaction.
+
+::: details Load entries, balances and accounts in Python
 
 ```python
 from datetime import date
@@ -31,14 +44,15 @@ closing_balances = await accounting.trial_balance(through_end)
 movements = await accounting.trial_balance(period)
 accounts = tuple(row.account for row in closing_balances)
 ```
+:::
 
-Use complete history through `end` for running balances and cash flow.
-Use period movements for income statements and budgets.
-Use inception-to-date balances for balance sheets. Date bounds are inclusive.
-Passing only January's entries cannot recover December's opening balance.
-The functions cannot detect incomplete history or an incorrectly selected period.
+| Variable | Includes | Use for |
+| --- | --- | --- |
+| `entries` | All journals through Jan 31 | General ledger and cash flow |
+| `closing_balances` | All balances through Jan 31 | Balance sheet |
+| `movements` | Jan 1–31 only | Income statement and budget |
 
-The examples below assume these journals and no others:
+::: details The four entries behind these reports
 
 | Date | Journal key | Debit | Credit |
 | --- | --- | --- | --- |
@@ -46,14 +60,28 @@ The examples below assume these journals and no others:
 | 2026-01-05 | sale | cash 300 | income 300 |
 | 2026-01-10 | rent | expense 120 | cash 120 |
 | 2026-01-20 | equipment | asset 200 | cash 200 |
+:::
 
 ## General ledger
 
+<svg class="lesson" viewBox="0 0 420 174" role="img" aria-label="Bank balance starts at 1000, rises to 1300 after sales, falls to 1180 after rent and closes at 980 after equipment.">
+  <path d="M46 111L155 36 264 66 373 116V128H46Z" fill="var(--vp-c-brand-soft)"/>
+  <path d="M46 111L155 36 264 66 373 116" stroke="var(--inflow)" stroke-width="3" fill="none"/>
+  <g fill="var(--inflow)"><circle cx="46" cy="111" r="5"/><circle cx="155" cy="36" r="5"/><circle cx="264" cy="66" r="5"/><circle cx="373" cy="116" r="5"/></g>
+  <g text-anchor="middle">
+    <text x="46" y="96">1,000</text><text x="155" y="23">1,300</text><text x="264" y="51">1,180</text><text x="373" y="101">980</text>
+    <text x="46" y="154">Opening</text><text x="155" y="154">Sale</text><text x="264" y="154">Rent</text><text x="373" y="154">Equipment</text>
+  </g>
+</svg>
+
 ```python
 ledgers = reports.general_ledger(entries, accounts, period)
+```
+
+::: details Running balances and cost centers
+
+```python
 cash = next(row for row in ledgers if row.account.kind == "cash")
-print(cash.opening, cash.debit, cash.credit, cash.closing)
-# 1000.00 300.00 320.00 980.00
 print([line.balance for line in cash.lines])
 # [Decimal('1300.00'), Decimal('1180.00'), Decimal('980.00')]
 ```
@@ -73,15 +101,18 @@ Omitting `start` gives zero opening. `ReportFilter(cost_center="west", end=...)`
 that exact posting cost center for both opening and movements.
 `ReportFilter.cost_center=None` includes all centers, including unset centers.
 The selected slice need not be a balanced journal.
+:::
 
 ## Income statement
 
+**300 sales − 120 rent = 180 profit.**
+
 ```python
 income = reports.income_statement(movements)
-print(income.total_income, income.total_expenses, income.net_income)
-# 300.00 120.00 180.00
+print(income.net_income)  # 180.00
 ```
 
+::: details Signs, refunds and closing entries
 `income_statement(balances) -> IncomeStatement` returns `income` and `expenses`
 tuples of `AccountAmount(account, amount)`, their totals, and `net_income`.
 Credit-positive income is `-balance.net`; debit-positive expenses are
@@ -94,17 +125,28 @@ net_income = total_income - total_expenses
 Non-income/expense kinds do not affect profit. `unclassified` rows are returned
 separately in debit-positive form, not silently treated as income or expense.
 Select a period before closing journals if you want profit before closing entries.
+:::
 
 ## Balance sheet
 
+<svg class="lesson" viewBox="0 0 420 176" role="img" aria-label="Assets of 1180 comprise cash 980 plus equipment 200. With no debt, equity equals 1000 capital plus 180 profit.">
+  <text x="20" y="29">Assets · 1,180</text><text x="400" y="29" text-anchor="end">No debt</text>
+  <rect x="20" y="41" width="315.6" height="18" rx="4" fill="var(--inflow)"/>
+  <rect x="335.6" y="41" width="64.4" height="18" rx="4" fill="var(--spend)"/>
+  <text x="20" y="80">Cash 980</text><text x="400" y="80" text-anchor="end">Equipment 200</text>
+  <text x="20" y="112">Equity · 1,180</text>
+  <rect x="20" y="123" width="322" height="18" rx="4" fill="var(--credit)"/>
+  <rect x="342" y="123" width="58" height="18" rx="4" fill="var(--inflow)"/>
+  <text x="20" y="163">Capital 1,000</text><text x="400" y="163" text-anchor="end">Profit 180</text>
+</svg>
+
 ```python
 sheet = reports.balance_sheet(closing_balances)
-print(sheet.total_assets, sheet.total_liabilities, sheet.total_equity)
-# 1180.00 0.00 1180.00
-print(sheet.earnings, sheet.difference)
-# 180.00 0.00
+print(sheet.total_assets)  # 1180.00
+print(sheet.difference)  # 0.00
 ```
 
+::: details Earnings and unclassified accounts
 `balance_sheet(balances) -> BalanceSheet` groups `cash` and `asset` as assets,
 with debit-positive amounts. Liabilities and equity use credit-positive amounts.
 It returns account rows, section totals, unclosed `earnings`, `difference`,
@@ -121,17 +163,17 @@ Already-closed income/expense accounts contribute zero, avoiding double counting
 Unclassified accounts are excluded from the equation, so a nonzero difference
 can expose suspense balances or incomplete inputs. Zero difference alone does
 not prove correct classification.
+:::
 
 ## Cash flow
 
 ```python
 cash_flow = reports.cash_flow_statement(entries, accounts, period)
-print(cash_flow.operating, cash_flow.investing, cash_flow.financing)
-# 180.00 -200.00 0.00
-print(cash_flow.opening, cash_flow.net_change, cash_flow.closing)
-# 1000.00 -20.00 980.00
+print(cash_flow.net_change)  # -20.00
+print(cash_flow.closing)  # 980.00
 ```
 
+::: details How to classify cash flows
 `cash_flow_statement(...) -> CashFlowStatement` counts only accounts with
 `kind="cash"`. Positive amounts are cash inflows. Internal cash transfers and
 entirely noncash journals contribute zero.
@@ -153,7 +195,9 @@ individual noncash accounts explicitly:
 
 ```python
 receivable = next(account for account in accounts if account.code == "1100")
-cash_flow = reports.cash_flow_statement(entries, accounts, period, activities={receivable.id: "operating"})
+cash_flow = reports.cash_flow_statement(
+    entries, accounts, period, activities={receivable.id: "operating"}
+)
 ```
 
 `activities` maps known noncash account UUIDs to `"operating"`, `"investing"`,
@@ -171,28 +215,61 @@ closing = opening + net_change
 
 The `lines` tuple identifies every nonzero period journal cash movement with
 its `entry_id`, `date`, `description`, `activity`, and `amount`.
+:::
 
 ## Bank reconciliation
 
-Select one cash account and the book entries for the statement window.
-Unlike general ledger reporting, pass only that window's entries and supply
-its opening balances explicitly.
+Match one cash account to the same statement dates. Supply both opening balances.
+
+<svg class="lesson" viewBox="0 0 420 202" role="img" aria-label="Sales and rent match. Equipment appears only in the books and the fee only on the statement.">
+  <text x="20" y="28">Books</text><text x="400" y="28" text-anchor="end">Bank statement</text>
+  <path d="M145 60H275M145 98H275" stroke="var(--inflow)" stroke-width="2"/>
+  <g fill="var(--vp-c-bg-alt)" stroke="var(--inflow)" stroke-width="2">
+    <circle cx="210" cy="60" r="12"/><circle cx="210" cy="98" r="12"/>
+    <path d="M204 60l4 4 8-9M204 98l4 4 8-9" fill="none"/>
+  </g>
+  <text x="20" y="65">Sale +300</text><text x="400" y="65" text-anchor="end">+300 Sale</text>
+  <text x="20" y="103">Rent −120</text><text x="400" y="103" text-anchor="end">−120 Rent</text>
+  <path d="M155 137H185M235 137H265M155 175H185M235 175H265" class="trace"/>
+  <text x="20" y="142">Equipment −200</text><text x="400" y="142" text-anchor="end">Missing</text>
+  <text x="20" y="180">Missing</text><text x="400" y="180" text-anchor="end">−5 Fee</text>
+</svg>
+
+::: details Match bank lines in Python
 
 ```python
-cash_account = cash.account
-period_entries = tuple(entry for entry in entries if period.start <= entry.date <= period.end)
+cash_account = next(account for account in accounts if account.kind == "cash")
+period_entries = tuple(
+    entry for entry in entries if period.start <= entry.date <= period.end
+)
 statement = (
-    reports.StatementLine(id="bank-1", date=date(2026, 1, 5), amount="300", reference="sale"),
-    reports.StatementLine(id="bank-2", date=date(2026, 1, 10), amount="-120", reference="rent"),
+    reports.StatementLine(
+        id="bank-1", date=date(2026, 1, 5), amount="300", reference="sale"
+    ),
+    reports.StatementLine(
+        id="bank-2", date=date(2026, 1, 10), amount="-120", reference="rent"
+    ),
     reports.StatementLine(id="bank-3", date=date(2026, 1, 31), amount="-5"),
 )
-reconciliation = reports.bank_reconciliation(period_entries, cash_account, statement, opening_balance="1000", statement_opening="1000")
+reconciliation = reports.bank_reconciliation(
+    period_entries,
+    cash_account,
+    statement,
+    opening_balance="1000",
+    statement_opening="1000",
+)
 print(len(reconciliation.matches))
 # 2
-print(reconciliation.book_closing, reconciliation.statement_closing, reconciliation.difference)
+print(
+    reconciliation.book_closing,
+    reconciliation.statement_closing,
+    reconciliation.difference,
+)
 # 980.00 1175.00 -195.00
 ```
+:::
 
+::: details Matching rules and ambiguous payments
 `bank_reconciliation(...) -> BankReconciliation` returns `matches`,
 `unmatched_statement`, `unmatched_postings`, and the closing balance comparison.
 Each match pairs a `StatementLine` with a `BookPosting`, retaining the original
@@ -216,19 +293,28 @@ statement_closing = statement_opening + sum(statement amounts)
 difference = book_closing - statement_closing
 ```
 
-Here the equipment payment of 200 remains an outstanding book posting, and
-the bank fee of 5 remains an unmatched statement line.
+:::
 
 ## Budgets versus actual
 
+**120 actual − 100 budget = 20 over budget.**
+
+::: details Compare rent with the budget in Python
+
 ```python
-expense_account = next(row.account for row in movements if row.account.kind == "expense")
-comparison = reports.budget_vs_actual(movements, (reports.Budget(account_id=expense_account.id, amount="100"),))
+expense_account = next(
+    row.account for row in movements if row.account.kind == "expense"
+)
+comparison = reports.budget_vs_actual(
+    movements, (reports.Budget(account_id=expense_account.id, amount="100"),)
+)
 expense = next(row for row in comparison if row.account.id == expense_account.id)
 print(expense.budget, expense.actual, expense.variance)
 # 100.00 120.00 20.00
 ```
+:::
 
+::: details Variance signs and missing budgets
 `budget_vs_actual(balances, budgets) -> tuple[BudgetActual, ...]` returns every
 supplied account. Budgets and actuals use natural presentation signs:
 credit-positive income, liability, and equity; debit-positive other kinds.
@@ -243,6 +329,7 @@ means income above budget. Missing budgets produce `budget=None` and
 Duplicate budgets and budgets for unknown accounts are rejected.
 The host selects matching dates and cost-center scopes before passing balances;
 budgets have no implicit annualization, proration, or percentage calculation.
+:::
 
 ## Design references
 

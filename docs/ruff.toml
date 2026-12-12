@@ -1,0 +1,8 @@
+extend = "../pyproject.toml"
+line-length = 88
+
+[format]
+skip-magic-trailing-comma = false
+
+[lint.extend-per-file-ignores]
+"src/public/*.py" = ["INP001", "T201"]

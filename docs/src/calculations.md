@@ -1,27 +1,35 @@
+<script setup>
+import TaxSplit from '../.vitepress/theme/TaxSplit.vue'
+</script>
+
 # Tax, depreciation, and currency
 
-`ezstorage.calculations` contains pure helpers: no database access, rate
-lookups, clock, or automatic posting. Inputs accept decimal strings, `Decimal`,
-or integers, never floats or booleans. Money must already fit two decimal
-places and the ledger's supported range. Rates may have additional places.
+Calculate first. Post only when you're ready.
 
-Calculations use exact rational arithmetic, then round half-up to cents:
-ties round away from zero. They do not depend on the host's Decimal context.
-These helpers use two-decimal accounting, not currency-specific minor units.
+::: details Inputs and rounding
+Use strings, `Decimal` or integers. Money must fit two decimal places and
+the ledger's range. Rates can have more digits. Calculations use exact
+fractions and round half-cent ties away from zero.
+:::
 
 ## VAT and sales tax
 
-Rates are fractions: `"0.20"` means 20%, not `"20"`.
+**20% VAT** on 100.00 → invoice total 120.00.
+
+<TaxSplit account="Receivable" :tax="20" />
 
 ```python
 from datetime import date
 from ezstorage import calculations
 
 exclusive = calculations.calculate_tax("100.00", "0.20")
-# TaxAmounts(net=Decimal('100.00'), tax=Decimal('20.00'), gross=Decimal('120.00'))
 inclusive = calculations.calculate_tax("120.00", "0.20", inclusive=True)
 assert inclusive == exclusive
+```
 
+::: details Post the invoice in Python
+
+```python
 journal = calculations.taxable_journal(
     date=date(2026, 1, 15),
     key="invoice:1042",
@@ -36,7 +44,12 @@ journal = calculations.taxable_journal(
 entry = await accounting.post(journal)
 ```
 
-For a tax rate $r$, calculate the tax once, rounding to cents:
+For a credit note, negate the input. For a purchase, use a negative amount
+and select payable, expense and recoverable VAT accounts. Use distinct
+accounts. Zero tax lines are omitted; zero journals are rejected.
+:::
+
+::: details Inclusive vs. exclusive tax formulas
 
 $$
 \text{tax} =
@@ -46,31 +59,42 @@ $$
 \end{cases}
 $$
 
-Add tax to net for an exclusive price. For an inclusive price, subtract tax
-from gross to preserve the supplied gross exactly.
-
-The journal debits gross to the control account and credits net and tax to
-their separate accounts. Negative input reverses all signs for a credit note.
-A zero tax line is omitted. Zero-value journals and overlapping account roles
-are rejected. For a purchase, pass a negative net or gross amount with payable
-as control, expense as net, and recoverable VAT as tax.
-
-The caller selects the applicable rate, tax accounts, exemption treatment,
-and line-versus-invoice rounding policy. This is a single-rate arithmetic
-helper, not a jurisdiction-specific tax engine or a tax return.
+Add rounded tax to net, or subtract it from gross. Choose the applicable
+rate, exemptions and whether to round per invoice or per line.
+:::
 
 ## Straight-line depreciation
 
-`straight_line_depreciation(cost, salvage, periods)` returns one charge for
-each equal period. Dates and useful-life policy belong to the caller.
+**110 cost − 10 salvage = 100 to spread over three periods.**
+
+<svg class="lesson" viewBox="0 0 420 202" role="img" aria-label="Book value falls from 110 to 76.67, then 43.34, then 10. The final period absorbs the extra cent.">
+  <path d="M18 158H402M18 148H402" class="trace"/>
+  <path fill="var(--inflow)" d="M20 48H84V148H20ZM125 81.33H189V148H125ZM230 114.66H294V148H230Z"/>
+  <path fill="var(--credit)" d="M20 148H84V158H20ZM125 148H189V158H125ZM230 148H294V158H230ZM335 148H399V158H335Z"/>
+  <path class="trace" d="M84 48H125V81M189 81H230V115M294 115H335V148"/>
+  <g text-anchor="middle">
+    <text x="52" y="37">110.00</text><text x="157" y="70">76.67</text>
+    <text x="262" y="104">43.34</text><text x="367" y="137">10.00</text>
+    <text x="52" y="184">Cost</text><text x="157" y="184">−33.33</text>
+    <text x="262" y="184">−33.33</text><text x="367" y="184">−33.34</text>
+  </g>
+</svg>
+
+```python
+charges = calculations.straight_line_depreciation("110.00", "10.00", 3)
+assert tuple(map(str, charges)) == ("33.33", "33.33", "33.34")
+```
+
+The last charge absorbs the extra cent.
+
+::: details Post the charges on your own dates
 
 ```python
 from ezstorage import schemas
 
-charges = calculations.straight_line_depreciation("110.00", "10.00", 3)
-assert tuple(map(str, charges)) == ("33.33", "33.33", "33.34")
-
-for period, (posting_date, charge) in enumerate(zip(period_dates, charges, strict=True), start=1):
+for period, (posting_date, charge) in enumerate(
+    zip(period_dates, charges, strict=True), start=1
+):
     if charge == 0:
         continue
     journal = schemas.Journal(
@@ -79,55 +103,60 @@ for period, (posting_date, charge) in enumerate(zip(period_dates, charges, stric
         description=f"Asset 42 depreciation, period {period}",
         postings=(
             schemas.Posting(account_id=depreciation_expense.id, amount=charge),
-            schemas.Posting(account_id=accumulated_depreciation.id, amount=charge.copy_negate()),
+            schemas.Posting(
+                account_id=accumulated_depreciation.id, amount=charge.copy_negate()
+            ),
         ),
     )
     await accounting.post(journal)
 ```
 
-The unrounded charge is `(cost − salvage) / periods`. Each regular charge is
-rounded to cents and capped at the remaining depreciable amount. The final
-period absorbs the remainder. Charges never become negative, and their sum
-is exactly `cost − salvage`. A tiny asset can finish early and have zero
-charges in later periods; skip those when posting.
-
-Cost and salvage must satisfy `0 <= salvage <= cost`; periods must be a
-positive integer. No partial-period convention, impairment, disposal, or
-revaluation is inferred. `period_dates` must contain one date per period.
+Use `0 <= salvage <= cost` and one date per period. Regular charges are
+`(cost − salvage) / periods`, rounded and capped at the remaining amount.
+Skip zero charges if the asset reaches salvage value early.
+:::
 
 ## Foreign currency
 
-`convert_currency(amount, rate)` multiplies by an explicit
-**target-currency units per source-currency unit** rate.
-For example, 1 EUR = 1.085 USD:
+<svg class="lesson" viewBox="0 0 420 104" role="img" aria-label="100 euros multiplied by 1.085 dollars per euro equals 108.50 US dollars.">
+  <g text-anchor="middle">
+    <text x="77" y="35">Source</text><text x="343" y="35">Ledger</text>
+    <text x="77" y="69" class="minus">EUR 100.00</text><text x="343" y="69" class="plus">USD 108.50</text>
+    <text x="210" y="46">× 1.085</text>
+    <path d="M146 62H274M264 54L274 62 264 70" stroke="currentColor" fill="none" stroke-width="2"/>
+  </g>
+</svg>
+
+Keep both amounts. Balance the journal in **USD**.
 
 ```python
 from decimal import Decimal
 
 assert calculations.convert_currency("100.00", "1.085") == Decimal("108.50")
+```
 
-foreign = calculations.foreign_posting(account_id=euro_receivable.id, foreign_amount="100.00", currency="EUR", rate="1.085")
+::: details Post a foreign invoice and handle rate changes
+
+```python
+foreign = calculations.foreign_posting(
+    account_id=euro_receivable.id, foreign_amount="100.00", currency="EUR", rate="1.085"
+)
 journal = schemas.Journal(
     date=date(2026, 1, 15),
     key="invoice:eur:1042",
     description="EUR invoice",
-    postings=(foreign, schemas.Posting(account_id=revenue.id, amount=foreign.amount.copy_negate())),
+    postings=(
+        foreign,
+        schemas.Posting(account_id=revenue.id, amount=foreign.amount.copy_negate()),
+    ),
 )
 await accounting.post(journal)
 ```
 
-This example assumes a USD-base ledger. The foreign posting stores
-`foreign_amount=100.00`, `currency="EUR"`, and signed base `amount=108.50`.
-Only base amounts balance the journal. The helper rejects a zero original
-amount or a conversion that rounds to zero. Negative foreign amounts produce
-negative base amounts.
-
-Rates must be finite and strictly positive; none are fetched or inverted.
-The caller must supply the correct direction and retain the rate's source,
-effective date, and audit evidence. The posting stores original and converted
-amounts, not the supplied rate. For settlement at a changed rate, explicitly
-post the base difference to an exchange gain/loss account. No revaluation,
-realized-gain calculation, or rounding balancing line is generated.
+Supply a positive, finite rate in ledger units per source unit. Neither
+amount may be zero after conversion. Store the rate, date and source yourself.
+If the settlement rate changes, post the difference to an FX gain/loss account.
+:::
 
 ## Reference designs
 

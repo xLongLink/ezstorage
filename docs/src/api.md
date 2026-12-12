@@ -13,24 +13,41 @@ Actor must contain a non-whitespace character and be at most 255 characters.
 The selected ledger is exposed as the read-only `ledger_id` property.
 All operations require an active outer transaction.
 
+### Create a ledger and accounts
+
 | Async method | Result | Purpose |
 | --- | --- | --- |
 | `create_ledger(currency=...)` | `None` | Create the selected ledger; currency is optional. |
 | `create_account(config: AccountConfig)` | `Account` | Add an account using a schema. |
 | `create_account(code=..., name=..., kind=...)` | `Account` | Add an account with keyword arguments. |
 | `chart()` | `tuple[Account, ...]` | List accounts by code. |
-| `balance(account, filters=...)` | `Decimal` | Get one account's debit-positive net. |
-| `close_period(start, end)` | `ClosedPeriod` | Lock an inclusive date interval against new postings. |
-| `closed_periods()` | `tuple[ClosedPeriod, ...]` | Read the fiscal lock history. |
-| `reverse(entry_id, date=..., key=..., description=...)` | `Entry` | Offset each original posting once. |
+
+### Post and reverse entries
+
+| Async method | Result | Purpose |
+| --- | --- | --- |
 | `transfer(date=..., key=..., description=..., debit=..., credit=..., amount=...)` | `Entry` | Post a two-account transfer with a positive amount. |
 | `post(journal: Journal)` | `Entry` | Post or retrieve an identical retry. |
-| `journal(filters: ReportFilter = ...)` | `tuple[Entry, ...]` | Read whole entries, optionally by date range. |
-| `trial_balance(filters: ReportFilter = ...)` | `tuple[Balance, ...]` | Read account movements, optionally by date range. |
+| `reverse(entry_id, date=..., key=..., description=...)` | `Entry` | Offset each original posting once. |
 
 `transfer()` accepts the account results returned by `create_account()` as
 `debit` and `credit`; it creates equal positive and negative postings.
 See [ledgers and accounts](./ledger.md) for account metadata and further APIs.
+
+### Read balances and journals
+
+| Async method | Result | Purpose |
+| --- | --- | --- |
+| `balance(account, filters=...)` | `Decimal` | Get one account's debit-positive net. |
+| `journal(filters=...)` | `tuple[Entry, ...]` | Read whole entries, optionally by date range. |
+| `trial_balance(filters=...)` | `tuple[Balance, ...]` | Read account movements, optionally by date range. |
+
+### Close fiscal periods
+
+| Async method | Result | Purpose |
+| --- | --- | --- |
+| `close_period(start, end)` | `ClosedPeriod` | Lock an inclusive date interval against new postings. |
+| `closed_periods()` | `tuple[ClosedPeriod, ...]` | Read the fiscal lock history. |
 
 ## Schemas
 

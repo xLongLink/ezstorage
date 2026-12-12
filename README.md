@@ -1,4 +1,4 @@
-# ezstorage
+# EZstorages
 
 An asynchronous double-entry accounting library for Python and LongLink
 Solutions. Use an independent ledger for each building, company, or project.
@@ -19,10 +19,11 @@ This is an initial implementation, not a claim of production readiness.
 ## Getting started
 
 Requires Python 3.12+. SQLite (`aiosqlite`) and PostgreSQL (`asyncpg`) drivers
-are included. From a checkout:
+are included. Version 0.1.0 introduces the accounting API and replaces the
+storage handler from 0.0.x.
 
 ```sh
-uv sync --locked
+python -m pip install EZstorages
 ```
 
 ```python
@@ -57,7 +58,7 @@ asyncio.run(main())
 
 Positive amounts are debits; negative amounts are credits. The host must
 authenticate users and authorize ledger access before constructing `Accounting`.
-ezstorage scopes data to the selected ledger but does not check user permissions.
+EZstorages scopes data to the selected ledger but does not check user permissions.
 Use two-decimal currencies. Foreign postings retain the original amount and
 currency; all entries balance in the ledger's base currency. See
 [calculations](docs/src/calculations.md), [periods and corrections](docs/src/ledger.md),
@@ -66,7 +67,7 @@ currency; all entries balance in the ledger's base currency. See
 Use `ezstorage.models.Base.metadata` as your Alembic `target_metadata`.
 Alembic accepts a sequence of metadata objects when including host tables.
 Your project generates, reviews, stores, and applies its own migrations.
-ezstorage ships no migration revisions and never changes the schema at runtime.
+EZstorages ships no migration revisions and never changes the schema at runtime.
 See [database setup](docs/src/database.md) for host-owned SQLite connections
 and LongLink integration.
 

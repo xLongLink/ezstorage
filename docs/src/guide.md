@@ -1,93 +1,69 @@
+<script setup>
+import BalanceLab from '../.vitepress/theme/BalanceLab.vue'
+</script>
+
 # Accounting basics
 
-A ledger holds accounts and journals for one accounting scope, such as a company.
-An account groups movements, such as bank receipts or sales. A journal records
-one business event across at least two accounts.
+An owner deposits **CHF 1,000**. The business pays **CHF 120** in rent.
+Move the slider. What changes? What stays balanced?
+
+<BalanceLab />
 
 ## Debits and credits
 
-A debit is not inherently an increase or an expense. Its effect depends on the
-account:
+Each journal entry has two sides. **Debits (+) and credits (−) must cancel.**
 
-| Account category | Increase | Decrease |
-| --- | --- | --- |
-| Assets, such as bank and receivables | Debit | Credit |
-| Expenses, such as rent | Debit | Credit |
-| Liabilities, such as payables | Credit | Debit |
-| Equity, such as contributed capital | Credit | Debit |
-| Income, such as sales | Credit | Debit |
+<svg class="lesson" viewBox="0 0 420 168" role="img" aria-label="Debits increase assets and expenses. Credits increase liabilities, equity and income.">
+  <rect class="debit-box" x="12" y="12" width="192" height="144" rx="10"/>
+  <rect class="credit-box" x="216" y="12" width="192" height="144" rx="10"/>
+  <g text-anchor="middle">
+    <text class="plus" x="108" y="43">Debit +</text>
+    <text class="minus" x="312" y="43">Credit −</text>
+    <path d="M28 57H188M232 57H392" class="trace"/>
+    <text x="108" y="89">↑ Assets</text>
+    <text x="108" y="119">↑ Expenses</text>
+    <text x="312" y="83">↑ Liabilities</text>
+    <text x="312" y="110">↑ Equity</text>
+    <text x="312" y="137">↑ Income</text>
+  </g>
+</svg>
 
-The accounting equation is:
+To decrease an account, use the opposite side.
 
+## Example: the owner deposits CHF 1,000
+
+| Debit (+) | Credit (−) |
+| --- | --- |
+| Bank +1,000 | Capital −1,000 |
+
+Both the bank balance and the owner's equity increase. [Run the deposit in Python](./getting-started#post-your-first-journal).
+
+## Example: pay CHF 120 rent
+
+| Debit (+) | Credit (−) |
+| --- | --- |
+| Rent expense +120 | Bank −120 |
+
+**CHF 880 remains in the bank.** Rent reduces earnings, not contributed capital.
+
+::: details Check the accounting equation
 $$
 \text{Assets} = \text{Liabilities} + \text{Equity}
 $$
 
-ezstorage represents debits as positive amounts and credits as negative amounts.
-Every journal must satisfy:
-
 $$
-\sum_{i=1}^{n} a_i = 0
-\qquad\Longleftrightarrow\qquad
-\text{Total debits} = \text{Total credits}
+880 = 0 + (1{,}000 - 120)
 $$
 
-## Example: the owner deposits CHF 1,000
-
-The company receives an asset and owes the corresponding value to its owner as
-equity. Bank increases by a debit; capital increases by a credit.
-
-<svg viewBox="0 0 640 150" role="img" aria-labelledby="capital-flow-title" style="display:block;width:100%;max-width:640px;margin:24px 0;color:var(--vp-c-text-1)">
-  <title id="capital-flow-title">Initial capital journal: bank debit of 1,000 CHF balances capital credit of 1,000 CHF.</title>
-  <g fill="none" stroke="currentColor" stroke-width="1.5">
-    <rect x="8" y="20" width="240" height="110" rx="8"/>
-    <rect x="392" y="20" width="240" height="110" rx="8"/>
-    <path d="M260 75h120m-10-8 10 8-10 8"/>
-  </g>
-  <g fill="currentColor" text-anchor="middle" font-size="17">
-    <text x="128" y="55">1000 Bank</text>
-    <text x="128" y="85">Debit +1,000.00</text>
-    <text x="512" y="55">3000 Capital</text>
-    <text x="512" y="85">Credit −1,000.00</text>
-    <text x="320" y="112" font-size="14">One journal</text>
-  </g>
-</svg>
-
-```python
-await accounting.transfer(
-    date=date(2026, 1, 1), key="capital:1", description="Initial capital", debit=bank, credit=capital, amount="1000.00"
-)
-```
-
-Here `date` comes from `datetime`; `accounting`, `bank`, and `capital` are created
-in [getting started](./getting-started.md).
-
-The signed amounts add to zero, but the company now holds CHF 1,000 in its bank
-account. A balanced journal preserves the accounting equation; it does not mean
-every account has a zero balance.
-
-## Example: pay CHF 120 rent
-
-| Account | Debit | Credit | Signed amount |
-| --- | ---: | ---: | ---: |
-| Rent expense | 120.00 | — | +120.00 |
-| Bank | — | 120.00 | −120.00 |
-
-After both journals, bank has a debit-positive balance of CHF 880.00. Capital
-remains credit-positive in financial presentation, but its stored net is
-`-1000.00`. Rent has a debit-positive balance of `120.00`.
+The signed account balances also sum to zero:
 
 $$
-880.00 + 120.00 - 1000.00 = 0
+\sum_i a_i = 880 + 120 - 1{,}000 = 0
 $$
+:::
 
 ## Choose the right report
 
-The [journal](./reports.md#journal) answers “what happened?” The
-[trial balance](./reports.md#trial-balance) answers “what moved on each account?”
-Use [financial statements](./statements.md) to group accounts into a balance
-sheet and income statement.
-
-An all-history trial balance includes opening entries and every posted movement.
-A date-range trial balance shows only movements in that range; it is not
-automatically a closing balance.
+- [Journal](./reports#journal) — each event.
+- [Trial balance](./reports#trial-balance) — totals by account.
+- [Financial statements](./statements) — profit, assets and cash flow.
