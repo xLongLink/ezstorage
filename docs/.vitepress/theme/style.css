@@ -50,24 +50,20 @@
     .VPNavBar .content-body .appearance::before, .VPNavBar .content-body .social-links::before { display: none }
 }
 .overview .VPDoc { padding-top: 36px }
-.intro { position: relative; padding: 30px 42% 32px 0 }
+.intro { position: relative; padding: 30px 42% 32px 0; min-height: 250px; display: flex; flex-direction: column; justify-content: center }
 .intro h1 { font-size: clamp(38px, 4vw, 56px); letter-spacing: -.05em; line-height: 1.1 }
 .intro p { color: var(--vp-c-text-2); font-size: 18px; line-height: 1.6; max-width: 490px }
 .intro img { position: absolute; width: 43%; right: 0; top: 50%; transform: translateY(-50%); height: auto }
-.actions { display: flex; gap: 12px; margin-top: 24px; flex-wrap: wrap }
-.actions.download { justify-content: center }
-.actions a { text-decoration: none; border: 1px solid var(--vp-c-divider); border-radius: 9px }
-.actions a { display: inline-flex; gap: 9px; align-items: center; padding: 10px 17px; color: var(--vp-c-text-1); font-weight: 600; font-size: 14px }
-.actions a.start { background: var(--vp-c-brand-3); color: white; border-color: transparent }
-.actions a.start:hover { background: #006457 }
-.overview .vp-doc h2 { margin: 24px 0 0; padding-top: 28px; font-size: 26px; letter-spacing: -.035em }
-.actions a:not(.start):hover { border-color: var(--vp-c-brand-1); background: var(--vp-c-brand-soft) }
+.topics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(245px, 100%), 1fr)); gap: 14px; margin-top: 24px }
+.topics a { display: flex; align-items: center; gap: 12px; padding: 18px; border: 1px solid var(--vp-c-divider); border-radius: 10px; font-size: 15px; font-weight: 550; color: var(--vp-c-text-1); text-decoration: none }
+.topics svg { color: var(--vp-c-brand-1); width: 22px }
+.topics a:is(:hover, :focus-visible) { border-color: var(--vp-c-brand-1); background: var(--vp-c-brand-soft) }
 @media (max-width: 700px) {
-    .intro { padding: 0 }
-    .intro img { position: static; transform: none; width: 75%; max-width: 265px; margin: 18px auto 0 }
+    .intro { padding: 0; min-height: 0 }
+    .intro img { display: none }
     .intro p { font-size: 16px }
-    .actions a { padding: 10px 12px }
-    .overview .vp-doc h2 { font-size: 22px; padding-top: 20px; margin-top: 16px }
+    .topics { gap: 10px; margin-top: 8px }
+    .topics a { padding: 13px 16px }
 }
 .cash-bridge { margin: 24px 0; padding: 20px; border: 1px solid var(--vp-c-divider); border-radius: 12px; font-size: 14px }
 .cash-bridge div { display: grid; grid-template-columns: 82px 1fr 48px; gap: 12px; align-items: center; margin-bottom: 12px }
@@ -94,4 +90,3 @@
 .lesson .credit-box { fill: #778ee21a; stroke: var(--credit) }
 .lesson .plus, .lesson .minus { font-size: 18px; font-weight: 700; fill: var(--vp-c-brand-1) }
 .lesson .minus { fill: var(--credit-text) }
-.overview .example { margin-top: 20px }

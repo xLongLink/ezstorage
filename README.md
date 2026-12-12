@@ -1,62 +1,24 @@
 # EZstorages
 
-An asynchronous double-entry accounting library for Python and LongLink
-Solutions. Use an independent ledger for each building, company, or project.
+Record payments and track balances in Python.
 
 [Documentation](https://xlonglink.github.io/ezstorage/)
 
-## What it does
-
-- Record transfers and compound journals with exact amounts and safe retries.
-- Classify accounts, allocate costs, close periods, and reverse entries.
-- Calculate tax, exchange amounts into the ledger currency, and schedule depreciation.
-- Read the general ledger, trial balance, balance sheet, income and cash flow statements.
-- Compare budgets with actuals and reconcile bank statement lines.
-- Display journals, trial balances, and statements with the optional `console` extra.
-
-This is an initial implementation, not a claim of production readiness.
-
 ## Getting started
 
-Requires Python 3.12+. SQLite (`aiosqlite`) and PostgreSQL (`asyncpg`) drivers
-are included. Version 0.1.0 introduces the accounting API and replaces the
-storage handler from 0.0.x.
+Requires Python 3.12+.
 
 ```sh
 python -m pip install "ezstorages>=0.1.1"
 ```
 
-Upgrading from 0.1.0? Change `from ezstorage` to `from ezstorages`.
+[Accounting basics](https://xlonglink.github.io/ezstorage/guide.html) ·
+[First Python example](https://xlonglink.github.io/ezstorage/getting-started.html)
 
-```python
-import asyncio
-from datetime import date
-from uuid import uuid4
-from sqlalchemy.ext.asyncio import AsyncSession
-from ezstorages import Accounting, database, models, reports
+## Integration
 
-
-async def main():
-    engine = database.create_engine("sqlite+aiosqlite:///:memory:")
-    try:
-        async with engine.begin() as connection:
-            await connection.run_sync(models.Base.metadata.create_all)
-        async with AsyncSession(engine) as session, session.begin():
-            books = Accounting(session, uuid4(), actor="user:42")
-            await books.create_ledger(currency="CHF")
-            bank = await books.create_account(code="1000", name="Bank", kind="cash")
-            capital = await books.create_account(code="3000", name="Capital", kind="equity")
-            await books.transfer(
-                date=date(2026, 1, 1), key="capital:1", description="Initial capital", debit=bank, credit=capital, amount="1000.00"
-            )
-            sheet = reports.balance_sheet(await books.trial_balance())
-            print(sheet.total_assets, sheet.total_equity)  # 1000.00 1000.00
-    finally:
-        await engine.dispose()
-
-
-asyncio.run(main())
-```
+Version 0.1.0 replaced the 0.0.x storage handler with the accounting API.
+From 0.1.1, use `from ezstorages import Accounting` instead of `from ezstorage import Accounting`.
 
 Positive amounts are debits; negative amounts are credits. The host must
 authenticate users and authorize ledger access before constructing `Accounting`.

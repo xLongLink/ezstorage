@@ -26,11 +26,9 @@ Rows use account-code order; journal lines use accounting date, recorded
 timestamp, entry UUID, then original posting order.
 :::
 
-## Fetch the right inputs
+::: details Python setup for these reports
 
 Use [two date ranges](./reports#date-ranges) inside one ledger transaction.
-
-::: details Load entries, balances and accounts in Python
 
 ```python
 from datetime import date
@@ -44,13 +42,13 @@ closing_balances = await accounting.trial_balance(through_end)
 movements = await accounting.trial_balance(period)
 accounts = tuple(row.account for row in closing_balances)
 ```
-:::
 
 | Variable | Includes | Use for |
 | --- | --- | --- |
 | `entries` | All journals through Jan 31 | General ledger and cash flow |
 | `closing_balances` | All balances through Jan 31 | Balance sheet |
 | `movements` | Jan 1–31 only | Income statement and budget |
+:::
 
 ::: details The four entries behind these reports
 

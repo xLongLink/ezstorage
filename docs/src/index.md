@@ -5,24 +5,23 @@ next: false
 ---
 
 <script setup>
-import { ArrowRight, BookOpen } from '@lucide/vue'
-import EntryDiagram from '../.vitepress/theme/EntryDiagram.vue'
+import { BookOpen, CodeXml, ReceiptText, ChartColumn, BookMarked, Braces } from '@lucide/vue'
 </script>
 
 <div class="intro">
 
-# EZstorages docs
+# EZstorages
 
-Double-entry accounting for Python with SQLite and PostgreSQL.
-
-<div class="actions">
-  <a class="start" href="./getting-started.html">Run the example <ArrowRight :size="17" /></a>
-  <a href="./guide.html"><BookOpen :size="17" /> Accounting basics</a>
-</div>
+Record payments and track balances in Python.
 
 <img src="/books.svg" alt="" width="440" height="276" />
 </div>
 
-## How double-entry works
-
-<EntryDiagram />
+<nav class="topics" aria-label="Guides">
+  <a href="./guide.html"><BookOpen /> Accounting basics</a>
+  <a href="./getting-started.html"><CodeXml /> First Python example</a>
+  <a href="./posting.html"><ReceiptText /> Record a payment</a>
+  <a href="./reports.html"><ChartColumn /> Check balances</a>
+  <a href="./glossary.html"><BookMarked /> Glossary</a>
+  <a href="./api.html"><Braces /> API reference</a>
+</nav>

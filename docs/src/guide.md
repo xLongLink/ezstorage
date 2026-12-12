@@ -4,14 +4,22 @@ import BalanceLab from '../.vitepress/theme/BalanceLab.vue'
 
 # Accounting basics
 
-An owner deposits **CHF 1,000**. The business pays **CHF 120** in rent.
-Move the slider. What changes? What stays balanced?
+Start with **CHF 1,000**. How much is left after rent?
 
 <BalanceLab />
 
 ## Debits and credits
 
-Each journal entry has two sides. **Debits (+) and credits (−) must cancel.**
+In double-entry accounting, the two sides of each transaction add up to zero.
+
+| Transaction | Debit (+) | Credit (−) |
+| --- | --- | --- |
+| Owner deposit | Bank +1,000 | Capital −1,000 |
+| Pay rent | Rent +120 | Bank −120 |
+
+::: details Why is capital negative?
+Capital is the owner’s contribution. A minus sign marks a credit.
+It increases capital but decreases the bank balance.
 
 <svg class="lesson" viewBox="0 0 420 168" role="img" aria-label="Debits increase assets and expenses. Credits increase liabilities, equity and income.">
   <rect class="debit-box" x="12" y="12" width="192" height="144" rx="10"/>
@@ -29,22 +37,7 @@ Each journal entry has two sides. **Debits (+) and credits (−) must cancel.**
 </svg>
 
 To decrease an account, use the opposite side.
-
-## Example: the owner deposits CHF 1,000
-
-| Debit (+) | Credit (−) |
-| --- | --- |
-| Bank +1,000 | Capital −1,000 |
-
-Both the bank balance and the owner's equity increase. [Run the deposit in Python](./getting-started#post-your-first-journal).
-
-## Example: pay CHF 120 rent
-
-| Debit (+) | Credit (−) |
-| --- | --- |
-| Rent expense +120 | Bank −120 |
-
-**CHF 880 remains in the bank.** Rent reduces earnings, not contributed capital.
+:::
 
 ::: details Check the accounting equation
 $$
@@ -61,9 +54,3 @@ $$
 \sum_i a_i = 880 + 120 - 1{,}000 = 0
 $$
 :::
-
-## Choose the right report
-
-- [Journal](./reports#journal) — each event.
-- [Trial balance](./reports#trial-balance) — totals by account.
-- [Financial statements](./statements) — profit, assets and cash flow.

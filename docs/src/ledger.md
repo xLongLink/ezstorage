@@ -1,28 +1,14 @@
 # Ledgers and accounts
 
-**Separate books?** Use ledgers. **Separate costs within one building?** Use cost centers.
-
-<svg class="lesson" viewBox="0 0 420 200" role="img" aria-label="Buildings A and B have separate ledgers. Each ledger has its own east and west wing cost centers.">
-  <g text-anchor="middle">
-    <g id="building">
-      <path d="M76 75V21H119V75M119 40H138V75M60 75H152" fill="none" stroke="currentColor" stroke-width="2"/>
-      <path d="M84 32H92M102 32H110M84 44H92M102 44H110M84 56H92M102 56H110M125 51H132M125 62H132" stroke="currentColor" stroke-width="5"/>
-      <path fill="none" stroke="currentColor" stroke-dasharray="4 4" d="M106 117V138H60V151M106 138H152V151"/>
-      <text x="60" y="177">East</text><text x="152" y="177">West</text>
-    </g>
-    <use href="#building" x="208"/>
-    <path class="trace" d="M210 16V184"/>
-    <rect class="debit-box" x="20" y="82" width="172" height="35" rx="7"/>
-    <rect class="credit-box" x="228" y="82" width="172" height="35" rx="7"/>
-    <text x="106" y="105">Ledger A</text><text x="314" y="105">Ledger B</text>
-  </g>
-</svg>
+A **ledger** holds all your accounts. Each **account** tracks one balance.
 
 ## Chart of accounts
 
-Authorize access first. Create each ledger once and save its ID.
+Give each account a unique code.
 
 ::: details Create the ledger in an active session
+
+Authorize access first. Create each ledger once and save its ID.
 
 ```python
 from datetime import date
@@ -40,14 +26,29 @@ bank = await accounting.create_account(code="1000", name="Bank", kind="cash")
 rent = await accounting.create_account(code="6000", name="Rent", kind="expense")
 ```
 
-`chart()` sorts by code. Codes are unique within a ledger.
-[Account kinds](./guide#debits-and-credits) determine how reports group balances.
+`chart()` sorts by code. [Account kinds](./guide#debits-and-credits) determine how reports group balances.
 
 ## Cost centers
 
-Tag a rent payment with `cost_center="east"`, then check the total.
+One ledger per building. One cost center per wing.
 
-::: details Record the rent payment
+<svg class="lesson" viewBox="0 0 420 200" role="img" aria-label="Buildings A and B have separate ledgers. Each ledger has its own east and west wing cost centers.">
+  <g text-anchor="middle">
+    <g id="building">
+      <path d="M76 75V21H119V75M119 40H138V75M60 75H152" fill="none" stroke="currentColor" stroke-width="2"/>
+      <path d="M84 32H92M102 32H110M84 44H92M102 44H110M84 56H92M102 56H110M125 51H132M125 62H132" stroke="currentColor" stroke-width="5"/>
+      <path fill="none" stroke="currentColor" stroke-dasharray="4 4" d="M106 117V138H60V151M106 138H152V151"/>
+      <text x="60" y="177">East</text><text x="152" y="177">West</text>
+    </g>
+    <use href="#building" x="208"/>
+    <path class="trace" d="M210 16V184"/>
+    <rect class="debit-box" x="20" y="82" width="172" height="35" rx="7"/>
+    <rect class="credit-box" x="228" y="82" width="172" height="35" rx="7"/>
+    <text x="106" y="105">Ledger A</text><text x="314" y="105">Ledger B</text>
+  </g>
+</svg>
+
+::: details Track rent for the east wing
 
 ```python
 payment = await accounting.transfer(
@@ -59,10 +60,6 @@ payment = await accounting.transfer(
     key="rent:jan:east",
     description="January rent",
 )
-```
-:::
-
-```python
 east = schemas.ReportFilter(cost_center="east")
 print(await accounting.balance(rent, east))  # 1200.00
 ```
@@ -74,6 +71,7 @@ print(await accounting.balance(rent, east))  # 1200.00
 | `journal(east)` | Whole entries with an East line |
 | `trial_balance(east)` | East lines only; totals may differ |
 | `balance(bank, east)` | East lines on Bank only |
+:::
 
 ## Fiscal periods and corrections
 

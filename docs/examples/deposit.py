@@ -26,7 +26,6 @@ async def main() -> None:
                 kind="equity",
             )
 
-            # region transfer
             await accounting.transfer(
                 debit=bank,
                 credit=capital,
@@ -35,7 +34,6 @@ async def main() -> None:
                 key="deposit:1",
                 description="Owner deposit",
             )
-            # endregion
             print("Bank balance:", await accounting.balance(bank), "CHF")
     finally:
         await engine.dispose()

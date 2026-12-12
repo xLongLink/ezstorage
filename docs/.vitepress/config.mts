@@ -5,8 +5,9 @@ const katex = createRequire(import.meta.url)('@vscode/markdown-it-katex').defaul
 
 export default defineConfig({
     title: 'EZstorages',
-    description: 'An embeddable asynchronous double-entry accounting engine for Python.',
+    description: 'Record payments and track balances in Python.',
     srcDir: 'src',
+    lastUpdated: true,
     base: '/ezstorage/',
     head: [['link', { rel: 'icon', href: '/ezstorage/mark.svg' }]],
     markdown: {
@@ -17,27 +18,37 @@ export default defineConfig({
     themeConfig: {
         logo: '/mark.svg',
         aside: false,
+        editLink: {
+            pattern: 'https://github.com/xLongLink/ezstorage/edit/main/docs/src/:path',
+            text: 'Edit this page on GitHub'
+        },
+        lastUpdated: {
+            text: 'Last updated',
+            formatOptions: { dateStyle: 'medium' }
+        },
         sidebarMenuLabel: 'Browse docs',
         sidebar: [
             { text: 'Start here', items: [
                 { text: 'Overview', link: '/' },
-                { text: 'Quickstart', link: '/getting-started' },
-                { text: 'Accounting basics', link: '/guide' }
+                { text: 'Accounting basics', link: '/guide' },
+                { text: 'First Python example', link: '/getting-started' }
             ] },
             { text: 'Transactions', items: [
                 { text: 'Ledgers and accounts', link: '/ledger' },
-                { text: 'Transfers and journals', link: '/posting' },
-                { text: 'Tax, depreciation and FX', link: '/calculations' }
+                { text: 'Transfers and journals', link: '/posting' }
             ] },
             { text: 'Reports', items: [
                 { text: 'Balances and activity', link: '/reports' },
                 { text: 'Financial statements', link: '/statements' },
                 { text: 'Console output', link: '/console' }
             ] },
+            { text: 'Advanced', collapsed: true, items: [
+                { text: 'Tax, depreciation and currency', link: '/calculations' },
+                { text: 'Database setup', link: '/database' }
+            ] },
             { text: 'Reference', items: [
-                { text: 'API reference', link: '/api' },
-                { text: 'Database and LongLink', link: '/database' },
-                { text: 'Glossary', link: '/glossary' }
+                { text: 'Glossary', link: '/glossary' },
+                { text: 'API reference', link: '/api' }
             ] }
         ],
         socialLinks: [{ icon: 'github', link: 'https://github.com/xLongLink/ezstorage' }],

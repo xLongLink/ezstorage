@@ -12,17 +12,17 @@ const rent = ref(120)
       <output>CHF {{ rent }}</output>
     </label>
     <svg class="lesson" viewBox="0 0 420 168" role="img" aria-label="Bank plus rent expense always equals the original capital">
-      <text x="20" y="24">Bank +{{ 1000 - rent }}</text>
-      <text x="400" y="24" text-anchor="end">Rent +{{ rent }}</text>
+      <text x="20" y="24">Bank {{ 1000 - rent }}</text>
+      <text x="400" y="24" text-anchor="end">Rent {{ rent }}</text>
       <rect x="20" y="35" :width="380 - rent * .38" height="25" rx="4" fill="var(--inflow)"/>
       <rect :x="400 - rent * .38" y="35" :width="rent * .38" height="25" rx="4" fill="var(--spend)"/>
       <path d="M20 82H170M250 82H400" class="trace"/>
-      <text x="210" y="88" text-anchor="middle" font-size="22">+</text>
+      <text x="210" y="88" text-anchor="middle" font-size="22">=</text>
       <rect x="20" y="104" width="380" height="25" rx="4" fill="var(--credit)"/>
-      <text x="20" y="152">Capital −1,000</text>
-      <text x="400" y="152" text-anchor="end">Net 0</text>
+      <text x="20" y="152">Starting capital</text>
+      <text x="400" y="152" text-anchor="end">1,000</text>
     </svg>
-    <figcaption>CHF {{ 1000 - rent }} in the bank + {{ rent }} spent − 1,000 capital = 0</figcaption>
+    <figcaption aria-live="polite">CHF 1,000 − {{ rent }} rent = CHF {{ 1000 - rent }} left in the bank</figcaption>
   </figure>
 </template>
 
