@@ -157,13 +157,3 @@ Supply a positive, finite rate in ledger units per source unit. Neither
 amount may be zero after conversion. Store the rate, date and source yourself.
 If the settlement rate changes, post the difference to an FX gain/loss account.
 :::
-
-## Reference designs
-
-- [Python Accounting `LineItem`](https://github.com/ekmungai/python-accounting/blob/main/python_accounting/models/line_item.py)
-  separates the tax account and the inclusive-tax flag from the line amount.
-- [Beancount conversion](https://github.com/beancount/beancount/blob/master/beancount/core/convert.py)
-  distinguishes original units from the converted weight used to balance.
-  Here, rates are mandatory inputs rather than inferred from a price map.
-
-These references informed the interface; the helpers do not depend on them.

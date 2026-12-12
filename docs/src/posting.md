@@ -111,6 +111,5 @@ Post the corrected sale with a new key. If the original period is
 
 Handle errors at your application's boundary. `AccountingError` covers
 invalid accounting input or state; `IdempotencyError` is its subclass.
-Pydantic validation failures remain `ValidationError`. Database failures retain
-their native SQLAlchemy exception types.
+Schema errors raise `ValidationError`. Database errors pass through unchanged.
 :::

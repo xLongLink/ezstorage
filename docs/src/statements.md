@@ -325,16 +325,6 @@ A positive expense variance means overspending; a positive income variance
 means income above budget. Missing budgets produce `budget=None` and
 `variance=None`, distinct from an explicit zero budget.
 Duplicate budgets and budgets for unknown accounts are rejected.
-The host selects matching dates and cost-center scopes before passing balances;
+Select matching dates and cost centers before passing balances;
 budgets have no implicit annualization, proration, or percentage calculation.
 :::
-
-## Design references
-
-The implementation is independent; no upstream code was copied.
-[Beancount's summarization](https://github.com/beancount/beancount/blob/master/beancount/ops/summarize.py)
-illustrates opening balances and income-to-equity treatment.
-[ERPNext cash flow](https://github.com/frappe/erpnext/blob/develop/erpnext/accounts/report/cash_flow/cash_flow.py)
-uses account classifications and reconciles opening and closing cash.
-[ERPNext bank reconciliation](https://github.com/frappe/erpnext/blob/develop/erpnext/accounts/doctype/bank_reconciliation_tool/bank_reconciliation_tool.py)
-uses amounts, references, and dates as matching evidence.

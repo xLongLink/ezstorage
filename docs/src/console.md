@@ -1,6 +1,6 @@
 # Console tables
 
-Install the optional Rich dependency:
+Enable console tables:
 
 ```sh
 pip install 'ezstorages[console]>=0.1.1'
@@ -47,11 +47,11 @@ base amounts are debits; negative base amounts appear as positive credits.
 Cost center and foreign-currency columns appear only when present in the input.
 Foreign amounts retain their sign and are not totaled across currencies.
 
-The journal uses UUIDs for accounts without a host-supplied label. Pass an
+The journal uses UUIDs for accounts without a label. Pass an
 `account_labels` mapping from account UUID to display text to show your chart of
 accounts. The trial balance shows account codes and uses account names where
 available, falling back to codes. The same mapping can override its labels.
-Labels, descriptions, and titles are literal text, not Rich markup.
+Labels, descriptions, and titles appear as plain text.
 
 The trial balance shows gross debit, gross credit, and debit-positive signed
 net amounts. Both tables include totals for the supplied rows, including zero
@@ -75,19 +75,10 @@ console.statement(reports.balance_sheet(balances))
 console.statement(reports.income_statement(balances))
 ```
 
-## Output destination
+## Save a report
 
-Pass a Rich `Console` to control width, color, or the destination:
+Redirect your script’s output to a text file:
 
-```python
-from rich.console import Console
-
-with open("trial-balance.txt", "w", encoding="utf-8") as report:
-    output = Console(file=report, width=120, color_system=None)
-    console.trial_balance(balances, console=output, title="January trial balance")
+```sh
+python report.py > report.txt
 ```
-
-Without `console=`, output goes to standard output. Rich adapts to terminal
-width and disables ANSI color on redirected output. ASCII streams are
-supported. Wider terminals or a larger `Console(width=...)` keep long account
-labels and optional journal columns readable.

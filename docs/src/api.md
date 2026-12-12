@@ -8,7 +8,8 @@ from ezstorages import Accounting, exceptions, models, money, schemas
 
 `Accounting(session: AsyncSession, ledger_id: UUID, *, actor: str)`
 
-Binds a caller-owned session, host-authorized ledger, and actor identity.
+Connects a session to one ledger and identifies who records each transaction.
+Check access before selecting the ledger.
 Actor must contain a non-whitespace character and be at most 255 characters.
 The selected ledger is exposed as the read-only `ledger_id` property.
 All operations require an active outer transaction.
@@ -74,7 +75,7 @@ The monetary input type accepts decimal strings, `Decimal`, and integers.
 
 - [reports](./statements): general ledger, financial statements, bank reconciliation, and budgets.
 - [calculations](./calculations): tax, straight-line depreciation, and currency conversion.
-- [console](./console): optional Rich tables for journals, trial balances, and financial statements.
+- [console](./console): print journals, trial balances, and financial statements.
 
 ## Monetary functions
 
@@ -92,14 +93,11 @@ It rejects fractional minor units and values outside that range.
 - `exceptions.AccountingError(ValueError)`: invalid accounting input or state.
 - `exceptions.IdempotencyError(AccountingError)`: conflicting reuse of a journal key.
 
-Pydantic and SQLAlchemy errors are not wrapped.
+Validation and database errors pass through unchanged.
 
-## Metadata
+## Database
 
-`models.Base.metadata` is the supported integration point for migrations.
-Persistence classes and service internals are not extension APIs.
+Use `models.Base.metadata` for migrations.
 
-`ezstorages.database.create_engine(url, **options)` creates a SQLAlchemy async
-engine with SQLite foreign-key enforcement and explicit write transactions.
-Use it for standalone examples; see [database setup](./database.md) when reusing
-a host engine.
+`ezstorages.database.create_engine(url, **options)` creates an async engine.
+See [database setup](./database.md) for connection examples.
