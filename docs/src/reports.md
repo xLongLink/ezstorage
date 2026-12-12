@@ -1,7 +1,6 @@
 # Reports
 
 Reports require an existing, host-authorized ledger and an active transaction.
-Both report methods return immutable tuples of typed Pydantic results.
 
 Omit filters to read the entire ledger history:
 
@@ -80,14 +79,14 @@ a January-only bank row has net `-120.00`, not `880.00`. Omit `start` and set
 
 ## One account
 
-The default reports cover the whole ledger. Select the matching row:
+Use `balance()` when you only need one account's net. For the bank example above:
 
 ```python
-cash_balance = next(balance for balance in balances if balance.account.id == cash.id)
-print(cash_balance.net)
+print(await accounting.balance(bank))  # 880.00
 ```
 
-The application owns display formatting and rounding.
+Pass the same date and cost-center filters as `trial_balance()` to limit the
+movements. An account with no matching postings returns `0.00`.
 
 For grouped balance sheets and income statements, see
 [financial statements](./statements.md).

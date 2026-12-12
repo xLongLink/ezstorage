@@ -140,23 +140,5 @@ def test_fractional_minor_units_are_not_silently_rounded() -> None:
 
 def test_core_import_does_not_require_rich() -> None:
     """Keep the accounting engine usable when the console extra is absent."""
-    result = subprocess.run(
-        [
-            sys.executable,
-            "-c",
-            """
-import builtins
-original_import = builtins.__import__
-def without_rich(name, *args, **kwargs):
-    if name == "rich" or name.startswith("rich."):
-        raise ModuleNotFoundError("Rich is not installed")
-    return original_import(name, *args, **kwargs)
-builtins.__import__ = without_rich
-from ezstorage import Accounting, schemas
-""",
-        ],
-        check=False,
-        capture_output=True,
-        text=True,
-    )
-    assert result.returncode == 0, result.stderr
+    script = "import sys; sys.modules['rich'] = None; from ezstorage import Accounting, schemas"
+    subprocess.run([sys.executable, "-c", script], check=True)

@@ -15,12 +15,6 @@ def _rounded_units(value: Fraction) -> int:
     return -rounded if value < 0 else rounded
 
 
-def _amount(units: int) -> Decimal:
-    value = money.amount(units)
-    money.units(value)
-    return value
-
-
 @dataclass(frozen=True)
 class TaxAmounts:
     """Expose a cent-exact tax split whose net plus tax equals gross."""
@@ -42,7 +36,7 @@ def calculate_tax(amount: DecimalInput, rate: DecimalInput, *, inclusive: bool =
     else:
         tax = _rounded_units(units * fraction)
         net, gross = units, units + tax
-    return TaxAmounts(net=_amount(net), tax=_amount(tax), gross=_amount(gross))
+    return TaxAmounts(gross=money.posting_amount(gross), net=money.amount(net), tax=money.amount(tax))
 
 
 def taxable_journal(
@@ -61,12 +55,8 @@ def taxable_journal(
     if len({control_account_id, net_account_id, tax_account_id}) != 3:
         raise AccountingError("Tax journal requires three distinct accounts")
     split = calculate_tax(amount, rate, inclusive=inclusive)
-    lines = (
-        (control_account_id, money.units(split.gross)),
-        (net_account_id, -money.units(split.net)),
-        (tax_account_id, -money.units(split.tax)),
-    )
-    postings = tuple(schemas.Posting(account_id=account_id, amount=money.amount(units)) for account_id, units in lines if units)
+    lines = ((control_account_id, split.gross), (net_account_id, split.net.copy_negate()), (tax_account_id, split.tax.copy_negate()))
+    postings = tuple(schemas.Posting(account_id=account_id, amount=value) for account_id, value in lines if value)
     if len(postings) < 2:
         raise AccountingError("Tax journal requires a nonzero amount")
     return schemas.Journal(date=date, key=key, description=description, postings=postings)
@@ -91,17 +81,20 @@ def straight_line_depreciation(cost: DecimalInput, salvage: DecimalInput, period
 
 def convert_currency(amount: DecimalInput, rate: DecimalInput) -> Decimal:
     """Multiply by a positive target-per-source rate and round half-up to cents."""
-    units = money.units(amount)
+    return _convert(money.units(amount), rate)
+
+
+def _convert(units: int, rate: DecimalInput) -> Decimal:
     fraction = Fraction(money.decimal(rate))
     if fraction <= 0:
         raise AccountingError("Exchange rate must be positive")
-    return _amount(_rounded_units(units * fraction))
+    return money.posting_amount(_rounded_units(units * fraction))
 
 
 def foreign_posting(*, account_id: UUID, foreign_amount: DecimalInput, currency: str, rate: DecimalInput) -> schemas.Posting:
     """Retain signed foreign units alongside their explicitly converted base amount."""
-    original = money.amount(money.units(foreign_amount))
-    converted = convert_currency(original, rate)
-    if not original or not converted:
+    units = money.units(foreign_amount)
+    converted = _convert(units, rate)
+    if not converted:
         raise AccountingError("Foreign posting requires nonzero foreign and base amounts")
-    return schemas.Posting(account_id=account_id, amount=converted, foreign_amount=original, currency=currency)
+    return schemas.Posting(account_id=account_id, amount=converted, foreign_amount=money.amount(units), currency=currency)

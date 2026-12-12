@@ -3,11 +3,28 @@ from decimal import Decimal
 from datetime import UTC, date, datetime
 from pydantic import TypeAdapter
 from ezstorage import money, models, schemas, database, exceptions
-from itertools import chain, groupby
+from itertools import groupby
 from contextlib import asynccontextmanager
-from sqlalchemy import select
+from sqlalchemy import Select, ColumnElement, func, select
 from collections.abc import AsyncGenerator
 from sqlalchemy.ext.asyncio import AsyncSession
+
+
+def _dates(filters: schemas.ReportFilter) -> ColumnElement[bool]:
+    condition = models.Entry.date <= filters.end
+    if filters.start is not None:
+        condition = condition & (models.Entry.date >= filters.start)
+    return condition
+
+
+def _posting(line: models.Line) -> schemas.Posting:
+    return schemas.Posting(
+        account_id=line.account_id,
+        amount=money.amount(line.units),
+        cost_center=line.cost_center,
+        currency=line.currency,
+        foreign_amount=money.amount(line.foreign_units) if line.foreign_units is not None else None,
+    )
 
 
 class Accounting:
@@ -46,34 +63,17 @@ class Accounting:
             raise exceptions.AccountingError("Ledger not found")
         return ledger
 
-    async def _entries(
-        self, *, entry_id: UUID | None = None, key: str | None = None, filters: schemas.ReportFilter | None = None
-    ) -> tuple[schemas.Entry, ...]:
+    async def _entries(self, condition: ColumnElement[bool]) -> tuple[schemas.Entry, ...]:
         query = (
             select(models.Entry, models.Line)
             .join(models.Line, models.Line.entry_id == models.Entry.id)
-            .where(models.Entry.ledger_id == self.ledger_id)
+            .where(models.Entry.ledger_id == self.ledger_id, models.Line.ledger_id == self.ledger_id, condition)
             .order_by(models.Entry.date, models.Entry.recorded_at, models.Entry.id, models.Line.position)
             .execution_options(populate_existing=True)
         )
-        if entry_id is not None:
-            query = query.where(models.Entry.id == entry_id)
-        if key is not None:
-            query = query.where(models.Entry.key == key)
-        if filters is not None:
-            query = query.where(models.Entry.date <= filters.end)
-            if filters.start is not None:
-                query = query.where(models.Entry.date >= filters.start)
-            if filters.cost_center is not None:
-                matching = select(models.Line.entry_id).where(
-                    models.Line.ledger_id == self.ledger_id, models.Line.cost_center == filters.cost_center
-                )
-                query = query.where(models.Entry.id.in_(matching))
         result = await self._session.execute(query)
         entries = []
-        for _, rows in groupby(result, key=lambda row: row[0].id):
-            first = next(rows)
-            entry = first[0]
+        for entry, rows in groupby(result, key=lambda row: row[0]):
             entries.append(
                 schemas.Entry(
                     id=entry.id,
@@ -84,16 +84,7 @@ class Accounting:
                     recorded_at=entry.recorded_at,
                     actor=entry.actor,
                     reversal_of=entry.reversal_of,
-                    postings=tuple(
-                        schemas.Posting(
-                            account_id=line.account_id,
-                            amount=money.amount(line.units),
-                            cost_center=line.cost_center,
-                            currency=line.currency,
-                            foreign_amount=money.amount(line.foreign_units) if line.foreign_units is not None else None,
-                        )
-                        for _, line in chain((first,), rows)
-                    ),
+                    postings=tuple(_posting(line) for _, line in rows),
                 )
             )
         return tuple(entries)
@@ -129,10 +120,22 @@ class Accounting:
     async def chart(self) -> tuple[schemas.Account, ...]:
         """List the chart of accounts in code order."""
         await self._ledger()
-        accounts = await self._session.scalars(
-            select(models.Account).where(models.Account.ledger_id == self.ledger_id).order_by(models.Account.code)
-        )
+        query = select(models.Account).where(models.Account.ledger_id == self.ledger_id).order_by(models.Account.code)
+        accounts = await self._session.scalars(query)
         return tuple(schemas.Account.model_validate(account) for account in accounts)
+
+    async def _require_accounts(self, requested: set[UUID]) -> None:
+        count = await self._session.scalar(
+            select(func.count())
+            .select_from(models.Account)
+            .where(models.Account.ledger_id == self.ledger_id, models.Account.id.in_(requested))
+        )
+        if count != len(requested):
+            raise exceptions.AccountingError("Account must belong to this ledger")
+
+    def _closed_periods(self, start: date, end: date) -> Select[tuple[models.ClosedPeriod]]:
+        period = models.ClosedPeriod
+        return select(period).where(period.ledger_id == self.ledger_id, period.start <= end, period.end >= start)
 
     async def close_period(self, start: date, end: date) -> schemas.ClosedPeriod:
         """Lock an inclusive fiscal period against further postings."""
@@ -140,15 +143,12 @@ class Accounting:
             raise exceptions.AccountingError("Period start must not exceed end")
         async with self._operation():
             await self._ledger()
-            period = models.ClosedPeriod
-            overlap = await self._session.scalar(
-                select(period).where(period.ledger_id == self.ledger_id, period.start <= end, period.end >= start)
-            )
+            overlap = await self._session.scalar(self._closed_periods(start, end).limit(1))
             if overlap is not None:
                 if (overlap.start, overlap.end) == (start, end):
                     return schemas.ClosedPeriod.model_validate(overlap)
                 raise exceptions.AccountingError("Period overlaps an existing close")
-            record = period(ledger_id=self.ledger_id, start=start, end=end, actor=self._actor, recorded_at=datetime.now(UTC))
+            record = models.ClosedPeriod(ledger_id=self.ledger_id, start=start, end=end, actor=self._actor, recorded_at=datetime.now(UTC))
             self._session.add(record)
             return schemas.ClosedPeriod.model_validate(record)
 
@@ -189,7 +189,7 @@ class Accounting:
     async def reverse(self, entry_id: UUID, *, date: date, key: str, description: str) -> schemas.Entry:
         """Offset an entry once, preserving the original and its source amounts."""
         self._check()
-        entries = await self._entries(entry_id=entry_id)
+        entries = await self._entries(models.Entry.id == entry_id)
         if not entries:
             raise exceptions.AccountingError("Journal entry not found")
         original = entries[0]
@@ -214,9 +214,9 @@ class Accounting:
         async with self._operation():
             ledger = await self._ledger()
             amounts = tuple(money.units(posting.amount) for posting in journal.postings)
-            if len(amounts) < 2 or any(value == 0 for value in amounts) or sum(amounts) != 0:
+            if len(amounts) < 2 or 0 in amounts or sum(amounts) != 0:
                 raise exceptions.AccountingError("At least two nonzero postings must sum exactly to zero")
-            entries = await self._entries(key=journal.key)
+            entries = await self._entries(models.Entry.key == journal.key)
             if entries:
                 existing = entries[0]
                 if (
@@ -228,10 +228,7 @@ class Accounting:
                 ):
                     raise exceptions.IdempotencyError("Idempotency key was used with a different payload or actor")
                 return existing
-            period = models.ClosedPeriod
-            if await self._session.scalar(
-                select(period).where(period.ledger_id == self.ledger_id, period.start <= journal.date, period.end >= journal.date)
-            ):
+            if await self._session.scalar(select(self._closed_periods(journal.date, journal.date).exists())):
                 raise exceptions.AccountingError("Cannot post to a closed period")
             if reversal_of is not None and await self._session.scalar(
                 select(models.Entry.id).where(models.Entry.ledger_id == self.ledger_id, models.Entry.reversal_of == reversal_of)
@@ -240,12 +237,7 @@ class Accounting:
             for line in journal.postings:
                 if line.currency and (not ledger.currency or ledger.currency == line.currency):
                     raise exceptions.AccountingError("Foreign postings require a distinct ledger currency")
-            requested = {posting.account_id for posting in journal.postings}
-            account_ids = await self._session.scalars(
-                select(models.Account.id).where(models.Account.ledger_id == self.ledger_id, models.Account.id.in_(requested))
-            )
-            if set(account_ids) != requested:
-                raise exceptions.AccountingError("Posting account must belong to this ledger")
+            await self._require_accounts({posting.account_id for posting in journal.postings})
             entry = schemas.Entry(
                 date=journal.date,
                 key=journal.key,
@@ -260,49 +252,64 @@ class Accounting:
                     for posting, value in zip(journal.postings, amounts, strict=True)
                 ),
             )
-            self._session.add(models.Entry(**entry.model_dump(exclude={"postings"})))
-            # No ORM relationships are needed; flush the header before its foreign-key lines.
-            await self._session.flush()
-            for position, (posting, value) in enumerate(zip(journal.postings, amounts, strict=True)):
-                self._session.add(
-                    models.Line(
-                        ledger_id=self.ledger_id,
-                        entry_id=entry.id,
-                        position=position,
-                        account_id=posting.account_id,
-                        units=value,
-                        cost_center=posting.cost_center,
-                        currency=posting.currency,
-                        foreign_units=money.units(posting.foreign_amount) if posting.foreign_amount is not None else None,
-                    )
-                )
+            await self._insert(entry, amounts)
             return entry
+
+    async def _insert(self, entry: schemas.Entry, amounts: tuple[int, ...]) -> None:
+        self._session.add(models.Entry(**entry.model_dump(exclude={"postings"})))
+        # Flush the header before its foreign-key lines.
+        await self._session.flush()
+        for position, (posting, value) in enumerate(zip(entry.postings, amounts, strict=True)):
+            line = models.Line(
+                ledger_id=entry.ledger_id,
+                entry_id=entry.id,
+                position=position,
+                account_id=posting.account_id,
+                units=value,
+                cost_center=posting.cost_center,
+                currency=posting.currency,
+                foreign_units=money.units(posting.foreign_amount) if posting.foreign_amount is not None else None,
+            )
+            self._session.add(line)
 
     async def balance(self, account: schemas.Account, filters: schemas.ReportFilter = schemas.ReportFilter()) -> Decimal:
         """Return debit minus credit for one account."""
-        for row in await self.trial_balance(filters):
-            if row.account.id == account.id:
-                return row.net
-        raise exceptions.AccountingError("Account must belong to this ledger")
+        await self._ledger()
+        await self._require_accounts({account.id})
+        query = self._movements(filters).where(models.Line.account_id == account.id).with_only_columns(models.Line.units)
+        result = await self._session.stream_scalars(query)
+        net = 0
+        async for units in result:
+            net += units
+        return money.amount(net)
 
     async def journal(self, filters: schemas.ReportFilter = schemas.ReportFilter()) -> tuple[schemas.Entry, ...]:
         """Return whole ledger entries within the inclusive date range."""
         await self._ledger()
-        return await self._entries(filters=filters)
+        condition = _dates(filters)
+        if filters.cost_center is not None:
+            matching = select(models.Line.entry_id).where(
+                models.Line.ledger_id == self.ledger_id, models.Line.cost_center == filters.cost_center
+            )
+            condition = condition & models.Entry.id.in_(matching)
+        return await self._entries(condition)
+
+    def _movements(self, filters: schemas.ReportFilter) -> Select[tuple[UUID, int]]:
+        query = (
+            select(models.Line.account_id, models.Line.units)
+            .join(models.Entry, models.Entry.id == models.Line.entry_id)
+            .where(models.Entry.ledger_id == self.ledger_id, models.Line.ledger_id == self.ledger_id, _dates(filters))
+        )
+        if filters.cost_center is not None:
+            query = query.where(models.Line.cost_center == filters.cost_center)
+        return query
 
     async def trial_balance(self, filters: schemas.ReportFilter = schemas.ReportFilter()) -> tuple[schemas.Balance, ...]:
         """Return ledger account movements aggregated in exact minor units."""
         accounts = await self.chart()
-        query = (
-            select(models.Line.account_id, models.Line.units)
-            .join(models.Entry, models.Entry.id == models.Line.entry_id)
-            .where(models.Entry.ledger_id == self.ledger_id, models.Line.ledger_id == self.ledger_id, models.Entry.date <= filters.end)
-        )
-        if filters.start is not None:
-            query = query.where(models.Entry.date >= filters.start)
-        if filters.cost_center is not None:
-            query = query.where(models.Line.cost_center == filters.cost_center)
-        result = await self._session.stream(query)
+        if not accounts:
+            return ()
+        result = await self._session.stream(self._movements(filters))
         movements: dict[UUID, tuple[int, int]] = {}
         async for account_id, units in result:
             debit, credit = movements.get(account_id, (0, 0))

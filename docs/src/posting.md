@@ -34,7 +34,7 @@ transaction, and the referenced accounts already exist.
 
 ## Compound journals
 
-Use the existing `post()` API when a business event needs more than two lines.
+Use `post()` when a business event needs more than two lines.
 For example, a CHF 108.10 payment settles CHF 100.00 of revenue and CHF 8.10 of
 tax payable. The tax amount is supplied by the caller, not calculated by posting.
 
@@ -44,7 +44,7 @@ from ezstorage import schemas
 
 journal = schemas.Journal(
     date=date(2026, 1, 15),
-    key="invoice:1042",
+    key="sale:1043",
     description="Cash sale including tax",
     postings=(
         schemas.Posting(account_id=bank.id, amount="108.10"),
@@ -68,9 +68,8 @@ A journal key is unique within a ledger. Submit the same key, date, description,
 ordered postings, and actor to receive the original entry.
 
 ```python
-first = await accounting.post(journal)
 retry = await accounting.post(journal)
-assert retry.id == first.id
+assert retry.id == entry.id
 ```
 
 Reusing a key with a different payload or actor raises
@@ -79,15 +78,16 @@ Keep the key and actor stable across retries.
 
 ## Corrections
 
-Post a new balanced journal with a new key to correct an earlier entry.
-Posted journals are not edited in place. The host must enforce its correction,
-closed-date, and backdating policies. See [ledgers and accounts](./ledger.md) for
-the reversal API and linked corrections.
+Use `reverse()` to offset the sale and keep a link to the original:
 
-To reverse the sale above, post a journal with the opposite sign on each line:
-bank `-108.10`, revenue `100.00`, and tax payable `8.10`. Use a new key such as
-`invoice:1042:reversal` and an explicit description. Then post the corrected event
-with another new key. The original journal remains in the audit history.
+```python
+reversal = await accounting.reverse(entry.id, date=date(2026, 1, 16), key="sale:1043:reversal", description="Incorrect sale")
+assert reversal.reversal_of == entry.id
+```
+
+The reversal posts `-108.10` to bank, `100.00` to revenue, and `8.10` to tax
+payable. Post the corrected sale with a new key. If the original period is
+[closed](./ledger.md#fiscal-periods-and-corrections), use a later open date.
 
 ## Errors
 

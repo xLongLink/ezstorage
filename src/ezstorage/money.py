@@ -20,10 +20,13 @@ def decimal(value: Decimal | str | int) -> Decimal:
 
 def units(value: Decimal | str | int) -> int:
     """Convert to bounded minor units, rejecting any loss of precision."""
-    coefficient = total_units(value)
-    if abs(coefficient) > MAX_UNITS:
+    return _bounded(total_units(value))
+
+
+def _bounded(units: int) -> int:
+    if abs(units) > MAX_UNITS:
         raise AccountingError("Amount exceeds the supported range")
-    return coefficient
+    return units
 
 
 def total_units(value: Decimal | str | int) -> int:
@@ -40,10 +43,14 @@ def total_units(value: Decimal | str | int) -> int:
         shift = 0
     if len(digits) + shift > 64:
         raise AccountingError("Amount exceeds the supported range")
-    coefficient = int("".join(map(str, digits))) * 10**shift
-    return -coefficient if sign else coefficient
+    return int(Decimal((sign, digits, shift)))
 
 
 def amount(value: int) -> Decimal:
     """Construct a Decimal without applying the ambient precision context."""
-    return Decimal((int(value < 0), tuple(map(int, str(abs(value)))), -2))
+    return Decimal(f"{value:d}e-2")
+
+
+def posting_amount(units: int) -> Decimal:
+    """Check calculated minor units before returning a postable amount."""
+    return amount(_bounded(units))

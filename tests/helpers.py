@@ -11,7 +11,7 @@ async def setup(session: AsyncSession) -> tuple[Accounting, dict[str, UUID]]:
     await accounting.create_ledger()
     accounts = {}
     for code in ("Cash", "Sales"):
-        account = await accounting.create_account(schemas.AccountConfig(code=code))
+        account = await accounting.create_account(code=code)
         accounts[code] = account.id
     return accounting, accounts
 

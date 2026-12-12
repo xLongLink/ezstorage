@@ -4,8 +4,8 @@ from uuid import uuid4
 from pathlib import Path
 from ezstorage import models, database
 from contextlib import AsyncExitStack, asynccontextmanager
-from sqlalchemy import text
 from collections.abc import AsyncIterator, AsyncGenerator
+from sqlalchemy.schema import DropSchema, CreateSchema
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine
 
 
@@ -30,18 +30,16 @@ async def postgres_engine(postgres_url: str) -> AsyncGenerator[AsyncEngine]:
     """Isolate PostgreSQL tests in independently removable schemas."""
     schema = f"test_{uuid4().hex}"
     async with AsyncExitStack() as stack:
-        administration = create_async_engine(postgres_url)
-        stack.push_async_callback(administration.dispose)
-        async with administration.begin() as connection:
-            await connection.execute(text(f'CREATE SCHEMA "{schema}"'))
-
-        async def drop_schema() -> None:
-            async with administration.begin() as connection:
-                await connection.execute(text(f'DROP SCHEMA "{schema}" CASCADE'))
-
-        stack.push_async_callback(drop_schema)
         engine = create_async_engine(postgres_url, connect_args={"server_settings": {"search_path": schema}})
         stack.push_async_callback(engine.dispose)
+        async with engine.begin() as connection:
+            await connection.execute(CreateSchema(schema))
+
+        @stack.push_async_callback
+        async def drop_schema() -> None:
+            async with engine.begin() as connection:
+                await connection.execute(DropSchema(schema, cascade=True))
+
         yield engine
 
 

@@ -170,6 +170,9 @@ def test_bank_reconciliation_never_guesses_duplicate_or_conflicting_matches() ->
     assert len(report.unmatched_postings) == 2
     referenced = (reports.StatementLine(id="a", date=date(2026, 1, 1), amount="10", reference="entry-2"),)
     assert reports.bank_reconciliation(entries, cash, referenced).matches[0].posting.entry_id == UUID(int=2)
+    competing = reports.bank_reconciliation(entries, cash, ambiguous + (referenced[0].model_copy(update={"id": "b"}),))
+    assert not competing.matches
+    assert len(competing.unmatched_statement) == len(competing.unmatched_postings) == 2
     conflicting = (
         reports.StatementLine(id="a", date=date(2026, 1, 1), amount="10", reference="entry-1"),
         reports.StatementLine(id="b", date=date(2026, 1, 1), amount="10", reference="entry-1"),

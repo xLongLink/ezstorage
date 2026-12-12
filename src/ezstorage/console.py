@@ -21,10 +21,16 @@ def journal(
 ) -> None:
     """Print journal postings with exact base-amount debit and credit totals."""
     entries = tuple(entries)
-    postings = tuple(posting for entry in entries for posting in entry.postings)
     labels = account_labels if account_labels is not None else {}
-    cost_centers = any(posting.cost_center is not None for posting in postings)
-    foreign = any(posting.currency is not None for posting in postings)
+    cost_centers = foreign = False
+    debit = credit = 0
+    for entry in entries:
+        for posting in entry.postings:
+            cost_centers |= posting.cost_center is not None
+            foreign |= posting.currency is not None
+            units = money.total_units(posting.amount)
+            debit += max(units, 0)
+            credit += max(-units, 0)
     table = Table(title=Text(title), box=box.SIMPLE_HEAD, header_style="bold", border_style="dim", show_footer=True)
     table.add_column("Date", no_wrap=True, footer="Total")
     table.add_column("Reference")
@@ -35,10 +41,8 @@ def journal(
     if foreign:
         table.add_column("Currency")
         table.add_column("Foreign amount", justify="right")
-    debit = _total(posting.amount for posting in postings if posting.amount > 0)
-    credit = _total(posting.amount.copy_abs() for posting in postings if posting.amount < 0)
-    table.add_column("Debit", justify="right", no_wrap=True, footer=f"{debit:,.2f}")
-    table.add_column("Credit", justify="right", no_wrap=True, footer=f"{credit:,.2f}")
+    table.add_column("Debit", justify="right", no_wrap=True, footer=f"{money.amount(debit):,.2f}")
+    table.add_column("Credit", justify="right", no_wrap=True, footer=f"{money.amount(credit):,.2f}")
     for entry in entries:
         for index, posting in enumerate(entry.postings):
             row = [

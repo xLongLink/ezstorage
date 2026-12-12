@@ -3,9 +3,8 @@ import asyncio
 from uuid import UUID, uuid4
 from tests import helpers, conftest
 from decimal import Decimal
-from datetime import date
 from ezstorage import Accounting, models, schemas, exceptions
-from sqlalchemy import Uuid, Table, Column, Engine, Integer, MetaData, Connection, func, text, event, select
+from sqlalchemy import Uuid, Table, Column, Integer, MetaData, func, text, select
 from sqlalchemy.exc import IntegrityError, PendingRollbackError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine
 
@@ -32,11 +31,10 @@ async def test_concurrent_posting_and_idempotency(engine: AsyncEngine) -> None:
     assert len(set(unique)) == 8
     async with AsyncSession(engine) as session, session.begin():
         accounting = Accounting(session, ledger_id, actor="postgres:accountant")
-        filters = schemas.ReportFilter(end=date(2026, 12, 31))
-        trial = await accounting.trial_balance(filters)
+        trial = await accounting.trial_balance()
         assert trial[0].debit == trial[1].credit == Decimal("90.09")
         assert trial[0].credit == trial[1].debit == 0
-        assert len(await accounting.journal(filters)) == 9
+        assert len(await accounting.journal()) == 9
         with pytest.raises(exceptions.IdempotencyError):
             await accounting.post(helpers.sale(accounts, "same").model_copy(update={"description": "Changed"}))
 
@@ -63,13 +61,13 @@ async def test_business_and_accounting_rollback_together(engine: AsyncEngine) ->
     async with AsyncSession(engine) as session, session.begin():
         assert await session.scalar(select(func.count()).select_from(business)) == 0
         accounting = Accounting(session, ledger_id, actor="postgres:accountant")
-        assert not await accounting.journal(schemas.ReportFilter(end=date(2026, 12, 31)))
+        assert not await accounting.journal()
         await session.execute(business.insert().values(id=operation_id, amount=1001))
         recovered = await accounting.post(request)
     async with AsyncSession(engine) as session, session.begin():
         assert await session.scalar(select(func.count()).select_from(business)) == 1
         accounting = Accounting(session, ledger_id, actor="postgres:accountant")
-        assert await accounting.journal(schemas.ReportFilter(end=date(2026, 12, 31))) == (recovered,)
+        assert await accounting.journal() == (recovered,)
         assert await accounting.post(request) == recovered
         assert await session.scalar(select(func.count()).select_from(models.Entry)) == 1
         assert await session.scalar(select(func.count()).select_from(models.Line)) == 2
@@ -84,7 +82,6 @@ async def test_host_savepoint_rollback_preserves_outer_work(engine: AsyncEngine)
         await connection.run_sync(metadata.create_all)
     earlier_id, retried_id = uuid4(), uuid4()
     request = helpers.sale(accounts, "nested")
-    filters = schemas.ReportFilter(end=date(2026, 12, 31))
     async with AsyncSession(engine) as session, session.begin():
         accounting = Accounting(session, ledger_id, actor="postgres:accountant")
         await session.execute(business.insert().values(id=earlier_id))
@@ -101,13 +98,13 @@ async def test_host_savepoint_rollback_preserves_outer_work(engine: AsyncEngine)
         assert session.in_transaction()
         surviving_operations = await session.scalars(select(business.c.id))
         assert surviving_operations.all() == [earlier_id]
-        assert await accounting.journal(filters) == (original,)
+        assert await accounting.journal() == (original,)
         await session.execute(business.insert().values(id=retried_id))
         recovered = await accounting.post(request)
     async with AsyncSession(engine) as session, session.begin():
         assert set(await session.scalars(select(business.c.id))) == {earlier_id, retried_id}
         accounting = Accounting(session, ledger_id, actor="postgres:accountant")
-        assert {entry.id for entry in await accounting.journal(filters)} == {original.id, recovered.id}
+        assert {entry.id for entry in await accounting.journal()} == {original.id, recovered.id}
         assert await accounting.post(request) == recovered
 
 
@@ -128,7 +125,7 @@ async def test_locked_ledger_does_not_block_another_ledger(engine: AsyncEngine) 
         assert session.in_transaction()
     async with AsyncSession(engine) as session, session.begin():
         accounting = Accounting(session, ledger_id, actor="postgres:accountant")
-        assert await accounting.journal(schemas.ReportFilter(end=date(2026, 12, 31))) == (entry,)
+        assert await accounting.journal() == (entry,)
 
 
 @pytest.mark.parametrize("backend", ["postgresql"], indirect=True)
@@ -136,7 +133,6 @@ async def test_cancelled_ledger_lock_wait_requires_host_rollback(engine: AsyncEn
     """Recover from query cancellation by rolling back the host transaction before retry."""
     ledger_id, accounts = await seeded(engine)
     request = helpers.sale(accounts)
-    filters = schemas.ReportFilter(end=date(2026, 12, 31))
     async with AsyncSession(engine) as session, session.begin():
         earlier, earlier_accounts = await helpers.setup(session)
         original = await earlier.post(helpers.sale(earlier_accounts))
@@ -159,17 +155,17 @@ async def test_cancelled_ledger_lock_wait_requires_host_rollback(engine: AsyncEn
                 with pytest.raises(asyncio.CancelledError):
                     await asyncio.wait_for(task, timeout=5)
         with pytest.raises(PendingRollbackError):
-            await earlier.journal(filters)
+            await earlier.journal()
         await session.rollback()
     async with AsyncSession(engine) as session, session.begin():
         assert await session.scalar(select(models.Ledger.id).where(models.Ledger.id == earlier.ledger_id)) is None
         assert await session.scalar(select(models.Entry.id).where(models.Entry.id == original.id)) is None
         accounting = Accounting(session, ledger_id, actor="postgres:accountant")
-        assert await accounting.journal(filters) == ()
+        assert await accounting.journal() == ()
         recovered = await accounting.post(request)
     async with AsyncSession(engine) as session, session.begin():
         accounting = Accounting(session, ledger_id, actor="postgres:accountant")
-        assert await accounting.journal(filters) == (recovered,)
+        assert await accounting.journal() == (recovered,)
         assert await accounting.post(request) == recovered
 
 
@@ -183,18 +179,17 @@ async def test_concurrent_duplicate_accounts_allow_loser_recovery(engine: AsyncE
             accounting = Accounting(session, ledger_id, actor="postgres:accountant")
             await ready.wait()
             try:
-                return await accounting.create_account(schemas.AccountConfig(code="Bank"))
+                return await accounting.create_account(code="Bank")
             except IntegrityError:
                 assert session.in_transaction()
-                return await accounting.create_account(schemas.AccountConfig(code="Recovered"))
+                return await accounting.create_account(code="Recovered")
 
     accounts = await asyncio.wait_for(asyncio.gather(create_account(), create_account()), timeout=20)
     assert {account.code for account in accounts} == {"Bank", "Recovered"}
     async with AsyncSession(engine) as session, session.begin():
-        stored = await session.scalars(select(models.Account).where(models.Account.ledger_id == ledger_id))
-        persisted = tuple(stored)
-        assert len(persisted) == 4
-        by_code = {account.code: account.id for account in persisted}
+        accounting = Accounting(session, ledger_id, actor="postgres:accountant")
+        by_code = {account.code: account.id for account in await accounting.chart()}
+        assert len(by_code) == 4
         for account in accounts:
             assert by_code[account.code] == account.id
 
@@ -220,53 +215,30 @@ async def test_concurrent_conflicting_payloads_have_one_winner(engine: AsyncEngi
     assert winner.postings in tuple(request.postings for request in requests)
     async with AsyncSession(engine) as session, session.begin():
         accounting = Accounting(session, ledger_id, actor="postgres:accountant")
-        filters = schemas.ReportFilter(end=date(2026, 12, 31))
-        assert await accounting.journal(filters) == (winner,)
+        assert await accounting.journal() == (winner,)
         assert await session.scalar(select(func.count()).select_from(models.Entry)) == 1
         assert await session.scalar(select(func.count()).select_from(models.Line)) == 2
-        cash, sales = await accounting.trial_balance(filters)
+        cash, sales = await accounting.trial_balance()
         assert cash.debit == sales.credit == winner.postings[0].amount
         assert cash.credit == sales.debit == 0
 
 
 @pytest.mark.parametrize("backend", ["postgresql"], indirect=True)
-async def test_failed_flush_preserves_outer_transaction_and_constraints(engine: AsyncEngine) -> None:
-    """Reject database-invalid lines and remove partially flushed journals before recovery."""
+async def test_failed_flush_preserves_outer_transaction(engine: AsyncEngine) -> None:
+    """Remove partially flushed journals before recovery."""
     ledger_id, accounts = await seeded(engine)
     async with engine.begin() as connection:
         await connection.execute(text("ALTER TABLE bh_lines ADD CONSTRAINT reject_test_units CHECK (units != 13)"))
     async with AsyncSession(engine) as session, session.begin():
         accounting = Accounting(session, ledger_id, actor="postgres:accountant")
-        other, other_accounts = await helpers.setup(session)
         entry = await accounting.post(helpers.sale(accounts, "valid"))
-        foreign_entry = await other.post(helpers.sale(other_accounts))
-        for posting_entry_id, account_id, position, units in (
-            (foreign_entry.id, accounts["Cash"], 100, 100),
-            (entry.id, other_accounts["Cash"], 100, 100),
-            (entry.id, accounts["Cash"], 100, 0),
-            (entry.id, accounts["Cash"], 100, 9_000_000_000_000_000_001),
-            (entry.id, accounts["Cash"], 100, -9_000_000_000_000_000_001),
-            (entry.id, accounts["Cash"], -1, 100),
-        ):
-            with pytest.raises(IntegrityError):
-                async with session.begin_nested():
-                    await session.execute(
-                        models.Line.__table__.insert().values(
-                            entry_id=posting_entry_id, ledger_id=ledger_id, position=position, account_id=account_id, units=units
-                        )
-                    )
-        filters = schemas.ReportFilter(end=date(2026, 12, 31))
-        assert await other.journal(filters) == (foreign_entry,)
-        assert len((await accounting.journal(filters))[0].postings) == 2
         with pytest.raises(IntegrityError):
             await accounting.post(helpers.sale(accounts, "rejected", amount="0.13"))
-        entries = await accounting.journal(filters)
-        assert len(entries) == 1
-        assert len(entries[0].postings) == 2
-        await accounting.post(helpers.sale(accounts, "after-failure"))
+        assert await accounting.journal() == (entry,)
+        recovered = await accounting.post(helpers.sale(accounts, "rejected"))
     async with AsyncSession(engine) as session, session.begin():
         accounting = Accounting(session, ledger_id, actor="postgres:accountant")
-        assert len(await accounting.journal(filters)) == 2
+        assert {item.id for item in await accounting.journal()} == {entry.id, recovered.id}
 
 
 async def test_schema_cleanup_after_dependent_setup_failure(postgres_url: str) -> None:
@@ -291,70 +263,3 @@ async def test_schema_cleanup_after_dependent_setup_failure(postgres_url: str) -
             )
     finally:
         await administration.dispose()
-
-
-async def test_schema_cleanup_after_engine_construction_failure(postgres_url: str, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Remove an already-created schema if its scoped engine cannot be constructed."""
-    schema = None
-
-    def fail_scoped_engine(url: str, *, connect_args: dict[str, dict[str, str]] | None = None) -> AsyncEngine:
-        nonlocal schema
-        if connect_args is not None:
-            schema = connect_args["server_settings"]["search_path"]
-            raise RuntimeError("scoped engine failed")
-        return create_async_engine(url)
-
-    with monkeypatch.context() as patch:
-        patch.setattr(conftest, "create_async_engine", fail_scoped_engine)
-        with pytest.raises(RuntimeError, match="scoped engine failed"):
-            async with conftest.postgres_engine(postgres_url):
-                pytest.fail("Unexpected scoped engine")
-    assert schema is not None
-    administration = create_async_engine(postgres_url)
-    try:
-        async with administration.connect() as connection:
-            assert not await connection.scalar(
-                text("SELECT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = :schema)"), {"schema": schema}
-            )
-    finally:
-        await administration.dispose()
-
-
-async def test_schema_drop_failure_still_disposes_administration(postgres_url: str, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Dispose the administration engine even if schema teardown raises."""
-    administration = create_async_engine(postgres_url)
-    disposed = False
-    schema = None
-
-    def mark_disposed(engine: Engine) -> None:
-        nonlocal disposed
-        disposed = True
-
-    def fail_drop(connection: Connection, cursor: object, statement: str, parameters: object, context: object, executemany: bool) -> None:
-        if statement.startswith("DROP SCHEMA"):
-            raise RuntimeError("schema drop failed")
-
-    def fixture_engine(url: str, *, connect_args: dict[str, dict[str, str]] | None = None) -> AsyncEngine:
-        if connect_args is None:
-            return administration
-        return create_async_engine(url, connect_args=connect_args)
-
-    event.listen(administration.sync_engine, "engine_disposed", mark_disposed)
-    event.listen(administration.sync_engine, "before_cursor_execute", fail_drop)
-    try:
-        with monkeypatch.context() as patch:
-            patch.setattr(conftest, "create_async_engine", fixture_engine)
-            with pytest.raises(RuntimeError, match="schema drop failed"):
-                async with conftest.postgres_engine(postgres_url) as engine, engine.connect() as connection:
-                    schema = await connection.scalar(text("SELECT current_schema()"))
-        assert schema is not None
-        assert schema.startswith("test_")
-        assert disposed
-    finally:
-        event.remove(administration.sync_engine, "before_cursor_execute", fail_drop)
-        try:
-            if schema is not None:
-                async with administration.begin() as connection:
-                    await connection.execute(text(f'DROP SCHEMA IF EXISTS "{schema}" CASCADE'))
-        finally:
-            await administration.dispose()

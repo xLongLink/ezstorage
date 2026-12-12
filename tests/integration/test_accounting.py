@@ -227,6 +227,8 @@ async def test_ledger_isolation(session: AsyncSession) -> None:
     original = await accounting.post(helpers.sale(accounts))
     foreign_entry = await other.post(helpers.sale(foreign))
     before = await accounting.trial_balance(END)
+    with pytest.raises(exceptions.AccountingError, match="belong to this ledger"):
+        await other.balance(before[0].account)
     for duplicate in (schemas.AccountConfig(code="Cash"), schemas.AccountConfig(id=accounts["Cash"], code="Duplicate")):
         with pytest.raises(IntegrityError):
             await accounting.create_account(duplicate)
@@ -256,6 +258,7 @@ async def test_large_aggregate_reports_and_corrections_ignore_decimal_context(se
         second = await accounting.post(request.model_copy(update={"key": "large:second"}))
         trial = await accounting.trial_balance(END)
         assert trial[0].debit == trial[1].credit == Decimal("180000000000000000.00")
+        assert await accounting.balance(trial[0].account) == Decimal("180000000000000000.00")
         assert trial[0].credit == trial[1].debit == 0
         assert {row.net for row in trial} == {Decimal("180000000000000000.00"), Decimal("-180000000000000000.00")}
         for entry in (first, second):

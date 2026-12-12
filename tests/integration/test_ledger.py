@@ -94,6 +94,8 @@ async def test_foreign_cost_centers(session: AsyncSession) -> None:
     entry = await books.post(request)
     selection = schemas.ReportFilter(cost_center="A")
     assert await books.journal(selection) == (entry,)
+    assert not await books.journal(schemas.ReportFilter(cost_center="C"))
+    assert [row.net for row in await books.trial_balance(selection)] == [0, 90]
     assert await books.balance(expense, selection) == 90
     assert await books.balance(expense) == 135
     assert await books.balance(bank, selection) == 0

@@ -28,7 +28,6 @@ All operations require an active outer transaction.
 | `journal(filters: ReportFilter = ...)` | `tuple[Entry, ...]` | Read whole entries, optionally by date range. |
 | `trial_balance(filters: ReportFilter = ...)` | `tuple[Balance, ...]` | Read account movements, optionally by date range. |
 
-The schema-based `post()` and `create_account()` calls remain supported.
 `transfer()` accepts the account results returned by `create_account()` as
 `debit` and `credit`; it creates equal positive and negative postings.
 See [ledgers and accounts](./ledger.md) for account metadata and further APIs.
@@ -36,7 +35,8 @@ See [ledgers and accounts](./ledger.md) for account metadata and further APIs.
 ## Schemas
 
 Public schemas are immutable and reject unknown fields.
-Input text is stripped, except `Entry.actor`, which preserves the stored identity.
+Input text is stripped, except `Entry.actor` and `ClosedPeriod.actor`, which
+preserve the stored identity.
 
 | Type | Fields |
 | --- | --- |
