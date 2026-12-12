@@ -3,7 +3,7 @@ from typing import cast
 from sqlalchemy import event
 from sqlalchemy.pool import ConnectionPoolEntry
 from sqlalchemy.engine import URL, Connection
-from ezstorage.exceptions import AccountingError
+from ezstorages.exceptions import AccountingError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine
 from sqlalchemy.dialects.sqlite.aiosqlite import AsyncAdapt_aiosqlite_connection
 

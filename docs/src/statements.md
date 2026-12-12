@@ -12,7 +12,7 @@
 Equipment costs cash but remains an asset. Only rent reduces this month's profit.
 
 ::: details How report functions handle data and precision
-`ezstorage.reports` calculates results from the records you supply. It does
+`ezstorages.reports` calculates results from the records you supply. It does
 not access the database. Mixed ledgers and duplicate account or entry IDs are rejected.
 
 Amounts use exact base-currency minor units, then return `Decimal`. Calculations
@@ -34,7 +34,7 @@ Use [two date ranges](./reports#date-ranges) inside one ledger transaction.
 
 ```python
 from datetime import date
-from ezstorage import reports, schemas
+from ezstorages import reports, schemas
 
 period = schemas.ReportFilter(start=date(2026, 1, 1), end=date(2026, 1, 31))
 through_end = schemas.ReportFilter(end=period.end)

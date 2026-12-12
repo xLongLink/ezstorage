@@ -1,6 +1,6 @@
-# ezstorage
+# EZstorages
 
-ezstorage is an asynchronous double-entry accounting library for Python 3.12+.
+EZstorages is an asynchronous double-entry accounting library for Python 3.12+.
 A [LongLink Solution](https://longlink.dev) can give each building, project, or
 company an independent ledger. The same library works outside LongLink.
 

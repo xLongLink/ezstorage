@@ -1,8 +1,8 @@
 from rich import box
 from uuid import UUID
 from decimal import Decimal
-from ezstorage import money, reports, schemas
 from rich.text import Text
+from ezstorages import money, reports, schemas
 from rich.table import Table
 from rich.console import Console
 from collections.abc import Mapping, Iterable

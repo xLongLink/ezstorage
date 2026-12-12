@@ -23,7 +23,7 @@
 
 ```python
 from datetime import date
-from ezstorage import schemas
+from ezstorages import schemas
 
 filters = schemas.ReportFilter(start=date(2026, 1, 1), end=date(2026, 1, 31))
 closing = schemas.ReportFilter(end=filters.end)

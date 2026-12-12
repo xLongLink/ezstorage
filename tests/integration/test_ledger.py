@@ -2,7 +2,7 @@ import pytest
 from uuid import uuid4
 from decimal import Decimal
 from datetime import date
-from ezstorage import Accounting, console, reports, schemas, exceptions, calculations
+from ezstorages import Accounting, console, reports, schemas, exceptions, calculations
 from sqlalchemy.ext.asyncio import AsyncSession
 
 JAN = date(2026, 1, 1)

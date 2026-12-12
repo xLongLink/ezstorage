@@ -2,8 +2,8 @@ import pytest
 from uuid import uuid4
 from decimal import Decimal, localcontext
 from datetime import date
-from ezstorage import money, calculations
-from ezstorage.exceptions import AccountingError
+from ezstorages import money, calculations
+from ezstorages.exceptions import AccountingError
 
 
 @pytest.mark.parametrize(

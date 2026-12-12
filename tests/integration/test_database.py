@@ -3,7 +3,7 @@ from uuid import uuid4
 from tests import helpers
 from pathlib import Path
 from datetime import UTC
-from ezstorage import Accounting, models, exceptions
+from ezstorages import Accounting, models, exceptions
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine

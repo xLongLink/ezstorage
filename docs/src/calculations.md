@@ -20,7 +20,7 @@ fractions and round half-cent ties away from zero.
 
 ```python
 from datetime import date
-from ezstorage import calculations
+from ezstorages import calculations
 
 exclusive = calculations.calculate_tax("100.00", "0.20")
 inclusive = calculations.calculate_tax("120.00", "0.20", inclusive=True)
@@ -90,7 +90,7 @@ The last charge absorbs the extra cent.
 ::: details Post the charges on your own dates
 
 ```python
-from ezstorage import schemas
+from ezstorages import schemas
 
 for period, (posting_date, charge) in enumerate(
     zip(period_dates, charges, strict=True), start=1

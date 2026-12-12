@@ -48,7 +48,7 @@ await accounting.transfer(
 
 ```python
 from datetime import date
-from ezstorage import schemas
+from ezstorages import schemas
 
 journal = schemas.Journal(
     date=date(2026, 1, 15),

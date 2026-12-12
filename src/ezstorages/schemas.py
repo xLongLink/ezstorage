@@ -5,7 +5,7 @@ from typing import Literal, Annotated
 from decimal import Decimal
 from datetime import UTC, date, datetime
 from pydantic import Field, BaseModel, ConfigDict, AfterValidator, BeforeValidator, StringConstraints, model_validator
-from ezstorage import money
+from ezstorages import money
 
 Text = Annotated[str, Field(min_length=1, max_length=255)]
 Currency = Annotated[str, Field(pattern=r"^[A-Z]{3}$")]

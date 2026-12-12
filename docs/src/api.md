@@ -1,7 +1,7 @@
 # API reference
 
 ```python
-from ezstorage import Accounting, exceptions, models, money, schemas
+from ezstorages import Accounting, exceptions, models, money, schemas
 ```
 
 ## Accounting
@@ -99,7 +99,7 @@ Pydantic and SQLAlchemy errors are not wrapped.
 `models.Base.metadata` is the supported integration point for migrations.
 Persistence classes and service internals are not extension APIs.
 
-`ezstorage.database.create_engine(url, **options)` creates a SQLAlchemy async
+`ezstorages.database.create_engine(url, **options)` creates a SQLAlchemy async
 engine with SQLite foreign-key enforcement and explicit write transactions.
 Use it for standalone examples; see [database setup](./database.md) when reusing
 a host engine.

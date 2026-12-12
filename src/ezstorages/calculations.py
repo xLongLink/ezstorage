@@ -1,10 +1,10 @@
 from uuid import UUID
 from decimal import Decimal
 from datetime import date
-from ezstorage import money, schemas
 from fractions import Fraction
+from ezstorages import money, schemas
 from dataclasses import dataclass
-from ezstorage.exceptions import AccountingError
+from ezstorages.exceptions import AccountingError
 
 type DecimalInput = Decimal | str | int
 

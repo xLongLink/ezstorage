@@ -3,13 +3,13 @@
 Install the optional Rich dependency:
 
 ```sh
-pip install 'EZstorages[console]>=0.1.0'
+pip install 'ezstorages[console]>=0.1.1'
 ```
 
 ## Journal and trial balance
 
 ```python
-from ezstorage import console
+from ezstorages import console
 
 balances = await accounting.trial_balance()
 console.trial_balance(balances)
@@ -69,7 +69,7 @@ Pass a [financial statement](./statements) directly to `console.statement`.
 It displays the calculated totals and flags unclassified accounts or cash flows.
 
 ```python
-from ezstorage import reports
+from ezstorages import reports
 
 console.statement(reports.balance_sheet(balances))
 console.statement(reports.income_statement(balances))

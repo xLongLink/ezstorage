@@ -27,7 +27,7 @@ Record a CHF 1,000 deposit in a temporary SQLite database.
 In the download folder, run with Python 3.12+:
 
 ```sh
-python -m pip install "EZstorages>=0.1.0"
+python -m pip install "ezstorages>=0.1.1"
 python deposit.py
 ```
 

@@ -1,6 +1,6 @@
 from typing import cast
 from decimal import Decimal, InvalidOperation
-from ezstorage.exceptions import AccountingError
+from ezstorages.exceptions import AccountingError
 
 MAX_UNITS = 9_000_000_000_000_000_000
 

@@ -2,7 +2,7 @@ import pytest
 from uuid import uuid4
 from datetime import date
 from pydantic import ValidationError
-from ezstorage import Accounting, schemas
+from ezstorages import Accounting, schemas
 from sqlalchemy.ext.asyncio import AsyncSession
 
 

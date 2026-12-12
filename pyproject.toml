@@ -3,8 +3,8 @@ requires = ["hatchling>=1.27,<2"]
 build-backend = "hatchling.build"
 
 [project]
-name = "EZstorages"
-version = "0.1.0"
+name = "ezstorages"
+version = "0.1.1"
 description = "An embeddable asynchronous double-entry accounting engine."
 readme = "README.md"
 requires-python = ">=3.12"
@@ -39,10 +39,10 @@ dev = [
 ]
 
 [tool.hatch.build.targets.sdist]
-include = ["/src/ezstorage", "/tests"]
+include = ["/src/ezstorages", "/tests"]
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/ezstorage"]
+packages = ["src/ezstorages"]
 
 [tool.ruff]
 target-version = "py312"

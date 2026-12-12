@@ -4,7 +4,7 @@ from uuid import uuid4
 from tests import helpers
 from decimal import Decimal, localcontext
 from datetime import date
-from ezstorage import Accounting, models, schemas, exceptions
+from ezstorages import Accounting, models, schemas, exceptions
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession

@@ -5,7 +5,7 @@ import subprocess
 from uuid import uuid4
 from decimal import Decimal, localcontext
 from datetime import UTC, date, datetime
-from ezstorage import console, schemas
+from ezstorages import console, schemas
 from rich.console import Console
 from collections.abc import Callable
 
@@ -140,5 +140,5 @@ def test_fractional_minor_units_are_not_silently_rounded() -> None:
 
 def test_core_import_does_not_require_rich() -> None:
     """Keep the accounting engine usable when the console extra is absent."""
-    script = "import sys; sys.modules['rich'] = None; from ezstorage import Accounting, schemas"
+    script = "import sys; sys.modules['rich'] = None; from ezstorages import Accounting, schemas"
     subprocess.run([sys.executable, "-c", script], check=True)

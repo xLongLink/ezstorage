@@ -29,7 +29,7 @@ SQLite uses the asynchronous `aiosqlite` driver. Use the supplied engine factory
 to enable foreign keys and safe outer transactions:
 
 ```python
-from ezstorage.database import create_engine
+from ezstorages.database import create_engine
 
 engine = create_engine("sqlite+aiosqlite:///./accounting.db")
 ```
@@ -75,7 +75,7 @@ runs; `sqlite+aiosqlite:///:memory:` is transient and tied to connection lifetim
 In your Alembic `env.py`:
 
 ```python
-from ezstorage import models
+from ezstorages import models
 
 target_metadata = models.Base.metadata
 ```
@@ -97,7 +97,7 @@ does not upgrade existing tables. The existing `bh_` table names remain unchange
 ## Session ownership
 
 ```python
-from ezstorage import Accounting
+from ezstorages import Accounting
 
 async with session.begin():
     accounting = Accounting(session, authorized_ledger_id, actor="user:42")
@@ -135,7 +135,7 @@ may read `authorized_ledger_id`:
 from uuid import UUID
 from fastapi import HTTPException
 from longlink import Context
-from ezstorage import Accounting, schemas
+from ezstorages import Accounting, schemas
 
 
 async def read_balances(
@@ -164,7 +164,7 @@ Include both metadata collections in the Solution's Alembic configuration:
 
 ```python
 from sqlmodel import SQLModel
-from ezstorage import models
+from ezstorages import models
 
 target_metadata = [SQLModel.metadata, models.Base.metadata]
 ```

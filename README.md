@@ -23,15 +23,17 @@ are included. Version 0.1.0 introduces the accounting API and replaces the
 storage handler from 0.0.x.
 
 ```sh
-python -m pip install EZstorages
+python -m pip install "ezstorages>=0.1.1"
 ```
+
+Upgrading from 0.1.0? Change `from ezstorage` to `from ezstorages`.
 
 ```python
 import asyncio
 from datetime import date
 from uuid import uuid4
 from sqlalchemy.ext.asyncio import AsyncSession
-from ezstorage import Accounting, database, models, reports
+from ezstorages import Accounting, database, models, reports
 
 
 async def main():
@@ -64,7 +66,7 @@ currency; all entries balance in the ledger's base currency. See
 [calculations](docs/src/calculations.md), [periods and corrections](docs/src/ledger.md),
 [financial reports](docs/src/statements.md), and [console output](docs/src/console.md).
 
-Use `ezstorage.models.Base.metadata` as your Alembic `target_metadata`.
+Use `ezstorages.models.Base.metadata` as your Alembic `target_metadata`.
 Alembic accepts a sequence of metadata objects when including host tables.
 Your project generates, reviews, stores, and applies its own migrations.
 EZstorages ships no migration revisions and never changes the schema at runtime.

@@ -27,7 +27,7 @@ Authorize access first. Create each ledger once and save its ID.
 ```python
 from datetime import date
 from uuid import uuid4
-from ezstorage import Accounting, schemas
+from ezstorages import Accounting, schemas
 
 ledger_id = uuid4()
 accounting = Accounting(session, ledger_id, actor="user:42")

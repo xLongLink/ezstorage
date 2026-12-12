@@ -2,10 +2,10 @@ from uuid import UUID
 from typing import Literal
 from decimal import Decimal
 from datetime import date
-from ezstorage import money, schemas
+from ezstorages import money, schemas
 from dataclasses import field, dataclass
 from collections.abc import Mapping, Iterable, Sequence
-from ezstorage.money import total_units
+from ezstorages.money import total_units
 
 CashFlowActivity = Literal["operating", "investing", "financing", "unclassified"]
 
