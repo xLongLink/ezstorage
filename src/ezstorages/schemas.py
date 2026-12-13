@@ -33,7 +33,7 @@ class AccountConfig(Schema):
 class Account(AccountConfig):
     """Expose account ownership."""
 
-    ledger_id: UUID
+    source_id: UUID
 
 
 class Posting(Schema):
@@ -88,7 +88,7 @@ class Entry(Journal):
     """Expose a posted journal without persistence-model access."""
 
     id: UUID
-    ledger_id: UUID
+    source_id: UUID
     reversal_of: UUID | None = None
     recorded_at: RecordedAt
     actor: Actor

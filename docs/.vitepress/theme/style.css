@@ -46,8 +46,20 @@
 .vp-doc :not(h1, h2, h3) + h2 { margin-top: 72px }
 .vp-doc :not(h1, h2, h3) + h3 { margin-top: 56px }
 .vp-doc :not(h1, h2, h3) + h4 { margin-top: 48px }
-.vp-doc h5 { margin-top: 32px; font-size: 17px; line-height: 1.5 }
-.vp-doc :is(h3, h4, h5) { text-wrap: pretty }
+.vp-doc :is(h3, h4) { text-wrap: pretty }
+.vp-doc .concept ~ h2 { margin-top: 44px }
+.vp-doc .concept ~ h3 { margin-top: 32px }
+.vp-doc .concept ~ ul { list-style: none; padding: 0 }
+.vp-doc .concept ~ ul li { padding: 8px 0; line-height: 1.55; margin: 0 }
+.vp-doc .concept ~ ul li + li { border-top: 1px solid var(--vp-c-divider) }
+.vp-doc .concept ~ ul li strong:first-child { font-variant-numeric: tabular-nums }
+.vp-doc .concept ~ details { margin: 12px 0; padding: 10px 16px }
+.vp-doc .concept ~ details summary { margin: 0; font-size: 15px }
+.vp-doc .concept ~ details[open] summary { margin-bottom: 12px }
+.vp-doc .concept ~ :is(p, ul) [id] { scroll-margin-top: 130px }
+@media (max-width: 420px) {
+    .vp-doc .concept ~ svg.lesson { width: calc(100% + 32px); margin-inline: -16px }
+}
 .vp-doc p { font-size: 17px; line-height: 1.75 }
 .vp-doc .custom-block.warning { border-inline-start: 5px solid #eab308; background: #fef3c7; color: #713f12 }
 .dark .vp-doc .custom-block.warning { background: #422d0a; color: #fef3c7 }

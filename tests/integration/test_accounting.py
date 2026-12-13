@@ -4,7 +4,7 @@ from uuid import uuid4
 from tests import helpers
 from decimal import Decimal, localcontext
 from datetime import date
-from ezstorages import Accounting, models, schemas, exceptions
+from ezstorages import Accounting, models, reports, schemas, database, exceptions
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
@@ -12,25 +12,23 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 END = schemas.ReportFilter(end=date(2026, 12, 31))
 
 
-async def test_missing_ledger_rejections_preserve_the_host_transaction(session: AsyncSession) -> None:
-    """Reject missing scopes without damaging another ledger or preventing recovery."""
-    accounting, accounts = await helpers.setup(session)
-    original = await accounting.post(helpers.sale(accounts))
-    missing = Accounting(session, uuid4(), actor="test:accountant")
+async def test_uninitialized_database_preserves_the_host_transaction(session: AsyncSession) -> None:
+    """Reject reads and writes until initialization succeeds."""
+    accounts = {"Cash": uuid4(), "Sales": uuid4()}
+    missing = Accounting(session, actor="test:accountant")
     for report in (missing.journal, missing.trial_balance):
-        with pytest.raises(exceptions.AccountingError, match="Ledger not found"):
+        with pytest.raises(exceptions.AccountingError, match="not initialized"):
             await report(END)
         assert session.in_transaction()
-    with pytest.raises(exceptions.AccountingError, match="Ledger not found"):
+    with pytest.raises(exceptions.AccountingError, match="not initialized"):
         await missing.create_account(schemas.AccountConfig(code="Cash"))
     assert session.in_transaction()
-    with pytest.raises(exceptions.AccountingError, match="Ledger not found"):
+    with pytest.raises(exceptions.AccountingError, match="not initialized"):
         await missing.post(helpers.sale(accounts))
     assert session.in_transaction()
-    assert await accounting.journal(END) == (original,)
-    await missing.create_ledger()
+    await missing.initialize()
     account = await missing.create_account(schemas.AccountConfig(code="Cash"))
-    assert account.ledger_id == missing.ledger_id
+    assert await missing.chart() == (account,)
     assert await missing.journal(END) == ()
 
 
@@ -38,7 +36,7 @@ async def test_maximum_length_actor_survives_posting_and_retry(session: AsyncSes
     """Preserve the full accepted actor identity through persistence and idempotency."""
     accounting, accounts = await helpers.setup(session)
     actor = "a" * 255
-    accounting = Accounting(session, accounting.ledger_id, actor=actor)
+    accounting = Accounting(session, actor=actor)
     request = helpers.sale(accounts)
     entry = await accounting.post(request)
     assert entry.actor == actor
@@ -46,12 +44,15 @@ async def test_maximum_length_actor_survives_posting_and_retry(session: AsyncSes
     assert await accounting.post(request) == entry
 
 
-async def test_duplicate_ledger_creation_preserves_existing_work(session: AsyncSession) -> None:
-    """Recover from duplicate ledger creation without losing posted entries."""
+async def test_singleton_settings_preserve_existing_work(session: AsyncSession) -> None:
+    """Reject reinitialization and attempts to bypass the singleton key."""
     accounting, accounts = await helpers.setup(session)
     original = await accounting.post(helpers.sale(accounts))
     with pytest.raises(IntegrityError):
-        await accounting.create_ledger()
+        await Accounting(session, actor="another").initialize(currency="EUR")
+    with pytest.raises(IntegrityError):
+        async with session.begin_nested():
+            session.add(models.Settings(singleton=2, currency="EUR"))
     assert session.in_transaction()
     assert await accounting.journal(END) == (original,)
     recovered = await accounting.post(helpers.sale(accounts, key="recovered"))
@@ -72,7 +73,7 @@ async def test_accounting_with_autoflush_disabled(engine: AsyncEngine) -> None:
         assert cash.debit == sales.credit == Decimal("10.01")
         assert cash.credit == sales.debit == 0
     async with AsyncSession(engine, autoflush=False) as session, session.begin():
-        accounting = Accounting(session, entry.ledger_id, actor="test:accountant")
+        accounting = Accounting(session, actor="test:accountant")
         assert await accounting.journal(END) == (entry,)
         assert await accounting.post(request) == entry
 
@@ -171,10 +172,10 @@ async def test_rejections_and_retries_preserve_the_transaction(session: AsyncSes
     ):
         with pytest.raises(exceptions.IdempotencyError):
             await accounting.post(request.model_copy(update=changes))
-    other_actor = Accounting(session, accounting.ledger_id, actor="other")
+    other_actor = Accounting(session, actor="other")
     with pytest.raises(exceptions.IdempotencyError):
         await other_actor.post(request)
-    padded_actor = Accounting(session, accounting.ledger_id, actor=" other ")
+    padded_actor = Accounting(session, actor=" other ")
     padded_request = request.model_copy(update={"key": "padded-actor"})
     padded_entry = await padded_actor.post(padded_request)
     assert padded_entry.actor == " other "
@@ -220,15 +221,40 @@ async def test_repeated_accounts_keep_journal_order_and_gross_movements(session:
     assert (bank_balance.debit, bank_balance.credit, bank_balance.net) == (0, 30, -30)
 
 
-async def test_ledger_isolation(session: AsyncSession) -> None:
-    """Reject foreign or missing accounts and keep reports scoped to their ledger."""
+async def test_database_isolation(session: AsyncSession) -> None:
+    """Reuse codes and keys independently without mixing accounts, locks or reports."""
     accounting, accounts = await helpers.setup(session)
-    other, foreign = await helpers.setup(session)
     original = await accounting.post(helpers.sale(accounts))
-    foreign_entry = await other.post(helpers.sale(foreign))
     before = await accounting.trial_balance(END)
-    with pytest.raises(exceptions.AccountingError, match="belong to this ledger"):
-        await other.balance(before[0].account)
+    engine = database.create_engine("sqlite+aiosqlite:///:memory:")
+    try:
+        async with engine.begin() as connection:
+            await connection.run_sync(models.Base.metadata.create_all)
+        async with AsyncSession(engine) as second, second.begin():
+            other, foreign = await helpers.setup(second)
+            foreign_entry = await other.post(helpers.sale(foreign, amount="50"))
+            foreign_trial = await other.trial_balance()
+            shared_id = await other.create_account(schemas.AccountConfig(id=accounts["Cash"], code="Bank"))
+            with pytest.raises(exceptions.AccountingError, match="belong to this ledger"):
+                await accounting.transfer(
+                    debit=shared_id,
+                    credit=before[1].account,
+                    amount="10.01",
+                    date=original.date,
+                    key=original.key,
+                    description=original.description,
+                )
+            await other.close_period(original.date, original.date)
+            with pytest.raises(exceptions.AccountingError, match="belong to this ledger"):
+                await other.balance(before[0].account)
+            with pytest.raises(exceptions.AccountingError, match="not found"):
+                await other.reverse(original.id, date=original.date, key="undo", description="Wrong database")
+            assert foreign_trial[0].net == Decimal("50.00")
+            assert await other.journal() == (foreign_entry,)
+            with pytest.raises(ValueError, match="one ledger"):
+                reports.balance_sheet(before + foreign_trial)
+    finally:
+        await engine.dispose()
     for duplicate in (schemas.AccountConfig(code="Cash"), schemas.AccountConfig(id=accounts["Cash"], code="Duplicate")):
         with pytest.raises(IntegrityError):
             await accounting.create_account(duplicate)
@@ -241,9 +267,7 @@ async def test_ledger_isolation(session: AsyncSession) -> None:
         assert session.in_transaction()
     assert await accounting.trial_balance(END) == before
     assert await accounting.journal(END) == (original,)
-    assert await other.journal(END) == (foreign_entry,)
     assert {row.account.id for row in before} == set(accounts.values())
-    assert {row.account.id for row in await other.trial_balance(END)} == set(foreign.values())
     recovered = await accounting.post(request)
     assert {entry.id for entry in await accounting.journal(END)} == {original.id, recovered.id}
 

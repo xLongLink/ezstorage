@@ -1,5 +1,4 @@
 import asyncio
-from uuid import uuid4
 from datetime import date
 from ezstorage import models
 from ezstorage.asyncio import Accounting, database
@@ -14,8 +13,8 @@ async def main() -> None:
             await connection.run_sync(models.Base.metadata.create_all)
 
         async with AsyncSession(engine) as session, session.begin():
-            accounting = Accounting(session, uuid4(), actor="owner")
-            await accounting.create_ledger(currency="CHF")
+            accounting = Accounting(session, actor="owner")
+            await accounting.initialize(currency="CHF")
             bank = await accounting.create_account(code="bank", kind="cash")
             capital = await accounting.create_account(code="capital", kind="equity")
 

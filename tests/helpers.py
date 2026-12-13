@@ -1,4 +1,4 @@
-from uuid import UUID, uuid4
+from uuid import UUID
 from decimal import Decimal
 from datetime import date
 from ezstorages import Accounting, schemas
@@ -12,8 +12,8 @@ async def setup(session: AsyncSession) -> tuple[Accounting, dict[str, UUID]]:
         The bound accounting service and account IDs keyed by code.
 
     """
-    accounting = Accounting(session, uuid4(), actor="test:accountant")
-    await accounting.create_ledger()
+    accounting = Accounting(session, actor="test:accountant")
+    await accounting.initialize()
     accounts = {}
     for code in ("Cash", "Sales"):
         account = await accounting.create_account(code=code)

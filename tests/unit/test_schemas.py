@@ -1,5 +1,4 @@
 import pytest
-from uuid import uuid4
 from datetime import date
 from pydantic import ValidationError
 from ezstorages import Accounting, schemas
@@ -10,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 def test_invalid_actor_identity(actor: str) -> None:
     """Reject empty, whitespace-only, and oversized audit identities."""
     with pytest.raises(ValueError, match="Actor must contain"):
-        Accounting(AsyncSession(), uuid4(), actor=actor)
+        Accounting(AsyncSession(), actor=actor)
 
 
 def test_report_range_rejects_inversion_but_includes_equal_dates() -> None:

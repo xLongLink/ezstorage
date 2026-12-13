@@ -1,8 +1,8 @@
 # Other operating expenses, depreciations and value adjustments, financial result
 
-The shop needs a showroom before it can sell a chair. How much of the rent should it record if it sells nothing this month?
+What does the shop owe for a month in the showroom if it sells nothing?
 
-**Operating expenses** are costs of running the business. Unlike the [purchase cost of a chair held for resale](./cost-of-materials), showroom rent pays for the use of space over time. The shop records a full month’s rent when it has used the space for that month, regardless of sales.
+**Operating expenses** cover running the business. Unlike [chairs held for resale](./cost-of-materials), rent becomes an expense as the shop uses the space, regardless of sales.
 
 <Concept src="/operating-expenses.webp" alt="Shop keys, a rental agreement and an electricity bill sit on the counter of a lit showroom full of unsold furniture.">
   Even if no chairs sell this month, the shop still incurs <strong>rent and electricity expenses</strong> for the showroom.
@@ -10,13 +10,9 @@ The shop needs a showroom before it can sell a chair. How much of the rent shoul
 
 ## Accounts in this class
 
-### 6000 Rent and associated expenses
+- **6000 Rent and associated expenses** — Charge the showroom’s full January rent to January.
 
-#### Debits and credits
-
-To decide which account to debit, first identify what changed. The shop used CHF 120 worth of space and paid the landlord from Bank. The expense increased while a cash asset decreased.
-
-Debits increase expense and asset accounts. Credits decrease them. The shop therefore debits Rent (+120) and credits Bank (−120). The diagram shows which side **increases** each type of account. To record a decrease, use the opposite side.
+Paying CHF 120 increases Rent (debit) and decreases Bank (credit). The diagram shows which side increases each account type. Use the opposite side for decreases.
 
 <svg class="lesson" viewBox="0 0 420 168" role="img" aria-label="Debits increase assets and expenses. Credits increase liabilities, equity and income.">
   <rect class="debit-box" x="12" y="12" width="192" height="144" rx="10"/>
@@ -39,15 +35,11 @@ bank_credit = -120
 print(rent_debit + bank_credit)  # 0
 ```
 
-#### Chart of accounts
-
-A **chart of accounts** is the list of accounts available for recording transactions. The shop uses the short names Bank and Rent for [Cash at bank (incl. Postfinance)](./assets#cash-and-cash-equivalents) and **Rent and associated expenses**.
-
-Give each account a unique text code. Use `cash` for the bank so payments appear in the cash flow statement.
-
-<Flow :steps="[['Cash', 'Bank', 'bank'], ['Expense', 'Rent', 'bill']]" operators="+" />
+The **chart of accounts** lists available accounts. Use `cash` for [Bank](./assets#cash-and-cash-equivalents) so payments appear in the cash flow statement.
 
 <!--@include: ../examples/start.md-->
+
+::: details Python: Create Bank and Rent
 
 ```python
 from ezstorage import schemas
@@ -58,30 +50,15 @@ rent = await accounting.create_account(rent_config)
 for account in await accounting.chart():
     print(account.name)  # Bank, then Rent
 ```
+:::
 
-`create_account()` accepts fields directly or an `AccountConfig` you can reuse across ledgers. Both forms return an `Account` linked to this ledger. Use a unique code of 1–255 characters.
+`create_account()` accepts fields or a reusable `AccountConfig`. Both return an account in this ledger. Codes must be unique and 1–255 characters long.
 
-#### Cost centers
+<strong id="cost-centers">Cost centers</strong> track costs within the same [set of books](./assets). Both wings of Building A share one Rent account. Tag this payment `east` to see the east wing’s share.
 
-The Rent account tells us what the shop paid for. To find out which part of the business used the space, add a **cost center**, a label that groups postings by department, location or project.
+<Equation :terms="[['Ledger', 'Building A'], ['Account', 'Rent'], ['East wing', 'CHF 120']]" operators="→→" />
 
-In this example each building has a separate ledger. Within a building, the east and west wings share the same Rent account. Tag the CHF 120 payment with `east` so the shop can report the east wing’s rent without creating another account.
-
-<svg class="lesson" viewBox="0 0 420 200" role="img" aria-label="Buildings A and B have separate ledgers. Each ledger has its own east and west wing cost centers.">
-  <g text-anchor="middle">
-    <g id="building">
-      <path d="M76 75V21H119V75M119 40H138V75M60 75H152" fill="none" stroke="currentColor" stroke-width="2"/>
-      <path d="M84 32H92M102 32H110M84 44H92M102 44H110M84 56H92M102 56H110M125 51H132M125 62H132" stroke="currentColor" stroke-width="5"/>
-      <path fill="none" stroke="currentColor" stroke-dasharray="4 4" d="M106 117V138H60V151M106 138H152V151"/>
-      <text x="60" y="177">East</text><text x="152" y="177">West</text>
-    </g>
-    <use href="#building" x="208"/>
-    <path class="trace" d="M210 16V184"/>
-    <rect class="debit-box" x="20" y="82" width="172" height="35" rx="7"/>
-    <rect class="credit-box" x="228" y="82" width="172" height="35" rx="7"/>
-    <text x="106" y="105">Ledger A</text><text x="314" y="105">Ledger B</text>
-  </g>
-</svg>
+::: details Python: Post and filter the east wing’s rent
 
 ```python
 await accounting.transfer(
@@ -96,66 +73,31 @@ await accounting.transfer(
 east = schemas.ReportFilter(cost_center="east")
 print(await accounting.balance(rent, east))  # 120.00
 ```
+:::
 
-The filtered balance includes only postings tagged `east`. By contrast, `journal(east)` returns each matching entry in full, so you can inspect both sides even when other postings in the entry have different tags.
+The filtered balance counts only `east` postings. `journal(east)` returns each matching entry in full.
 
-### 6100 Maintenance and repair expenses, replacement of movable tangible assets
+- **6100 Maintenance and repair expenses, replacement of movable tangible assets** — A CHF 45 belt restores a saw. Assess a capacity upgrade separately as a possible asset.
+- **6105 Leasing expense for movable tangible assets** — Distinguish saw rental from financing an asset through a [lease liability](./liabilities-and-equity#current-borrowing).
+- **6200 Vehicle and transportation expenses** — Fuel: 10 litres × CHF 1.80 = CHF 18.
+- **6260 Leasing expense and rental of vehicles** — Van hire of CHF 90 plus fuel brings the day’s transport cost to CHF 108.
+- **6300 Insurance expense** — A CHF 360 quarterly premium costs CHF 120 per equal month. The rest stays [prepaid](./assets#prepayments).
+- <strong id="energy-and-disposal">6400 Energy and disposal expenses</strong> — [Record January electricity](./liabilities-and-equity#record-an-unpaid-bill) in January even if paid in February.
+- **6500 Administrative expense** — Postage for invoices, distinct from delivering furniture.
+- **6570 IT and computing expenses, including leasing** — A subscription buys monthly access. A computer may be [equipment](./assets#straight-line-depreciation).
+- **6600 Advertising expense** — A January newspaper advert costs CHF 80 in January, even if billed later.
+- **6700 Other operational expense** — Ordinary costs without a more specific account, such as association dues.
+- **6800 Depreciation and value adjustments on capital assets items** — The [tool’s](./assets#straight-line-depreciation) March charge is CHF 33.33 here. Account 1519 accumulates the credits.
+- **6900 Financial expense** — Of a CHF 105 loan payment, CHF 100 reduces the debt. Only CHF 5 is interest expense.
+- **6950 Financial income** — The shop earns CHF 8 on a deposit in the same month.
 
-Replacing a worn belt for CHF 45 restores a saw to its previous condition. A major upgrade that increases production capacity for several years requires a separate assessment of whether to record an asset.
-
-### 6105 Leasing expense for movable tangible assets
-
-A monthly fee for using a rented saw can be a leasing expense. If the agreement instead finances an asset recognized by the shop, distinguish repayment of the [lease liability](./liabilities-and-equity#current-borrowing) from interest.
-
-### 6200 Vehicle and transportation expenses
-
-Fuel and transport charges measure the cost of moving furniture. If a delivery route uses 10 litres of fuel at CHF 1.80 per litre, the fuel cost is CHF 18, regardless of the fee charged to the customer.
-
-### 6260 Leasing expense and rental of vehicles
-
-Hiring a van for CHF 90 gives the shop access to the vehicle. Keep this rental charge separate from the CHF 18 of fuel. Together they cost CHF 108 for the day.
-
-### 6300 Insurance expense
-
-Insurance expense measures coverage used during the period. Of a CHF 360 premium covering three equal months, CHF 120 belongs to each month. The unused portion remains a [prepaid expense](./assets#prepayments).
-
-### 6400 Energy and disposal expenses {#energy-and-disposal}
-
-The showroom consumes electricity even when no furniture is produced. For a CHF 20 January bill paid in February, [record the expense and payable](./liabilities-and-equity#record-an-unpaid-bill) in January. The February payment settles the debt.
-
-### 6500 Administrative expense
-
-Postage and office supplies support administration. Separating them from delivery costs lets the shop distinguish mailing an invoice from transporting the furniture.
-
-### 6570 IT and computing expenses, including leasing
-
-A monthly software subscription pays for access during the month. Buying a computer for several years of use instead raises the question of [equipment and depreciation](./assets#straight-line-depreciation).
-
-### 6600 Advertising expense
-
-A newspaper runs an advertisement in January and invoices CHF 80 in February. The shop received the advertising service in January. The date of any resulting sale does not determine the expense period.
-
-### 6700 Other operational expense
-
-Use this account for ordinary operating costs without a more specific heading, such as a trade association fee. Check the purpose of the charge first so that recurring costs remain comparable.
-
-### 6800 Depreciation and value adjustments on capital assets items
-
-In the [tool example](./assets#straight-line-depreciation), the first month’s charge is CHF 33.33. This account shows the expense for the period. Account 1519 accumulates the credits that reduce the reported value of the equipment.
-
-### 6900 Financial expense
-
-A CHF 105 loan payment includes CHF 100 of principal and CHF 5 of interest. Only the CHF 5 cost of borrowing reduces profit. The other CHF 100 reduces the loan liability.
-
-### 6950 Financial income
-
-Interest earned on a deposit increases financial income. If the shop earns CHF 8 in the same month that it incurs CHF 5 of interest, the net financial result is CHF 3.
+<Equation :terms="[['Earned', '8'], ['Incurred', '5'], ['Net interest', '3']]" operators="−=" />
 
 ```python
 interest_earned, interest_incurred = 8, 5
 print(interest_earned - interest_incurred)  # 3
 ```
 
-This calculation uses positive amounts in francs for both inputs. The principal repayment does not enter the calculation.
+Use positive interest amounts in francs. Repaying principal does not affect profit.
 
 <!--@include: ../examples/end.md-->

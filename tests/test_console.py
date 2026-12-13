@@ -15,7 +15,7 @@ def test_journal_labels_metadata_signs_and_totals() -> None:
     cash_id, income_id = uuid4(), uuid4()
     entry = schemas.Entry(
         id=uuid4(),
-        ledger_id=uuid4(),
+        source_id=uuid4(),
         date=date(2026, 1, 2),
         description="[bold]Sale[/bold]",
         key="sale-1",
@@ -59,7 +59,7 @@ def test_journal_omits_unused_metadata_columns() -> None:
     """Leave optional columns out when no posting carries that metadata."""
     entry = schemas.Entry(
         id=uuid4(),
-        ledger_id=uuid4(),
+        source_id=uuid4(),
         date=date(2026, 1, 2),
         description="Sale",
         key="sale-1",
@@ -79,10 +79,10 @@ def test_journal_omits_unused_metadata_columns() -> None:
 
 def test_trial_balance_exact_totals_labels_and_signed_net() -> None:
     """Preserve large totals even under a low ambient Decimal precision."""
-    ledger_id = uuid4()
-    cash = schemas.Account(ledger_id=ledger_id, code="1000", name="Cash")
-    income = schemas.Account(ledger_id=ledger_id, code="4000", name="Income")
-    unnamed = schemas.Account(ledger_id=ledger_id, code="9999")
+    source_id = uuid4()
+    cash = schemas.Account(source_id=source_id, code="1000", name="Cash")
+    income = schemas.Account(source_id=source_id, code="4000", name="Income")
+    unnamed = schemas.Account(source_id=source_id, code="9999")
     balances = (
         schemas.Balance(account=cash, debit=Decimal("90000000000000000.01"), credit=Decimal(0), net=Decimal("90000000000000000.01")),
         schemas.Balance(account=income, debit=Decimal(0), credit=Decimal("90000000000000000.01"), net=Decimal("-90000000000000000.01")),
@@ -132,7 +132,7 @@ def test_empty_reports_on_ascii_streams(render: Callable[..., None], capsys: pyt
 
 def test_fractional_minor_units_are_not_silently_rounded() -> None:
     """Reject a non-engine report that would lose precision in the table."""
-    account = schemas.Account(ledger_id=uuid4(), code="1000")
+    account = schemas.Account(source_id=uuid4(), code="1000")
     balance = schemas.Balance(account=account, debit=Decimal("0.001"), credit=Decimal(0), net=Decimal("0.001"))
     stream = io.StringIO()
     terminal = Console(file=stream, force_terminal=False)

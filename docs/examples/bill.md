@@ -1,8 +1,8 @@
-##### Record an unpaid bill
+<strong id="record-an-unpaid-bill">Unpaid bill.</strong> January electricity costs CHF 20, payable in February. Credit a **payable** (debt to the supplier) instead of Bank.
 
-The shop used CHF 20 of electricity in January and will pay in February. Debit the January expense and credit a **payable**, a liability for the amount owed to the supplier. The credit appears as −20.00 in EZstorages. Bank is unchanged because the shop has not yet paid.
+<Equation :terms="[['Power', '+20'], ['Payable', '−20'], ['Sum', '0']]" operators="+=" />
 
-<Flow :steps="[['Electricity · debit', '+20', 'bill'], ['Payable · credit', '−20', 'book']]" operators="+" />
+::: details Python: Record January electricity
 
 ```python
 power = await accounting.create_account(code="power", name="Power", kind="expense")
@@ -19,3 +19,4 @@ await accounting.transfer(
 )
 print(await accounting.balance(payable))  # -20.00
 ```
+:::

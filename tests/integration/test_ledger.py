@@ -11,8 +11,8 @@ FEB = date(2026, 2, 1)
 
 async def test_taxable_sale_to_financial_statements(session: AsyncSession, capsys: pytest.CaptureFixture[str]) -> None:
     """Reconcile a tax-inclusive receipt without counting tax as revenue."""
-    books = Accounting(session, uuid4(), actor="owner")
-    await books.create_ledger(currency="CHF")
+    books = Accounting(session, actor="owner")
+    await books.initialize(currency="CHF")
     bank = await books.create_account(code="1000", kind="cash")
     vat = await books.create_account(code="2200", kind="liability")
     sales = await books.create_account(code="4000", kind="income")
@@ -51,8 +51,8 @@ async def test_taxable_sale_to_financial_statements(session: AsyncSession, capsy
 
 async def test_close_retry_and_correct(session: AsyncSession) -> None:
     """Preserve the closed month and offset an error in the next one."""
-    books = Accounting(session, uuid4(), actor="owner")
-    await books.create_ledger(currency="CHF")
+    books = Accounting(session, actor="owner")
+    await books.initialize(currency="CHF")
     rent = await books.create_account(code="6000", name="Rent", kind="expense")
     bank = await books.create_account(code="1000", name="Bank", kind="cash")
     assert await books.chart() == (bank, rent)
@@ -77,8 +77,8 @@ async def test_close_retry_and_correct(session: AsyncSession) -> None:
 
 async def test_foreign_cost_centers(session: AsyncSession) -> None:
     """Keep original amounts and complete journals while allocating costs by line."""
-    books = Accounting(session, uuid4(), actor="owner")
-    await books.create_ledger(currency="CHF")
+    books = Accounting(session, actor="owner")
+    await books.initialize(currency="CHF")
     expense = await books.create_account(code="6100", kind="expense")
     bank = await books.create_account(code="1000", kind="cash")
     request = schemas.Journal(
@@ -99,10 +99,8 @@ async def test_foreign_cost_centers(session: AsyncSession) -> None:
     assert await books.balance(expense, selection) == Decimal(90)
     assert await books.balance(expense) == Decimal(135)
     assert await books.balance(bank, selection) == 0
-    other = Accounting(session, uuid4(), actor="owner")
-    await other.create_ledger()
     with pytest.raises(exceptions.AccountingError, match="not found"):
-        await other.reverse(entry.id, date=FEB, key="undo", description="Wrong ledger")
+        await books.reverse(uuid4(), date=FEB, key="undo", description="Unknown entry")
     await books.reverse(entry.id, date=FEB, key="undo", description="Returned")
     assert (await books.journal())[1].postings[0].foreign_amount == Decimal(-100)
     assert await books.balance(expense, selection) == 0
@@ -110,8 +108,8 @@ async def test_foreign_cost_centers(session: AsyncSession) -> None:
 
 async def test_invalid_transfers(session: AsyncSession) -> None:
     """Reject inconsistent currencies or ambiguous transfers without posting."""
-    books = Accounting(session, uuid4(), actor="owner")
-    await books.create_ledger(currency="CHF")
+    books = Accounting(session, actor="owner")
+    await books.initialize(currency="CHF")
     cash = await books.create_account(code="1000")
     rent = await books.create_account(code="6000")
     with pytest.raises(exceptions.AccountingError, match="positive"):

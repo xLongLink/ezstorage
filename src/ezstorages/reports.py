@@ -146,33 +146,33 @@ class BudgetActual(schemas.Schema):
     variance: Decimal | None
 
 
-def _ledger_id(accounts: Iterable[schemas.Account]) -> UUID | None:
-    ledger_id = None
+def _source_id(accounts: Iterable[schemas.Account]) -> UUID | None:
+    source_id = None
     seen = set()
     for account in accounts:
         if account.id in seen:
             msg = "Duplicate account"
             raise ValueError(msg)
-        if ledger_id is not None and account.ledger_id != ledger_id:
+        if source_id is not None and account.source_id != source_id:
             msg = "Reports require one ledger"
             raise ValueError(msg)
         seen.add(account.id)
-        ledger_id = account.ledger_id
-    return ledger_id
+        source_id = account.source_id
+    return source_id
 
 
-def _entries(entries: tuple[schemas.Entry, ...], ledger_id: UUID | None, end: date = date.max) -> Sequence[schemas.Entry]:
+def _entries(entries: tuple[schemas.Entry, ...], source_id: UUID | None, end: date = date.max) -> Sequence[schemas.Entry]:
     if len({entry.id for entry in entries}) != len(entries):
         msg = "Duplicate entry"
         raise ValueError(msg)
-    if any(entry.ledger_id != ledger_id for entry in entries):
+    if any(entry.source_id != source_id for entry in entries):
         msg = "Entries and accounts must belong to one ledger"
         raise ValueError(msg)
     return sorted((entry for entry in entries if entry.date <= end), key=lambda entry: (entry.date, entry.recorded_at, entry.id))
 
 
 def _balances(balances: tuple[schemas.Balance, ...]) -> Sequence[schemas.Balance]:
-    _ledger_id(balance.account for balance in balances)
+    _source_id(balance.account for balance in balances)
     return sorted(balances, key=lambda balance: (balance.account.code, balance.account.id))
 
 
@@ -242,7 +242,7 @@ def general_ledger(
         ValueError: History contains unknown accounts, duplicates or mixed ledgers.
 
     """
-    ordered = _entries(entries, _ledger_id(accounts), filters.end)
+    ordered = _entries(entries, _source_id(accounts), filters.end)
     ledgers = {account.id: _Ledger(account) for account in sorted(accounts, key=lambda account: (account.code, account.id))}
     for entry in ordered:
         for index, posting in enumerate(entry.postings):
@@ -331,7 +331,7 @@ def cash_flow_statement(
     if filters.cost_center is not None:
         msg = "Cash flow requires whole journals; cost-center filtering is not supported"
         raise ValueError(msg)
-    ordered = _entries(entries, _ledger_id(accounts), filters.end)
+    ordered = _entries(entries, _source_id(accounts), filters.end)
     indexed = {account.id: account for account in accounts}
     activities = activities or {}
     if any(account_id not in indexed or indexed[account_id].kind == "cash" for account_id in activities):
@@ -422,7 +422,7 @@ def bank_reconciliation(
     if len({line.id for line in statement}) != len(statement):
         msg = "Duplicate statement line"
         raise ValueError(msg)
-    ordered = _entries(entries, account.ledger_id)
+    ordered = _entries(entries, account.source_id)
     postings = tuple(
         BookPosting.model_validate(_posting_fields(entry, index))
         for entry in ordered

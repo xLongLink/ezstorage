@@ -1,8 +1,8 @@
 # Profit and loss from non-core business
 
-The shop sells furniture and rents out a spare room. A single profit figure cannot tell the owner whether the room pays for itself. To answer that question, the shop must identify both the income and the costs attributable to the rental.
+Does the spare room pay for itself? Compare the rent earned with costs attributable to the room.
 
-Selling furniture is the shop’s **core business**, its principal activity. The rental is a **non-core activity** because it is secondary, even though it earns income every month. For a business whose main purpose is letting property, rent would instead be core revenue.
+The **core business** is selling furniture. Letting the room is **non-core** because it is secondary, even though it earns monthly income. A property rental company would classify it differently.
 
 <Concept src="/non-core-business.webp" alt="Beside the furniture showroom, a tenant exchanges an envelope for a room key. A mop and bucket stand in the rented room.">
   Furniture sales are the shop’s <strong>core business</strong>. Rent from the spare room less its cleaning costs gives the shop’s <strong>non-core result</strong>.
@@ -10,21 +10,18 @@ Selling furniture is the shop’s **core business**, its principal activity. The
 
 ## Accounts in this class
 
-### 7000 Non-core business revenues
+- **7000 Non-core business revenues** — Six people each pay CHF 20 for a woodworking class.
+- **7010 Non-core business expenses** — Materials are the class’s only cost.
 
-Suppose the shop occasionally runs paid woodworking classes as a secondary business. Six participants each pay CHF 20. The classes earn CHF 120, which the owner can assess separately from furniture sales.
+<Equation :terms="[['Class fees', '120'], ['Materials', '45'], ['Profit', '75']]" operators="−=" />
 
-### 7010 Non-core business expenses
+- <strong id="measure-a-secondary-activity">7500 Revenues from operational real estate</strong> — In a separate example, the shop collects CHF 200 for January from a tenant in its own building.
 
-If materials for those classes cost CHF 45 and there are no other related costs, the activity contributes CHF 120 − CHF 45 = CHF 75. The following ledger exercise considers a different secondary activity: letting part of the shop’s property.
-
-### 7500 Revenues from operational real estate {#measure-a-secondary-activity}
-
-Assume the spare room is part of a building the shop owns. It earns CHF 200 for January and collects it on January 15. Debit Bank and credit rental revenue. The shop also rents separate premises for its own use.
-
-Tag the receipt with the [cost center](./operating-expenses#cost-centers) `room` so the shop can identify the income attributable to this space.
+For the room exercise, debit Bank and credit rental income. Tag both the receipt and the related costs with the [cost center](./operating-expenses#cost-centers) `room`.
 
 <!--@include: ../examples/shop.md-->
+
+::: details Python: Record the room rent
 
 ```python
 from ezstorage import reports, schemas
@@ -41,14 +38,15 @@ await accounting.transfer(
 )
 print(await accounting.balance(rental))  # -200.00
 ```
+:::
 
-The credit shows the full rent earned. It does not yet tell us what the shop retained after costs.
+The credit is rent earned, before expenses.
 
-### 7510 Expenses from operational real estate
+- **7510 Expenses from operational real estate** — Cleaning costs CHF 50, the room’s only expense.
 
-Assume the only cost attributable to the room is CHF 50 for cleaning. Assign the same `room` label to the payment. The difference between the rent and cleaning cost is CHF 150.
+<Equation :terms="[['Room rent', '200'], ['Cleaning', '50'], ['Room profit', '150']]" operators="−=" />
 
-<Flow :steps="[['Room rent', '200', 'building'], ['Cleaning', '50', 'bill'], ['Room profit', '150', 'coins']]" operators="−=" />
+::: details Python: Compare the room with the whole shop
 
 ```python
 cleaning = await accounting.create_account(code="room-cleaning", kind="expense")
@@ -68,7 +66,10 @@ whole_shop = await accounting.trial_balance()
 print(reports.income_statement(activity).net_income)  # 150.00
 print(reports.income_statement(whole_shop).net_income)  # 30.00
 ```
+:::
 
-The shop also paid CHF 120 for its own premises. That payment has no `room` tag, so the filtered report excludes it. With no other activity in this example, the whole business earns CHF 150 − CHF 120 = CHF 30. The two reports differ because they cover different activities.
+The shop also rents separate premises. That payment has no `room` tag, so only the whole-shop report includes it.
+
+<Equation :terms="[['Room profit', '150'], ['Shop rent', '120'], ['Shop profit', '30']]" operators="−=" />
 
 <!--@include: ../examples/end.md-->

@@ -1,6 +1,7 @@
 # EZstorages
 
-Record payments and track balances in Python.
+Record payments and track balances in Python. Each database holds one set
+of books for a company or independently accounted project.
 
 [Documentation](https://xlonglink.github.io/ezstorage/)
 
@@ -18,14 +19,16 @@ python -m pip install "ezstorages>=0.1.1"
 ## Using EZstorages
 
 For a [synchronous script](docs/src/api.md#synchronous-script), use
-`from ezstorage import Accounting, run`. Pass a regular function to `run`
-and call ledger methods without `await`.
+`from ezstorage import Accounting, run`. Pass a regular function to
+`run(url, operation, actor="owner")` and call methods without `await`.
 
 For an [async session](docs/src/api.md#async-application), use `from ezstorage.asyncio import Accounting, database`.
-Existing `from ezstorages import Accounting` imports still select the async API.
+Bind `Accounting(session, actor="owner")` to the authorized database.
+Call `initialize(currency="CHF")` once per new database. Reopen the same
+database to continue working with its accounts and entries.
 
 Positive amounts are debits; negative amounts are credits.
-Check user permissions before opening a ledger.
+Check user permissions before opening the database.
 Use two-decimal currencies. Foreign postings retain the original amount and
 currency; all entries balance in the ledger's base currency. See
 [invoices](docs/examples/invoices.md#vat-and-sales-tax), [adjustments](docs/src/liabilities-and-equity.md#adjusting-entries),

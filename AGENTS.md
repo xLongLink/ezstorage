@@ -1,8 +1,9 @@
 # EZstorages
 
-EZstorages is an asynchronous double-entry accounting library for Python 3.12+.
-A [LongLink Solution](https://longlink.dev) can give each building, project, or
-company an independent ledger. The same library works outside LongLink.
+EZstorages is a double-entry accounting library for Python 3.12+.
+One database holds one ledger for one accounting entity, such as a company
+or an independently accounted project. A [LongLink Solution](https://longlink.dev)
+or another host supplies the entity's database.
 
 ## Design
 
@@ -17,14 +18,17 @@ company an independent ledger. The same library works outside LongLink.
 
 - DO support SQLite/aiosqlite and PostgreSQL/asyncpg equally.
 - DO accept host-owned SQLAlchemy and SQLModel async sessions.
-- DO leave authorization and ledger selection to the Solution.
+- DO leave authorization and database selection to the host.
 - DO let the host own transactions, schema creation, and Alembic revisions.
 - DO check [the SDK](https://github.com/xLongLink/longlink/tree/main/sdk) or `../longlink/sdk` before changing integration contracts.
 - DON'T commit, close, or roll back a caller's outer transaction.
 
 ## Accounting
 
-- DO scope every operation to one authorized ledger.
+- DO use a separate database for each independent set of books.
+- DO enforce one settings row and database-wide account codes and retry keys.
+- DO preserve report provenance when results leave the database.
+- DON'T add organization or ledger selectors to the accounting API.
 - DO preserve source currencies and exact base amounts.
 - DO require nonzero postings that sum to zero in minor units.
 - DO check identical retries before enforcing closed-period locks.
@@ -37,7 +41,7 @@ company an independent ledger. The same library works outside LongLink.
 - DO state the accounting rule and work through an independent example first.
 - DO compare relevant open-source implementations and tests before adding major features.
 - DO implement the simplest suitable behavior independently and respect source licenses.
-- DO test invariants, edge cases, concurrency, retries, rollback, and ledger isolation where relevant.
+- DO test invariants, edge cases, concurrency, retries, rollback, and database isolation where relevant.
 - DO review the result for duplicated rules, unnecessary dependencies, and extra public API.
 
 Use [Beancount](https://github.com/beancount/beancount) and

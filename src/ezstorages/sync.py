@@ -1,5 +1,4 @@
 import asyncer
-from uuid import UUID
 from ezstorages import engine, models, database
 from collections.abc import Callable
 from sqlalchemy.engine import URL
@@ -11,8 +10,7 @@ class Accounting:
 
     def __init__(self, accounting: engine.Accounting) -> None:
         """Route each call back to the session's event loop."""
-        self._accounting = accounting
-        self.create_ledger = asyncer.syncify(accounting.create_ledger)
+        self.initialize = asyncer.syncify(accounting.initialize)
         self.create_account = asyncer.syncify(accounting.create_account)
         self.chart = asyncer.syncify(accounting.chart)
         self.close_period = asyncer.syncify(accounting.close_period)
@@ -23,11 +21,6 @@ class Accounting:
         self.balance = asyncer.syncify(accounting.balance)
         self.journal = asyncer.syncify(accounting.journal)
         self.trial_balance = asyncer.syncify(accounting.trial_balance)
-
-    @property
-    def ledger_id(self) -> UUID:
-        """The ledger selected by the host."""
-        return self._accounting.ledger_id
 
 
 async def apply[T](accounting: engine.Accounting, operation: Callable[[Accounting], T]) -> T:
@@ -41,7 +34,7 @@ async def apply[T](accounting: engine.Accounting, operation: Callable[[Accountin
 
 
 @asyncer.runnify
-async def run[T](url: str | URL, ledger_id: UUID, operation: Callable[[Accounting], T], *, actor: str, create_tables: bool = False) -> T:
+async def run[T](url: str | URL, operation: Callable[[Accounting], T], *, actor: str, create_tables: bool = False) -> T:
     """Run one transaction from a synchronous program, rolling back on failure.
 
     Returns:
@@ -54,7 +47,7 @@ async def run[T](url: str | URL, ledger_id: UUID, operation: Callable[[Accountin
             async with db.begin() as connection:
                 await connection.run_sync(models.Base.metadata.create_all)
         async with AsyncSession(db) as session, session.begin():
-            accounting = engine.Accounting(session, ledger_id, actor=actor)
+            accounting = engine.Accounting(session, actor=actor)
             return await apply(accounting, operation)
     finally:
         await db.dispose()

@@ -1,5 +1,7 @@
 # API
 
+One database holds one ledger for one **accounting entity**. Use a separate SQLite file or PostgreSQL database for each company or independently accounted project. Use [cost centers](./operating-expenses#cost-centers) for departments that share books.
+
 Use `ezstorage` for a [synchronous script](#synchronous-script) or `ezstorage.asyncio` for an [async application](#async-application). Both expose the same [ledger operations](#ledger-operations). For the accounting lessons, [open a temporary ledger](#open-a-temporary-ledger) in a notebook.
 
 Install the `ezstorages` package with Python 3.12 or later:
@@ -14,17 +16,16 @@ Suppose the owner deposits CHF 1,000 into a new business bank account on 1 Janua
 
 <Flow :steps="[['Owner’s capital', 'CHF 1,000', 'wallet'], ['Bank balance', 'CHF 1,000', 'bank']]" />
 
-Save this example as `deposit.py` and run `python deposit.py`. It creates a **ledger**, an independent set of accounts and entries, in a local SQLite file.
+Save this example as `deposit.py` and run `python deposit.py` once in a directory without `books.db`. It creates the tables, initializes the books in Swiss francs and posts the deposit.
 
 ```python
 from datetime import date
 from decimal import Decimal
-from uuid import uuid4
 from ezstorage import Accounting, run
 
 
 def deposit(books: Accounting) -> Decimal:
-    books.create_ledger(currency="CHF")
+    books.initialize(currency="CHF")
     bank = books.create_account(code="bank", kind="cash")
     capital = books.create_account(code="capital", kind="equity")
     books.transfer(
@@ -39,8 +40,7 @@ def deposit(books: Accounting) -> Decimal:
 
 
 url = "sqlite+aiosqlite:///./books.db"
-ledger_id = uuid4()
-balance = run(url, ledger_id, deposit, actor="owner", create_tables=True)
+balance = run(url, deposit, actor="owner", create_tables=True)
 print("Bank balance:", balance, "CHF")
 ```
 
@@ -48,11 +48,11 @@ print("Bank balance:", balance, "CHF")
 Bank balance: 1000.00 CHF
 ```
 
-`run` calls `deposit` inside a **transaction**. It saves all changes together when the function returns and discards them if an exception escapes. Use `books` only inside that function. The `actor` identifies the person or process responsible for the entry. Your application must check access before selecting a ledger.
+`run` calls `deposit` inside a **transaction**. It saves all changes together when the function returns and discards them if an exception escapes. Use `books` only inside that function. The `actor` records who performed the operation. Your application authorizes access before opening the database.
 
 ## Reopen a ledger
 
-Append this code to the script. A second call to `run` opens a new session against the same file. Reuse the ledger ID and look up existing accounts by code.
+Append this code before running the script. A second call to `run` opens a new session against the same file. Look up existing accounts by code.
 
 ```python
 def read_balance(books: Accounting) -> Decimal:
@@ -60,14 +60,14 @@ def read_balance(books: Accounting) -> Decimal:
     return books.balance(accounts["bank"])
 
 
-print(run(url, ledger_id, read_balance, actor="owner"))
+print(run(url, read_balance, actor="owner"))
 ```
 
 ```text
 1000.00
 ```
 
-The second session can see the committed deposit. To reopen these books in a later process, save `ledger_id` in your application and restore it as a `UUID`. Running the first example again generates a new ID and creates a separate ledger.
+The second session sees the committed deposit. In later processes, reuse the database URL and call `read_balance` without repeating `deposit`. A second `initialize()` raises `IntegrityError` and cannot replace the original settings.
 
 ## Async application
 
@@ -83,7 +83,7 @@ Bank balance: 1000.00 CHF
 
 The `session.begin()` block commits on success and rolls back if an exception escapes. `Accounting` leaves the outer transaction and session under your control. Concurrent tasks can share an engine, but each needs its own session. Dispose of the engine when the application finishes using it.
 
-To reuse the synchronous `deposit` function above, replace the ledger creation, account creation, transfer and balance lookup inside the session block with these lines. Keep the construction of `accounting` and use a new ledger ID.
+To reuse the synchronous `deposit` function on a fresh database, replace the lines after `Accounting(session, actor="owner")` inside the transaction with:
 
 ```python
 from ezstorage.asyncio import apply
@@ -94,11 +94,11 @@ print("Bank balance:", balance, "CHF")  # Bank balance: 1000.00 CHF
 
 ## Ledger operations
 
-Call these methods directly in a synchronous function or prefix each call with `await` in async code. `accounting.ledger_id` identifies the selected ledger in either case.
+Call these methods directly in a synchronous function or prefix each call with `await` in async code.
 
 | Method | Purpose |
 | --- | --- |
-| `create_ledger(currency="CHF")` | Create the selected ledger once and set its base currency. |
+| `initialize(currency="CHF")` | Initialize a new database once. Set the base currency for foreign postings. |
 | `create_account(code=..., kind=...)` | Add an account and return it for use in postings. |
 | `chart()` | Return all accounts in code order, including unused accounts. |
 | `transfer(...)` | Record a positive amount between two distinct accounts, as in the [deposit example](#synchronous-script). |
@@ -118,7 +118,7 @@ The `filters` argument is optional. To measure January activity in the synchrono
 from ezstorage import schemas
 
 period = schemas.ReportFilter(start=date(2026, 1, 1), end=date(2026, 1, 31))
-entries = run(url, ledger_id, lambda books: books.journal(period), actor="owner")
+entries = run(url, lambda books: books.journal(period), actor="owner")
 print(len(entries), entries[0].description)  # 1 Owner deposit
 ```
 
@@ -134,15 +134,21 @@ Use the same connection URL with `run` or `database.create_engine()` from `ezsto
 | SQLite file in the current directory | `sqlite+aiosqlite:///./books.db` |
 | PostgreSQL server | `postgresql+asyncpg://user:password@localhost/books` |
 
-SQLite allows one writer at a time. The library’s engine enables foreign key checks to enforce relationships between records. PostgreSQL allows different ledgers to accept writes concurrently while serializing writes to the same ledger.
+SQLite allows one writer at a time. The library’s engine enables foreign key checks. PostgreSQL locks the single settings row to serialize accounting operations, including period closes and retries.
+
+Accounts and entries carry a `source_id` so reports can reject data from different books. EZstorages generates this value once at initialization. It does not grant access or select a ledger.
+
+For a LongLink Solution, use the request session when its database belongs to the accounting entity. Separate databases require separate sessions; a transaction in one cannot also commit changes in the other.
 
 For a new database, `create_tables=True` creates missing tables before the synchronous transaction. The async example uses `connection.run_sync(models.Base.metadata.create_all)` for the same purpose. Neither updates existing table definitions. For an application managed by Alembic, include `models.Base.metadata` in its migration configuration and let the application apply schema changes.
+
+The earlier multi-ledger schema is incompatible. Keep the original database intact and migrate each set of books to a separate database before using this API.
 
 ## Errors and retries
 
 Import `exceptions` from `ezstorage`. Invalid accounting operations raise `exceptions.AccountingError`. Invalid schema inputs raise Pydantic’s `ValidationError`. Database errors propagate to the caller.
 
-If confirmation of a transfer is lost, retry with the same ledger, actor, key and contents. An identical retry returns the original entry, even after the period closes. Reusing the key with different contents raises `exceptions.IdempotencyError`. This protection applies to journal entries, not to creating ledgers or accounts.
+If confirmation of a transfer is lost, retry in the same database with the same actor, key and contents. An identical retry returns the original entry, even after the period closes. Reusing the key with different contents raises `exceptions.IdempotencyError`. This protection applies to journal entries, not to initialization or account creation.
 
 Cancellation during a query can invalidate the connection. Roll back the whole transaction and retry it in a new session. To correct a committed mistake, [reverse the entry](./accounts#corrections) rather than changing its history.
 
@@ -154,7 +160,6 @@ Run this cell once at the start of each accounting chapter in a notebook that su
 
 ```python
 from datetime import date
-from uuid import uuid4
 from ezstorage import models
 from ezstorage.asyncio import Accounting, database
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -165,9 +170,8 @@ async with engine.begin() as connection:
 
 session = AsyncSession(engine)
 await session.begin()
-ledger_id = uuid4()
-accounting = Accounting(session, ledger_id, actor="owner")
-await accounting.create_ledger(currency="CHF")
+accounting = Accounting(session, actor="owner")
+await accounting.initialize(currency="CHF")
 ```
 
 Return to [Assets](./assets#post-your-first-journal) or the chapter you are studying. Run the examples in order in the same notebook using `accounting` and `date` from this cell.

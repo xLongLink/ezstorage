@@ -1,8 +1,8 @@
 # Staff costs
 
-The amount a carpenter receives on payday can be less than the cost of employing them. To see why, distinguish what the employee earns from what the employer pays on top of those earnings.
+Why does employing a carpenter cost more than the amount transferred on payday?
 
-**Gross wages** are earnings before employee deductions. The shop pays part to the employee as **net pay** and withholds the rest for payment to other parties, such as a pension fund. The employer’s own contributions are an additional expense. The employee’s deductions are already part of gross wages.
+**Gross wages** are earnings before deductions. **Net pay** is what the employee receives. Only the employer’s own contributions add to gross wage expense.
 
 <Concept src="/staff-costs.webp" alt="A carpenter receives a pay envelope. A payslip, coins and a separate insurance envelope sit on the workbench.">
   The carpenter receives <strong>net pay</strong>. The shop records <strong>gross wages</strong>, including the employee’s deductions, plus its own employer contributions.
@@ -10,19 +10,17 @@ The amount a carpenter receives on payday can be less than the cost of employing
 
 ## Accounts in this class
 
-### 5000 Wages and salaries {#post-a-payslip}
+- <strong id="post-a-payslip">5000 Wages and salaries</strong> — The payslip includes one CHF 40 social insurance deduction.
 
-Assume the payslip shows CHF 500 in gross wages and a single CHF 40 deduction for social insurance. Net pay is therefore CHF 500 − CHF 40 = CHF 460. The shop transfers CHF 460 to the carpenter and still owes CHF 40 to the fund.
+<Equation :terms="[['Gross pay', '500'], ['Withheld', '40'], ['Net pay', '460']]" operators="−=" />
 
-<Flow :steps="[['Gross wages', '500', 'file'], ['Withheld', '40', 'lock'], ['Net pay', '460', 'wallet']]" operators="−=" />
-
-Record the full wage expense as one debit in a [compound journal](./sales#compound-journals). The two credits reduce Bank by CHF 460 and create a CHF 40 [liability](./liabilities-and-equity#other-current-liabilites). This entry covers gross wages only; it excludes any employer contributions.
+In one [compound entry](./sales#compound-journals), debit Wages for CHF 500. Credit Bank for net pay and a [liability](./liabilities-and-equity#other-current-liabilites) for the deduction.
 
 <!--@include: ../examples/start.md-->
 
-::: details Run first: CHF 1,000 deposit
 <!--@include: ../examples/opening.md-->
-:::
+
+::: details Python: Post the payslip
 
 ```python
 from ezstorage import schemas
@@ -44,18 +42,19 @@ print(await accounting.balance(wages))  # 500.00
 print(await accounting.balance(bank))  # 540.00
 print(await accounting.balance(fund))  # -40.00
 ```
+:::
 
-Bank now holds CHF 1,000 − CHF 460 = CHF 540. The negative balance in the fund account represents the CHF 40 owed on behalf of the employee. Leave this amount unpaid while you record the employer’s share.
+Bank falls to CHF 540. The CHF 40 credit remains due to the fund.
 
 ::: warning Not implemented yet
 **Payroll calculation.** Use a payroll system to calculate deductions and employer contributions. EZstorages can post the resulting amounts.
 :::
 
-### 5700 Social securities and pension funds expenses
+- **5700 Social securities and pension funds expenses** — The employer owes a further CHF 35.
 
-Suppose the payroll statement also specifies a CHF 35 employer contribution. The fund is now owed CHF 40 withheld from the employee plus CHF 35 from the shop. Only the second amount increases staff costs beyond gross wages.
+<Equation :terms="[['Withheld', '40'], ['Employer', '35'], ['Fund due', '75']]" operators="+=" />
 
-<Flow :steps="[['Withheld', '40', 'wallet'], ['Employer', '35', 'building'], ['Fund due', '75', 'bill']]" operators="+=" />
+::: details Python: Add the employer contribution
 
 ```python
 contributions = await accounting.create_account(code="5700", kind="expense")
@@ -71,15 +70,11 @@ staff_cost = await accounting.balance(wages) + await accounting.balance(contribu
 print(staff_cost)  # 535.00
 print(await accounting.balance(fund))  # -75.00
 ```
+:::
 
-The CHF 535 cost equals CHF 460 paid to the carpenter plus CHF 75 still due to the fund. When the shop pays the fund, debit the liability and credit Bank for CHF 75. This settles the debt without increasing expenses again.
+**Total cost: CHF 535** = CHF 460 paid + CHF 75 owed. Paying the fund debits the liability and credits Bank without another expense.
 
-### 5800 Other staff expense
-
-A CHF 60 workshop safety course paid for by the employer benefits staff but is not part of the carpenter’s gross wages. Recording it separately lets the shop compare training costs with wages.
-
-### 5900 Purchased services expense
-
-An agency supplies a temporary carpenter for a week and invoices the shop for labour. The shop buys staff time and directs the work. By contrast, when it [contracts for a finished upholstery job](./cost-of-materials#purchased-services), it buys a specific result.
+- **5800 Other staff expense** — A CHF 60 safety course is training, not wages.
+- **5900 Purchased services expense** — An agency supplies staff time directed by the shop. [Outsourced upholstery](./cost-of-materials#purchased-services) buys a finished job instead.
 
 <!--@include: ../examples/end.md-->

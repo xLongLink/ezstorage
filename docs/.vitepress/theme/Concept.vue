@@ -14,5 +14,5 @@ defineProps<{ src: string; alt: string }>();
 <style scoped>
 .concept { display: flex; flex-direction: column; gap: 10px; margin: 28px 0 }
 .concept img { width: 100%; height: auto; margin: 0; border-radius: 12px }
-figcaption { font-size: 14px; line-height: 1.5; color: var(--vp-c-text-2) }
+figcaption { text-align: center; font-size: 14px; line-height: 1.5; color: var(--vp-c-text-2) }
 </style>

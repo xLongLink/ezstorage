@@ -1,6 +1,5 @@
 import pytest
 import ezstorage.asyncio
-from uuid import uuid4
 from decimal import Decimal
 from pathlib import Path
 from datetime import date
@@ -9,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 
 def _deposit(books: Accounting) -> schemas.Entry:
-    books.create_ledger(currency="CHF")
+    books.initialize(currency="CHF")
     bank = books.create_account(code="bank", kind="cash")
     capital = books.create_account(code="capital", kind="equity")
     entry = books.transfer(
@@ -27,8 +26,7 @@ def _deposit(books: Accounting) -> schemas.Entry:
 def test_sync_transaction_boundaries(tmp_path: Path) -> None:
     """Persist a successful callback and discard all changes from a failed one."""
     url = f"sqlite+aiosqlite:///{tmp_path / 'books.db'}"
-    ledger_id = uuid4()
-    entry = run(url, ledger_id, _deposit, actor="owner", create_tables=True)
+    entry = run(url, _deposit, actor="owner", create_tables=True)
 
     def correct(books: Accounting) -> None:
         books.reverse(entry.id, date=entry.date, key="correction", description="Duplicate deposit")
@@ -36,15 +34,15 @@ def test_sync_transaction_boundaries(tmp_path: Path) -> None:
         books.close_period(date(2026, 2, 1), entry.date)
 
     with pytest.raises(exceptions.AccountingError):
-        run(url, ledger_id, correct, actor="owner")
-    assert run(url, ledger_id, lambda books: books.journal(), actor="owner") == (entry,)
+        run(url, correct, actor="owner")
+    assert run(url, lambda books: books.journal(), actor="owner") == (entry,)
 
 
 async def test_sync_callback_shares_host_transaction(session: AsyncSession) -> None:
     """Read blocking writes asynchronously and roll them back from the host."""
-    accounting = ezstorage.asyncio.Accounting(session, uuid4(), actor="owner")
+    accounting = ezstorage.asyncio.Accounting(session, actor="owner")
     async with session.begin_nested() as savepoint:
         entry = await ezstorage.asyncio.apply(accounting, _deposit)
         assert await accounting.journal() == (entry,)
         await savepoint.rollback()
-    assert await session.get(models.Ledger, accounting.ledger_id) is None
+    assert await session.get(models.Settings, 1) is None

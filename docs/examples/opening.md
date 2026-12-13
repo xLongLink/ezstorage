@@ -1,8 +1,6 @@
-**Record the opening balance**
+::: details Python: Dec 31 · Deposit CHF 1,000
 
-On December 31, create Bank and Capital and record the owner’s contribution. `transfer()` takes one positive amount and generates equal debit and credit postings. The `date` determines the accounting period; the `key` identifies this transaction if you need to submit it again.
-
-<Flow :steps="[['Dec 31 · Capital', '−1,000', 'wallet'], ['Bank', '+1,000', 'bank']]" />
+Debit Bank and credit Capital. The date sets the period; the key identifies retries.
 
 ```python
 bank = await accounting.create_account(code="bank", name="Bank", kind="cash")
@@ -17,3 +15,4 @@ await accounting.transfer(
 )
 print(await accounting.balance(bank))  # 1000.00
 ```
+:::

@@ -5,7 +5,7 @@ from datetime import UTC, date, datetime
 from ezstorages import reports, schemas
 from ezstorages.exceptions import AccountingError
 
-LEDGER_ID = UUID(int=1)
+SOURCE_ID = UUID(int=1)
 PERIOD = schemas.ReportFilter(start=date(2026, 1, 1), end=date(2026, 1, 31))
 
 
@@ -16,7 +16,7 @@ def account(number: int, kind: schemas.AccountKind) -> schemas.Account:
         An account whose code and UUID derive from the supplied number.
 
     """
-    return schemas.Account(id=UUID(int=number), ledger_id=LEDGER_ID, code=str(number), kind=kind)
+    return schemas.Account(id=UUID(int=number), source_id=SOURCE_ID, code=str(number), kind=kind)
 
 
 def posting(account: schemas.Account, amount: str, cost_center: str | None = None) -> schemas.Posting:
@@ -38,7 +38,7 @@ def entry(number: int, day: date, *postings: schemas.Posting) -> schemas.Entry:
     """
     return schemas.Entry(
         id=UUID(int=number),
-        ledger_id=LEDGER_ID,
+        source_id=SOURCE_ID,
         date=day,
         key=f"entry-{number}",
         description=f"Journal {number}",
@@ -240,11 +240,11 @@ def test_reports_reject_mixed_ledgers_duplicates_unknown_accounts_and_inexact_mo
     """Prevent double counting, cross-ledger totals, and fractional-cent rounding."""
     cash, income = account(10, "cash"), account(40, "income")
     journal = entry(1, date(2026, 1, 1), posting(cash, "10"), posting(income, "-10"))
-    foreign = cash.model_copy(update={"ledger_id": UUID(int=999)})
+    foreign = cash.model_copy(update={"source_id": UUID(int=999)})
     with pytest.raises(ValueError, match="one ledger"):
         reports.income_statement((balance(cash, "0"), balance(foreign.model_copy(update={"id": UUID(int=999)}), "0")))
     with pytest.raises(ValueError, match="one ledger"):
-        reports.general_ledger((journal,), (foreign, income.model_copy(update={"ledger_id": foreign.ledger_id})), PERIOD)
+        reports.general_ledger((journal,), (foreign, income.model_copy(update={"source_id": foreign.source_id})), PERIOD)
     with pytest.raises(ValueError, match="Duplicate entry"):
         reports.general_ledger((journal, journal), (cash, income), PERIOD)
     with pytest.raises(ValueError, match="unknown account"):
