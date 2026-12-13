@@ -15,7 +15,7 @@ python -m pip install "ezstorages>=0.1.1"
 ```
 
 [Books and accounts](docs/src/books.md) ·
-[First entry](docs/src/api.md#synchronous-script) ·
+[First entry](docs/src/books.md#record-a-first-entry) ·
 [Host integration](docs/src/integration.md)
 
 ## Using EZstorages
@@ -24,7 +24,7 @@ The host authorizes access, selects the database, defines accounts and maps
 events to postings. EZstorages checks and records balanced entries, preserves
 history, handles retries and period locks, and calculates reports.
 
-For a [synchronous script](docs/src/api.md#synchronous-script), use
+For a [synchronous script](docs/src/books.md#record-a-first-entry), use
 `from ezstorage import Accounting, database`. Bind `Accounting(session, actor="owner")`
 to a SQLAlchemy `Session` and call methods without `await`.
 

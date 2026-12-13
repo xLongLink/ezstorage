@@ -1,5 +1,5 @@
 from uuid import UUID
-from typing import Unpack, Literal, TypedDict
+from typing import Literal
 from decimal import Decimal
 from datetime import date
 from ezstorage import money, schemas
@@ -379,30 +379,34 @@ def cash_flow_statement(
     )
 
 
-class _OpeningBalances(TypedDict, total=False):
-    opening_balance: Decimal | str | int
-    statement_opening: Decimal | str | int
+def _unique_matches(postings: tuple[BookPosting, ...], statement: tuple[StatementLine, ...], date_tolerance: int) -> dict[str, int]:
+    by_amount: defaultdict[Decimal, list[int]] = defaultdict(list)
+    for index, posting in enumerate(postings):
+        by_amount[posting.amount].append(index)
+    candidates = {}
+    uses = [0] * len(postings)
+    for line in statement:
+        candidate = None
+        count = 0
+        for index in by_amount.get(line.amount, ()):
+            posting = postings[index]
+            if abs((line.date - posting.date).days) <= date_tolerance and (line.reference is None or line.reference == posting.key):
+                count += 1
+                candidate = index if count == 1 else None
+                uses[index] += 1
+        if candidate is not None:
+            candidates[line.id] = candidate
+    return {line_id: index for line_id, index in candidates.items() if uses[index] == 1}
 
 
-def _closing_balances(
-    postings: tuple[BookPosting, ...],
-    statement: tuple[StatementLine, ...],
-    *,
-    opening_balance: Decimal | str | int = 0,
-    statement_opening: Decimal | str | int = 0,
-) -> tuple[int, int]:
-    book = money.total_units(opening_balance) + sum(money.units(posting.amount) for posting in postings)
-    bank = money.total_units(statement_opening) + sum(money.total_units(line.amount) for line in statement)
-    return book, bank
-
-
-def bank_reconciliation(
+def bank_reconciliation(  # ruff: ignore[too-many-arguments]
     entries: tuple[schemas.Entry, ...],
     account: schemas.Account,
     statement: tuple[StatementLine, ...],
     *,
     date_tolerance: int = 0,
-    **openings: Unpack[_OpeningBalances],
+    opening_balance: Decimal | str | int = 0,
+    statement_opening: Decimal | str | int = 0,
 ) -> BankReconciliation:
     """Match mutually unique amounts within the date tolerance and any supplied reference.
 
@@ -429,34 +433,13 @@ def bank_reconciliation(
         for index, posting in enumerate(entry.postings)
         if posting.account_id == account.id
     )
-    by_amount: defaultdict[Decimal, list[int]] = defaultdict(list)
-    for index, posting in enumerate(postings):
-        by_amount[posting.amount].append(index)
-    candidates: list[int | None] = []
-    uses = [0] * len(postings)
-    for line in statement:
-        candidate = None
-        count = 0
-        for index in by_amount.get(line.amount, ()):
-            posting = postings[index]
-            if abs((line.date - posting.date).days) <= date_tolerance and (line.reference is None or line.reference == posting.key):
-                candidate = index
-                count += 1
-                uses[index] += 1
-        candidates.append(candidate if count == 1 else None)
-    unmatched_statement = []
-    matched_postings = set()
-    matches = []
-    for line, index in zip(statement, candidates, strict=True):
-        if index is None or uses[index] != 1:
-            unmatched_statement.append(line)
-            continue
-        matches.append(BankMatch(statement=line, posting=postings[index]))
-        matched_postings.add(index)
-    book_closing, statement_closing = _closing_balances(postings, statement, **openings)
+    matches = _unique_matches(postings, statement, date_tolerance)
+    matched_postings = set(matches.values())
+    book_closing = money.total_units(opening_balance) + sum(money.units(posting.amount) for posting in postings)
+    statement_closing = money.total_units(statement_opening) + sum(money.total_units(line.amount) for line in statement)
     return BankReconciliation(
-        matches=tuple(matches),
-        unmatched_statement=tuple(unmatched_statement),
+        matches=tuple(BankMatch(statement=line, posting=postings[matches[line.id]]) for line in statement if line.id in matches),
+        unmatched_statement=tuple(line for line in statement if line.id not in matches),
         unmatched_postings=tuple(posting for index, posting in enumerate(postings) if index not in matched_postings),
         book_closing=money.amount(book_closing),
         statement_closing=money.amount(statement_closing),

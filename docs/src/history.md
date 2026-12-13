@@ -6,7 +6,7 @@ Prevent duplicate entries and correct mistakes while preserving the original rec
 
 </SectionIntro>
 
-After inspecting the [reports](./reports), consider two different failures: a lost response and a recorded mistake. A lost response needs a retry, not a second entry. A mistake needs a new correcting entry, not an edit to posted history.
+If you lose confirmation, retry the request. If the recorded entry was wrong, reverse it.
 
 <Principle kind="history" />
 
@@ -28,7 +28,7 @@ A **reversal** appends the original postings with opposite signs and links them 
 
 Suppose the host discovers that the [settlement](./postings#a-journal-can-have-more-than-two-sides) was recorded in error. Reversing it on 1 February restores Bank by EUR 60 and the deposit liability by EUR 75, while removing EUR 15 income. January stays unchanged.
 
-Run this script after the earlier examples. It closes January, verifies a retry, rejects a new January entry, and reverses the settlement in February. It can be repeated: the close, retry and reversal requests are identical.
+Run this script beside `books.db` after [balances and reports](./reports). You can repeat it because the close, retry and reversal requests stay the same.
 
 <CodeExample>
 
@@ -95,6 +95,4 @@ To replace a mistaken transaction, reverse it and post the correct one with a ne
 
 Invalid accounting state or amounts raise Python’s `ValueError`. Invalid schemas raise Pydantic’s `ValidationError`. Database errors propagate to the caller. Individual accounting writes use savepoints; they do not commit or roll back the host’s outer transaction.
 
-In both APIs, the host decides whether to recover or roll back. An exception escaping `session.begin()` rolls back that transaction. Cancellation can invalidate a connection: roll back the entire transaction and retry with a new session and the same event keys.
-
-Next, connect these rules to [host-owned sessions and business records](./integration).
+An exception escaping `session.begin()` rolls back that transaction. Cancellation can invalidate a connection. Roll back the entire transaction and retry in a new session with the same actor and event keys.

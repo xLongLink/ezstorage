@@ -6,7 +6,7 @@ Distinguish the change during a period from the amount remaining at the end.
 
 </SectionIntro>
 
-Run this page after [balanced postings](./postings). The books contain a EUR 75 receipt, a EUR 10 cash transfer, and a settlement paying out EUR 60 while earning EUR 15.
+Run both read-only scripts beside `books.db` after [balanced postings](./postings) and before [reversing the settlement](./history).
 
 ## Movement and closing balance
 
@@ -16,7 +16,7 @@ For 2–3 January, Bank moves by `−10 − 60 = −70`. Its earlier EUR 75 rece
 
 <Principle kind="reports" />
 
-Run this read-only script from the directory containing `books.db`. Dates are inclusive. No setup or writes are needed.
+Set `start` and `end` for movement over an inclusive date range. Set only `end` for the closing balance.
 
 <CodeExample>
 
@@ -102,6 +102,8 @@ A **cash flow statement** explains changes across all `cash` accounts. Here Bank
 
 By default, income and expense counterparts are operating, assets investing, and liabilities and equity financing. Mixed groups are unclassified. The example explicitly classifies the deposit liability as operating, because that is the host’s interpretation of this event. Review `unclassified` amounts rather than assuming every entry has been classified.
 
+`reports.budget_vs_actual()` compares account activity with budgets you supply for the period.
+
 ## Reconcile independent records
 
 **Reconciliation** compares the books with a separate statement. Suppose a bank statement lists the receipt and reserve transfer but not the EUR 60 refund yet. Its balance is EUR 65; the books show EUR 5. Their difference is `5 − 65 = −60`.
@@ -148,8 +150,4 @@ Matching uses signed amounts, dates and any supplied references. Ambiguous match
 
 Detached accounts and entries retain a `source_id`. Reports reject mixed books and inconsistent history. This value identifies the source; it neither selects a database nor grants access.
 
-Reports return data without printing. Use `from ezstorage import console` with `console.journal(entries)`, `console.trial_balance(balances)` or `console.statement(sheet)` when terminal rendering is wanted. Plain `print()` and host-owned exports need no console calls.
-
-`reports.budget_vs_actual()` compares supplied budgets with account activity. The host provides the budgets and reporting period; the engine does not plan spending.
-
-Next, protect and correct these records with [history controls](./history).
+Reports return data without printing. For terminal tables, use `from ezstorage import console` and call `console.journal(entries)`, `console.trial_balance(balances)` or `console.statement(sheet)`.

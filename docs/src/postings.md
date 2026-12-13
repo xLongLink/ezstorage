@@ -6,19 +6,23 @@ Record a transfer between two accounts or split an entry across several accounts
 
 </SectionIntro>
 
-A **journal entry** records the date, purpose and postings for one transaction. A **posting** assigns a signed amount to one account. An entry must contain at least two nonzero postings whose base-currency minor units sum to zero.
-
-This is **double-entry accounting**. It keeps the record balanced but cannot establish that the host selected the correct accounts or recorded every event.
-
-<Principle kind="postings" />
+A **posting** assigns a signed amount to one account. A **journal entry** groups the postings for one transaction with its date and purpose. In double-entry accounting, debits must equal credits. EZstorages checks that the signed [minor units](./amounts#major-and-minor-units) sum to zero in the base currency.
 
 ## A transfer has two sides
 
-Start with the EUR 75 deposit from [books and accounts](./books#record-a-first-entry). Move EUR 10 from Bank to a reserve bank account in the same books. Both accounts have kind `cash`: Reserve increases by a debit and Bank decreases by a credit.
+Start with the [EUR 75 deposit](./books#record-a-first-entry). On 2 January, move EUR 10 from Bank to Reserve. Both are `cash` accounts, so the transfer leaves total cash unchanged.
 
-<Flow :steps="[['Credit Bank', '−EUR 10', 'bank'], ['Debit Reserve', '+EUR 10', 'bank']]" />
+<Principle kind="transfer" />
 
-Save the following script and run it once from the directory containing `books.db`. Do not repeat initialization.
+`transfer()` takes a positive amount and two distinct accounts. It creates the signed postings and records them through `post()`.
+
+## A journal can have more than two sides
+
+On 3 January, assume you have earned EUR 15 of the deposit and refund EUR 60. A **compound entry** uses more than two postings. Debit Deposits to clear the liability, then credit Bank for the refund and Fees for income: `75 − 60 − 15 = 0`.
+
+<Principle kind="postings" />
+
+Run this script once beside `books.db`. It records both transactions.
 
 <CodeExample>
 
@@ -78,22 +82,12 @@ finally:
 </template>
 </CodeExample>
 
-`transfer()` accepts a positive amount and two distinct accounts. It builds the two signed postings and uses the same posting path as `post()`.
+Bank falls to EUR 65 after the transfer and EUR 5 after the refund. Deposits is now zero. The EUR 15 credit to Fees represents earned income.
 
-## A journal can have more than two sides
-
-The second part of the script assumes the host has determined that EUR 15 of the deposit is now earned. It refunds the other EUR 60. A **compound entry** records all three effects together:
-
-Debit Deposits EUR 75 to remove the liability. Credit Bank EUR 60 for the refund and Fees EUR 15 for income. The signed total is `75 − 60 − 15 = 0`.
-
-The recognition decision belongs to the host. The engine checks the accounts, amounts, retry key and period before appending the entry. It returns an immutable `schemas.Entry` with its ID, actor, timestamp and source.
-
-`schemas.Journal` accepts 2–10,000 postings. Keys contain 1–255 characters and descriptions 1–4,000 characters. Schemas reject unknown fields.
+`schemas.Journal` accepts 2–10,000 nonzero postings, a [retry key](./history#retry-the-same-event) of 1–255 characters and a description of 1–4,000 characters. Schemas reject unknown fields. `post()` returns an immutable `schemas.Entry` with its ID, actor, timestamp and source.
 
 ## Cost centers
 
 A **cost center** is a host-defined label on postings, not another set of books. Supply `cost_center="maintenance"` to `transfer()` to label both sides, or set it on individual `schemas.Posting` values.
 
-A cost-center balance includes only matching lines. A cost-center journal selection includes the complete entry if any line matches. It is not an authorization boundary.
-
-Next, inspect the results in [balances and reports](./reports).
+A filtered balance includes only matching postings. A filtered journal returns the entire entry if any posting matches. Cost centers do not restrict access.

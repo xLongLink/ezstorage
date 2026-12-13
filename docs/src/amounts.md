@@ -6,11 +6,11 @@ Convert currency amounts to whole minor units so that every cent is accounted fo
 
 </SectionIntro>
 
-After [choosing the books and accounts](./books), choose how amounts enter the engine. Binary floating-point values cannot represent many decimal fractions exactly. Use decimal strings, integers or `Decimal`; do not supply floats.
+Use decimal strings, integers or `Decimal`. EZstorages rejects floats because binary floating-point cannot represent many decimal fractions exactly.
 
 ## Major and minor units
 
-A **major unit** is one currency unit, such as one euro. A **minor unit** is one hundredth in the engine’s supported two-decimal model. EUR 75.25 equals 7,525 minor units:
+EZstorages supports two-decimal currencies. For euros, the **major unit** is the euro and the **minor unit** is the cent. EUR 75.25 equals 7,525 cents.
 
 <Principle kind="amounts" />
 
@@ -19,29 +19,18 @@ A **major unit** is one currency unit, such as one euro. A **minor unit** is one
 <CodeExample>
 
 ```python
-from decimal import Decimal
 from ezstorage import money
 
 amount = money.decimal("75.25")
-print(amount == Decimal("75.25"))
 print(money.units(amount))
 print(money.amount(7525))
-
-for invalid in (75.25, "0.001"):
-    try:
-        money.units(invalid)
-    except ValueError:
-        print("Rejected")
 ```
 
 <template #console>
 
 ```text
-True
 7525
 75.25
-Rejected
-Rejected
 ```
 
 </template>
@@ -51,9 +40,10 @@ Posting inputs are never silently rounded. A single posting is limited to ±9,00
 
 ## Explicit calculations
 
-Calculations may need a rounding rule even when inputs are exact. The calculation helpers use half-up rounding to minor units, independently of the host’s decimal precision. The host decides which rule and inputs apply; these helpers do not create entries.
+Calculation helpers round half up to the nearest minor unit, regardless of the host’s decimal precision. They do not create entries.
 
-For example, an amount of 120 includes an illustrative 20% tax. The net is `120 ÷ 1.20 = 100`, leaving tax of `120 − 100 = 20`. The rate is supplied by the host, not looked up by the engine.
+- **Tax:** Assume EUR 120 includes 20% tax. The net is `120 ÷ 1.20 = 100`, leaving EUR 20 in tax.
+- **Depreciation:** An asset costs EUR 110 and will retain EUR 10 in value. Spread `110 − 10 = 100` over three periods. Each receives EUR 33.33, with one cent left over.
 
 <CodeExample>
 
@@ -77,13 +67,13 @@ print(*charges)
 </template>
 </CodeExample>
 
-The allocation distributes `110 − 10 = 100` across three periods. The last period receives the remaining minor unit. Choosing the periods, residual value and tax treatment remains a host decision.
+The final period receives the extra cent, so the three charges total exactly EUR 100.
 
 ## Foreign amounts
 
 The **base currency** is the currency in which entries balance. A foreign posting retains its source currency and signed source amount alongside its converted base amount.
 
-Assume the base currency is EUR. At an explicit rate of EUR 1.085 per source unit, 100 source units become EUR 108.50:
+With EUR as the base currency and a rate of EUR 1.085 per USD, USD 100 converts to `100 × 1.085 = 108.50` euros.
 
 <CodeExample>
 
@@ -109,6 +99,6 @@ print(posting.foreign_amount, posting.currency, posting.amount)
 </template>
 </CodeExample>
 
-This constructs a value only; a real posting must reference an account in the selected database. The host supplies the rate and any exchange gain or loss. Both source and base amounts use two decimals, must be nonzero and must have the same sign. Foreign postings require a configured base currency different from the source currency.
+The example uses a placeholder UUID. To record the posting, use an account ID from the selected database. The host supplies the rate and any exchange gain or loss.
 
-Next, use these amounts in [balanced postings](./postings).
+The source currency must differ from the configured base currency. Both amounts must be nonzero, use two decimals and have the same sign.

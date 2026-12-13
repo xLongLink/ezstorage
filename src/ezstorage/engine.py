@@ -5,7 +5,7 @@ from pydantic import TypeAdapter
 from ezstorage import money, models, schemas, database
 from contextlib import contextmanager
 from sqlalchemy import Select, ColumnElement, func, select
-from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.orm import Session, SessionTransaction, joinedload
 from collections.abc import Generator
 
 _CURRENCY = TypeAdapter(schemas.Currency)
@@ -51,12 +51,15 @@ class Accounting:
             msg = "Begin a host transaction before using accounting"
             raise ValueError(msg)
 
-    @contextmanager
-    def _operation(self) -> Generator[None]:
+    def _savepoint(self) -> SessionTransaction:
         self._check()
         database.prepare_write(self._session)
-        with self._session.begin_nested():
-            yield
+        return self._session.begin_nested()
+
+    @contextmanager
+    def _operation(self) -> Generator[models.Settings]:
+        with self._savepoint():
+            yield self._settings()
 
     def _settings(self) -> models.Settings:
         self._check()
@@ -94,7 +97,7 @@ class Accounting:
 
     def initialize(self, *, currency: str | None = None) -> None:
         """Set up the database's only set of books once."""
-        with self._operation():
+        with self._savepoint():
             if currency is not None:
                 currency = _CURRENCY.validate_python(currency)
             self._session.add(models.Settings(currency=currency))
@@ -113,8 +116,7 @@ class Accounting:
             The account ready for posting.
 
         """
-        with self._operation():
-            settings = self._settings()
+        with self._operation() as settings:
             account = schemas.Account(
                 source_id=settings.source_id,
                 id=uuid4() if account_id is None else account_id,
@@ -164,7 +166,6 @@ class Accounting:
             msg = "Period start must not exceed end"
             raise ValueError(msg)
         with self._operation():
-            self._settings()
             overlap = self._session.scalar(self._closed_periods(start, end).limit(1))
             if overlap is not None:
                 if (overlap.start, overlap.end) == (start, end):
@@ -211,18 +212,20 @@ class Accounting:
         if value <= 0 or debit.id == credit.id:
             msg = "Transfer requires a positive amount and distinct accounts"
             raise ValueError(msg)
-        return self._post(
-            schemas.Journal(
-                date=date,
-                key=key,
-                description=description,
-                postings=(
-                    schemas.Posting(account_id=debit.id, amount=value, cost_center=cost_center),
-                    schemas.Posting(account_id=credit.id, amount=value.copy_negate(), cost_center=cost_center),
-                ),
+        journal = schemas.Journal(
+            date=date,
+            key=key,
+            description=description,
+            postings=(
+                schemas.Posting(account_id=debit.id, amount=value, cost_center=cost_center),
+                schemas.Posting(account_id=credit.id, amount=value.copy_negate(), cost_center=cost_center),
             ),
-            accounts=(debit, credit),
         )
+        with self._operation() as settings:
+            if debit.source_id != settings.source_id or credit.source_id != settings.source_id:
+                msg = "Account must belong to this ledger"
+                raise ValueError(msg)
+            return self._post(settings, journal)
 
     def reverse(self, entry_id: UUID, *, date: date, key: str, description: str) -> schemas.Entry:
         """Offset an entry once without modifying its history.
@@ -234,25 +237,26 @@ class Accounting:
             ValueError: The original is missing, already reversed or dated after the reversal.
 
         """
-        settings = self._settings()
-        entries = self._entries(models.Entry.id == entry_id, settings.source_id)
-        if not entries:
-            msg = "Journal entry not found"
-            raise ValueError(msg)
-        original = entries[0]
-        if date < original.date:
-            msg = "Reversal cannot precede its original"
-            raise ValueError(msg)
-        postings = tuple(
-            line.model_copy(
-                update={
-                    "amount": line.amount.copy_negate(),
-                    "foreign_amount": line.foreign_amount.copy_negate() if line.foreign_amount is not None else None,
-                },
+        with self._operation() as settings:
+            entries = self._entries(models.Entry.id == entry_id, settings.source_id)
+            if not entries:
+                msg = "Journal entry not found"
+                raise ValueError(msg)
+            original = entries[0]
+            if date < original.date:
+                msg = "Reversal cannot precede its original"
+                raise ValueError(msg)
+            postings = tuple(
+                line.model_copy(
+                    update={
+                        "amount": line.amount.copy_negate(),
+                        "foreign_amount": line.foreign_amount.copy_negate() if line.foreign_amount is not None else None,
+                    },
+                )
+                for line in original.postings
             )
-            for line in original.postings
-        )
-        return self._post(schemas.Journal(date=date, key=key, description=description, postings=postings), entry_id)
+            journal = schemas.Journal(date=date, key=key, description=description, postings=postings)
+            return self._post(settings, journal, reversal_of=entry_id)
 
     def post(self, journal: schemas.Journal) -> schemas.Entry:
         """Append a balanced journal to this ledger.
@@ -261,66 +265,53 @@ class Accounting:
             The posted entry or the original entry on an identical retry.
 
         """
-        return self._post(journal)
+        with self._operation() as settings:
+            return self._post(settings, journal)
 
-    def _post(
-        self,
-        journal: schemas.Journal,
-        reversal_of: UUID | None = None,
-        *,
-        accounts: tuple[schemas.Account, ...] = (),
-    ) -> schemas.Entry:
-        with self._operation():
-            settings = self._settings()
-            if any(account.source_id != settings.source_id for account in accounts):
-                msg = "Account must belong to this ledger"
-                raise ValueError(msg)
-            amounts = tuple(money.units(posting.amount) for posting in journal.postings)
-            if not amounts or 0 in amounts or sum(amounts) != 0:
-                msg = "At least two nonzero postings must sum exactly to zero"
-                raise ValueError(msg)
-            entries = self._entries(models.Entry.key == journal.key, settings.source_id)
-            if entries:
-                existing = entries[0]
-                if (
-                    existing.date != journal.date
-                    or existing.description != journal.description
-                    or existing.postings != journal.postings
-                    or existing.actor != self._actor
-                    or existing.reversal_of != reversal_of
-                ):
-                    msg = "Idempotency key was used with a different payload or actor"
-                    raise ValueError(msg)
-                return existing
-            if self._session.scalar(select(self._closed_periods(journal.date, journal.date).exists())):
-                msg = "Cannot post to a closed period"
-                raise ValueError(msg)
-            if reversal_of is not None and self._session.scalar(
-                select(models.Entry.id).where(models.Entry.reversal_of == reversal_of),
+    def _post(self, settings: models.Settings, journal: schemas.Journal, *, reversal_of: UUID | None = None) -> schemas.Entry:
+        amounts = tuple(money.units(posting.amount) for posting in journal.postings)
+        if not amounts or 0 in amounts or sum(amounts) != 0:
+            msg = "At least two nonzero postings must sum exactly to zero"
+            raise ValueError(msg)
+        entries = self._entries(models.Entry.key == journal.key, settings.source_id)
+        if entries:
+            existing = entries[0]
+            if (
+                existing.date != journal.date
+                or existing.description != journal.description
+                or existing.postings != journal.postings
+                or existing.actor != self._actor
+                or existing.reversal_of != reversal_of
             ):
-                msg = "Entry already reversed"
+                msg = "Idempotency key was used with a different payload or actor"
                 raise ValueError(msg)
-            for line in journal.postings:
-                if line.currency and (not settings.currency or settings.currency == line.currency):
-                    msg = "Foreign postings require a distinct ledger currency"
-                    raise ValueError(msg)
-            self._require_accounts({posting.account_id for posting in journal.postings})
-            entry = schemas.Entry(
-                date=journal.date,
-                key=journal.key,
-                description=journal.description,
-                reversal_of=reversal_of,
-                id=uuid4(),
-                source_id=settings.source_id,
-                recorded_at=datetime.now(UTC),
-                actor=self._actor,
-                postings=tuple(
-                    posting.model_copy(update={"amount": money.amount(value)})
-                    for posting, value in zip(journal.postings, amounts, strict=True)
-                ),
-            )
-            self._insert(entry, amounts)
-            return entry
+            return existing
+        if self._session.scalar(select(self._closed_periods(journal.date, journal.date).exists())):
+            msg = "Cannot post to a closed period"
+            raise ValueError(msg)
+        if reversal_of is not None and self._session.scalar(select(models.Entry.id).where(models.Entry.reversal_of == reversal_of)):
+            msg = "Entry already reversed"
+            raise ValueError(msg)
+        for line in journal.postings:
+            if line.currency and (not settings.currency or settings.currency == line.currency):
+                msg = "Foreign postings require a distinct ledger currency"
+                raise ValueError(msg)
+        self._require_accounts({posting.account_id for posting in journal.postings})
+        entry = schemas.Entry(
+            date=journal.date,
+            key=journal.key,
+            description=journal.description,
+            reversal_of=reversal_of,
+            id=uuid4(),
+            source_id=settings.source_id,
+            recorded_at=datetime.now(UTC),
+            actor=self._actor,
+            postings=tuple(
+                posting.model_copy(update={"amount": money.amount(value)}) for posting, value in zip(journal.postings, amounts, strict=True)
+            ),
+        )
+        self._insert(entry, amounts)
+        return entry
 
     def _insert(self, entry: schemas.Entry, amounts: tuple[int, ...]) -> None:
         self._session.add(models.Entry(**entry.model_dump(exclude={"postings", "source_id"})))
@@ -354,11 +345,7 @@ class Accounting:
             raise ValueError(msg)
         self._require_accounts({account.id})
         query = self._movements(filters).where(models.Line.account_id == account.id).with_only_columns(models.Line.units)
-        result = self._session.scalars(query)
-        net = 0
-        for units in result:
-            net += units
-        return money.amount(net)
+        return money.amount(sum(self._session.scalars(query)))
 
     def journal(self, filters: schemas.ReportFilter = _ALL_DATES) -> tuple[schemas.Entry, ...]:
         """Read journals within the inclusive date range.

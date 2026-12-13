@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { ArrowDown, ArrowRight, Check, Database, FileText, LockKeyhole, RotateCcw } from '@lucide/vue';
+import { ArrowDown, ArrowRight, BookOpen, Check, Database, FileText, Landmark, LockKeyhole, Receipt, RotateCcw } from '@lucide/vue';
 
-defineProps<{ kind: 'books' | 'amounts' | 'postings' | 'reports' | 'history' }>();
+defineProps<{ kind: 'books' | 'amounts' | 'transfer' | 'postings' | 'reports' | 'history' | 'integration' }>();
 </script>
 
 <template>
@@ -28,6 +28,43 @@ defineProps<{ kind: 'books' | 'amounts' | 'postings' | 'reports' | 'history' }>(
                 </div>
                 <div class="validation"><Check :size="16" aria-hidden="true" /><span>No fractional minor units</span></div>
                 <div class="rejected"><code>"0.001"</code><span>Rejected, not rounded</span></div>
+            </div>
+        </template>
+
+        <template v-else-if="kind === 'transfer'">
+            <figcaption>2 January 2026 · Cash transfer in EUR</figcaption>
+            <div class="surface flow">
+                <div class="account">
+                    <Landmark :size="20" aria-hidden="true" />
+                    <span>Bank <small>Credit</small></span>
+                    <strong class="credit">−10.00</strong>
+                </div>
+                <ArrowRight :size="20" aria-hidden="true" />
+                <div class="account">
+                    <Landmark :size="20" aria-hidden="true" />
+                    <span>Reserve <small>Debit</small></span>
+                    <strong class="debit">+10.00</strong>
+                </div>
+            </div>
+        </template>
+
+        <template v-else-if="kind === 'integration'">
+            <figcaption>From payment to journal entry</figcaption>
+            <div class="surface flow">
+                <div class="account">
+                    <Receipt :size="20" aria-hidden="true" />
+                    <span>Payment <small>Host event</small></span>
+                </div>
+                <ArrowRight :size="20" aria-hidden="true" />
+                <div class="account">
+                    <FileText :size="20" aria-hidden="true" />
+                    <span>Postings <small>Host mapping</small></span>
+                </div>
+                <ArrowRight :size="20" aria-hidden="true" />
+                <div class="account">
+                    <BookOpen :size="20" aria-hidden="true" />
+                    <span>Journal entry <small>EZstorages</small></span>
+                </div>
             </div>
         </template>
 
@@ -122,6 +159,16 @@ figcaption {
 .account-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px }
 .account { min-width: 0; padding: 16px; border: 1px solid var(--vp-c-divider); border-radius: 8px; background: var(--vp-c-bg) }
 .account strong { display: block; margin-top: 16px; font-size: 23px }
+.flow { display: flex; align-items: center; gap: 12px }
+.flow .account { display: grid; flex: 1; justify-items: center; gap: 8px; text-align: center }
+.flow strong { margin-top: 0 }
+.flow > svg { color: var(--vp-c-text-2) }
+@container (max-width: 560px) {
+    .flow { flex-direction: column; gap: 8px }
+    .flow > svg { transform: rotate(90deg) }
+    .flow .account { display: flex; width: 100%; align-items: center; text-align: left }
+    .flow strong { margin-left: auto; font-size: 18px }
+}
 small, .conversion > div > span { display: block; color: var(--vp-c-text-2); font-size: 12px }
 strong { font-weight: 500; font-variant-numeric: tabular-nums }
 .debit { color: #007e69 }

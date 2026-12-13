@@ -1,10 +1,7 @@
 import { defineConfig } from 'vitepress';
-import { createRequire } from 'node:module';
 import { sections } from './sections';
 import { h } from 'vue';
 import { renderToString } from 'vue/server-renderer';
-
-const katex = createRequire(import.meta.url)('@vscode/markdown-it-katex').default;
 
 async function sidebarLink({ text, link, icon }: typeof sections[number]['items'][number]) {
     const svg = await renderToString(h(icon, { size: 16, strokeWidth: 1.75, 'aria-hidden': 'true' }));
@@ -19,11 +16,6 @@ export default defineConfig({
     lastUpdated: true,
     base: '/ezstorage/',
     head: [['link', { rel: 'icon', href: '/ezstorage/mark.svg' }]],
-    markdown: {
-        config(markdown) {
-            markdown.use(katex);
-        }
-    },
     themeConfig: {
         logo: '/mark.svg',
         docFooter: {
