@@ -32,7 +32,6 @@ Repository = "https://github.com/xLongLink/ezstorage"
 [dependency-groups]
 dev = [
   "alembic>=1.17,<2",
-  "hypothesis>=6.148,<7",
   "pytest>=9,<10",
   "pytest-asyncio>=1.3,<2",
   "ruff>=0.14,<1",

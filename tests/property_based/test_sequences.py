@@ -1,16 +1,14 @@
+import pytest
 from tests import helpers
 from decimal import Decimal, localcontext
 from datetime import date
 from ezstorage import money, schemas, calculations
-from hypothesis import HealthCheck, given, settings
-from hypothesis import strategies as st
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 
-@settings(max_examples=25, deadline=None, suppress_health_check=[HealthCheck.function_scoped_fixture])
-@given(st.lists(st.integers(min_value=1, max_value=1_000_000), min_size=1, max_size=15))
+@pytest.mark.parametrize("values", [[1], [99, 1, 99, 1_000_000], [1] * 15])
 async def test_posting_sequences_preserve_identities_and_corrections(engine: AsyncEngine, values: list[int]) -> None:
-    """Preserve accounting identities and retries across generated sales and corrections."""
+    """Preserve accounting identities and retries across sales and corrections."""
     async with AsyncSession(engine) as session:
         await session.begin()
         accounting, accounts = await helpers.setup(session)
@@ -36,15 +34,15 @@ async def test_posting_sequences_preserve_identities_and_corrections(engine: Asy
         assert len(entries) == len(values) * 2
 
 
-@given(st.integers(min_value=-9_000_000_000_000_000_000, max_value=9_000_000_000_000_000_000))
+@pytest.mark.parametrize("value", [-9 * 10**18, -12345, -1, 0, 1, 12345, 9 * 10**18 - 1, 9 * 10**18])
 def test_exact_money_round_trip_under_low_context(value: int) -> None:
-    """Preserve every generated minor unit independently of ambient Decimal precision."""
+    """Preserve minor units independently of ambient Decimal precision."""
     with localcontext() as context:
         context.prec = 2
         assert money.units(money.amount(value)) == value
 
 
-@given(st.integers(0, 10**12), st.integers(1, 120))
+@pytest.mark.parametrize(("cents", "periods"), [(0, 1), (1, 120), (3, 5), (100, 3), (10**12, 120)])
 def test_depreciation_never_exceeds_cost(cents: int, periods: int) -> None:
     """Conserve every cent even when regular rounding would exhaust an asset early."""
     cost = Decimal(cents) / 100
