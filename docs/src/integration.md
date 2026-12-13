@@ -2,8 +2,6 @@
 
 # Host integration
 
-Save business records and journal entries together in a transaction your application controls.
-
 </SectionIntro>
 
 The **host** is the application that calls EZstorages. It authorizes access, selects the [books](./books) and maps business events to [postings](./postings). EZstorages validates and records them.

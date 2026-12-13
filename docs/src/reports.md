@@ -2,8 +2,6 @@
 
 # Balances and reports
 
-Distinguish the change during a period from the amount remaining at the end.
-
 </SectionIntro>
 
 Run both read-only scripts beside `books.db` after [balanced postings](./postings) and before [reversing the settlement](./history).

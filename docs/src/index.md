@@ -2,24 +2,22 @@
 title: Overview
 pageClass: overview
 sidebar: false
-editLink: false
-lastUpdated: false
-next: false
+layout: page
 ---
 
 <script setup>
-import { ArrowLeftRight, BookOpen, CalendarCheck, FileChartColumn, Wallet } from '@lucide/vue'
+import { ArrowLeftRight, BookOpen, CalendarCheck, FileChartColumn, Plug, Wallet } from '@lucide/vue'
 </script>
+
+<main class="vp-doc">
 
 <header class="intro">
 
-<img src="/mark.svg" alt="" width="56" height="56" />
+<div class="intro-copy">
 
-# Double-entry accounting for Python
+# Python accounting
 
-EZstorages records balanced entries and calculates reports. Your application chooses the accounts and workflows.
-
-</header>
+Double-entry bookkeeping and financial reports for your app.
 
 <div class="install-command">
 
@@ -29,7 +27,13 @@ pip install ezstorages
 
 </div>
 
-<nav class="core-links" aria-label="Core principles">
+</div>
+
+<img src="/hero-mark.svg" alt="" width="320" height="300" />
+
+</header>
+
+<nav class="core-links" aria-label="Features">
   <a href="./books.html">
     <span class="core-link-content">
       <strong><BookOpen :size="20" :stroke-width="1.5" aria-hidden="true" /> Books and accounts</strong>
@@ -60,4 +64,12 @@ pip install ezstorages
       <span>Retry safely, lock periods and reverse mistakes without erasing history.</span>
     </span>
   </a>
+  <a href="./integration.html">
+    <span class="core-link-content">
+      <strong><Plug :size="20" :stroke-width="1.5" aria-hidden="true" /> Host integration</strong>
+      <span>Save journal entries in your application’s database transaction.</span>
+    </span>
+  </a>
 </nav>
+
+</main>

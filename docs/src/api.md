@@ -2,8 +2,6 @@
 
 # Python API
 
-Use the same ledger operations with synchronous or asynchronous sessions.
-
 </SectionIntro>
 
 ## Synchronous script

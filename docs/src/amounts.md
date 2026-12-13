@@ -2,8 +2,6 @@
 
 # Exact amounts
 
-Convert currency amounts to whole minor units so that every cent is accounted for.
-
 </SectionIntro>
 
 Use decimal strings, integers or `Decimal`. EZstorages rejects floats because binary floating-point cannot represent many decimal fractions exactly.

@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 300" fill="none">
+  <defs>
+    <linearGradient id="surface" x1="0" y1="0" x2=".8" y2="1">
+      <stop stop-color="#91ffe0"/>
+      <stop offset=".46" stop-color="#32dfb9"/>
+      <stop offset="1" stop-color="#0eb698"/>
+    </linearGradient>
+    <linearGradient id="edge">
+      <stop stop-color="#14b698"/>
+      <stop offset=".46" stop-color="#09977e"/>
+      <stop offset=".5" stop-color="#10aa8d"/>
+      <stop offset=".54" stop-color="#07826f"/>
+      <stop offset="1" stop-color="#0ca88e"/>
+    </linearGradient>
+    <linearGradient id="rim" x2="0" y2="1">
+      <stop stop-color="#fff" stop-opacity=".75"/>
+      <stop offset=".5" stop-color="#fff" stop-opacity=".12"/>
+      <stop offset="1" stop-color="#d2fff5" stop-opacity=".85"/>
+    </linearGradient>
+    <filter id="shadow" x="-30%" y="-60%" width="160%" height="220%">
+      <feGaussianBlur stdDeviation="10"/>
+    </filter>
+    <path id="face" d="M146 17Q160 10 174 17L284 72Q298 79 284 86L174 141Q160 148 146 141L36 86Q22 79 36 72Z"/>
+    <g id="layer">
+      <path fill="url(#edge)" d="M29 79V104Q29 108 36 111L146 166Q160 173 174 166L284 111Q291 108 291 104V79Z"/>
+      <use href="#face" fill="url(#surface)" stroke="url(#rim)" stroke-width="1.5"/>
+    </g>
+  </defs>
+  <use href="#face" y="138" fill="#00594e" opacity=".32" filter="url(#shadow)"/>
+  <use href="#layer" y="104" style="filter:brightness(.65)"/>
+  <use href="#face" y="88" fill="#002f2b" opacity=".65" filter="url(#shadow)"/>
+  <use href="#layer" y="52" style="filter:brightness(.85)"/>
+  <use href="#face" y="36" fill="#003e36" opacity=".6" filter="url(#shadow)"/>
+  <use href="#layer"/>
+</svg>

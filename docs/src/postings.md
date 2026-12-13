@@ -2,8 +2,6 @@
 
 # Balanced postings
 
-Record a transfer between two accounts or split an entry across several accounts.
-
 </SectionIntro>
 
 A **posting** assigns a signed amount to one account. A **journal entry** groups the postings for one transaction with its date and purpose. In double-entry accounting, debits must equal credits. EZstorages checks that the signed [minor units](./amounts#major-and-minor-units) sum to zero in the base currency.

@@ -2,8 +2,6 @@
 
 # Retries and corrections
 
-Prevent duplicate entries and correct mistakes while preserving the original record.
-
 </SectionIntro>
 
 If you lose confirmation, retry the request. If the recorded entry was wrong, reverse it.

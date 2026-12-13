@@ -2,8 +2,6 @@
 
 # Books and accounts
 
-Create a set of books and record a refundable deposit.
-
 </SectionIntro>
 
 An **accounting entity** is a company, project or other unit that keeps independent records. Its **ledger** is its set of books. Use one database per ledger.
