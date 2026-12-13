@@ -103,7 +103,7 @@ uv build
 
 <div align="center">
 
-EZstorages 2026
+LongLink 2026
 
 [License](https://github.com/xLongLink/ezstorage/blob/main/LICENSE) &nbsp; - &nbsp; [Documentation](https://xlonglink.github.io/ezstorage/) &nbsp; - &nbsp; [Issues](https://github.com/xLongLink/ezstorage/issues)
 
