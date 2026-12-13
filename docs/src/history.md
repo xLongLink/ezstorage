@@ -28,8 +28,6 @@ Suppose the host discovers that the [settlement](./postings#a-journal-can-have-m
 
 Run this script beside `books.db` after [balances and reports](./reports). You can repeat it because the close, retry and reversal requests stay the same.
 
-<CodeExample>
-
 ```python
 from datetime import date
 from ezstorage import Accounting, database, schemas
@@ -73,19 +71,6 @@ try:
 finally:
     engine.dispose()
 ```
-
-<template #console>
-
-```text
-Same entry: True
-New January entry rejected
-Linked: True
-Bank at January end: 5.00
-Bank after reversal: 65.00
-```
-
-</template>
-</CodeExample>
 
 To replace a mistaken transaction, reverse it and post the correct one with a new key in a permitted period. Both actions can share one transaction.
 

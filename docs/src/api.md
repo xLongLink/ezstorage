@@ -12,8 +12,6 @@ For a new database, follow [Record a first entry](./books#record-a-first-entry).
 
 Run this read-only script beside `books.db` after the first deposit. Bind `ezstorage.Accounting` to a SQLAlchemy `Session` and look up accounts by code. Calling `initialize()` again raises `IntegrityError`.
 
-<CodeExample>
-
 ```python
 from ezstorage import Accounting, database
 from sqlalchemy.orm import Session
@@ -28,16 +26,6 @@ try:
 finally:
     engine.dispose()
 ```
-
-<template #console>
-
-```text
-bank cash 75.00
-deposits liability -75.00
-```
-
-</template>
-</CodeExample>
 
 The negative sign marks a credit balance. You owe EUR 75.
 

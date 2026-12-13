@@ -38,8 +38,6 @@ python -m pip install ezstorages
 
 Save this script as `deposit.py` in a directory without `books.db`. Run `python deposit.py` once.
 
-<CodeExample>
-
 ```python
 from datetime import date
 from ezstorage import Accounting, database, models
@@ -67,15 +65,6 @@ try:
 finally:
     engine.dispose()
 ```
-
-<template #console>
-
-```text
-Bank balance: 75.00 EUR
-```
-
-</template>
-</CodeExample>
 
 `session.begin()` starts a **transaction**. A successful exit saves the settings, accounts and deposit together. An exception that leaves the block discards those changes. The `actor` identifies who recorded the deposit.
 

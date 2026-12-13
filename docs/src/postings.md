@@ -22,8 +22,6 @@ On 3 January, assume you have earned EUR 15 of the deposit and refund EUR 60. A 
 
 Run this script once beside `books.db`. It records both transactions.
 
-<CodeExample>
-
 ```python
 from datetime import date
 from ezstorage import Accounting, database, schemas
@@ -69,16 +67,6 @@ try:
 finally:
     engine.dispose()
 ```
-
-<template #console>
-
-```text
-65.00 10.00
-5.00 0.00 -15.00
-```
-
-</template>
-</CodeExample>
 
 Bank falls to EUR 65 after the transfer and EUR 5 after the refund. Deposits is now zero. The EUR 15 credit to Fees represents earned income.
 

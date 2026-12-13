@@ -14,26 +14,13 @@ Pass a SQLAlchemy or SQLModel `AsyncSession` to `ezstorage.asyncio.Accounting`. 
 
 Both examples run independently in memory. The first records the [refundable deposit](./books#record-a-first-entry): EUR 75 received and EUR 75 owed.
 
-<CodeExample>
-
 <<< @/../examples/deposit.py
-
-<template #console>
-
-```text
-Bank balance: 75.00 EUR
-```
-
-</template>
-</CodeExample>
 
 The script prints the balance after commit. In an application, create the schema, settings and accounts once. Concurrent tasks can share the engine but need separate sessions.
 
 ## Record business data atomically
 
 To save an event and its journal entry together, use the same database and transaction. Here the event ID determines the journal key. The first attempt raises an error after posting; the second succeeds.
-
-<CodeExample>
 
 ```python
 import asyncio
@@ -96,17 +83,6 @@ async def main() -> None:
 
 asyncio.run(main())
 ```
-
-<template #console>
-
-```text
-Host transaction rolled back
-accepted
-1
-```
-
-</template>
-</CodeExample>
 
 Neither the failed event nor its journal survives. The accepted event and its journal commit together. Host event retries need their own duplicate handling: journal idempotency does not make the host table insert idempotent.
 

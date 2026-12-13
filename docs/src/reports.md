@@ -16,8 +16,6 @@ For 2–3 January, Bank moves by `−10 − 60 = −70`. Its earlier EUR 75 rece
 
 Set `start` and `end` for movement over an inclusive date range. Set only `end` for the closing balance.
 
-<CodeExample>
-
 ```python
 from datetime import date
 from ezstorage import Accounting, database, reports, schemas
@@ -70,24 +68,6 @@ finally:
     engine.dispose()
 ```
 
-<template #console>
-
-```text
--70.00 5.00
-bank 75.00 70.00 5.00
-deposits 75.00 75.00 0.00
-fees 0.00 15.00 -15.00
-reserve 10.00 0.00 10.00
-Income: 15.00
-Assets, liabilities, equity: 15.00 0.00 15.00
-Difference: 0.00
-Bank ledger: 75.00 5.00
-Cash: 0.00 15.00 15.00
-```
-
-</template>
-</CodeExample>
-
 ## Choose the right inputs
 
 The **trial balance** lists each account’s gross debits, gross credits and net movement. Equal totals detect imbalance, not omissions or incorrect classification.
@@ -105,8 +85,6 @@ By default, income and expense counterparts are operating, assets investing, and
 ## Reconcile independent records
 
 **Reconciliation** compares the books with a separate statement. Suppose a bank statement lists the receipt and reserve transfer but not the EUR 60 refund yet. Its balance is EUR 65; the books show EUR 5. Their difference is `5 − 65 = −60`.
-
-<CodeExample>
 
 ```python
 from datetime import date
@@ -132,15 +110,6 @@ try:
 finally:
     engine.dispose()
 ```
-
-<template #console>
-
-```text
-2 -60.00
-```
-
-</template>
-</CodeExample>
 
 Matching uses signed amounts, dates and any supplied references. Ambiguous matches remain unmatched. This report does not create entries; investigate differences before recording corrections.
 
