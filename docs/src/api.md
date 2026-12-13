@@ -1,8 +1,8 @@
-<SectionIntro>
+<ChapterIntro>
 
 # Python API
 
-</SectionIntro>
+</ChapterIntro>
 
 ## Synchronous script
 

@@ -1,12 +1,12 @@
-<SectionIntro>
+<ChapterIntro>
 
 # Retries and corrections
 
-</SectionIntro>
+</ChapterIntro>
 
 If you lose confirmation, retry the request. If the recorded entry was wrong, reverse it.
 
-<Principle kind="history" />
+<AccountingPrinciple kind="history" />
 
 ## Retry the same event
 

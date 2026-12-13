@@ -1,12 +1,12 @@
-<SectionIntro>
+<ChapterIntro>
 
 # Host integration
 
-</SectionIntro>
+</ChapterIntro>
 
 The **host** is the application that calls EZstorages. It authorizes access, selects the [books](./books) and maps business events to [postings](./postings). EZstorages validates and records them.
 
-<Principle kind="integration" />
+<AccountingPrinciple kind="integration" />
 
 ## Own the transaction
 

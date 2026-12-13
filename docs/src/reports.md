@@ -1,8 +1,8 @@
-<SectionIntro>
+<ChapterIntro>
 
 # Balances and reports
 
-</SectionIntro>
+</ChapterIntro>
 
 Run both read-only scripts beside `books.db` after [balanced postings](./postings) and before [reversing the settlement](./history).
 
@@ -12,7 +12,7 @@ A **balance** is debits minus credits. A date-filtered balance measures movement
 
 For 2–3 January, Bank moves by `−10 − 60 = −70`. Its earlier EUR 75 receipt leaves a closing balance of `75 − 70 = 5`.
 
-<Principle kind="reports" />
+<AccountingPrinciple kind="reports" />
 
 Set `start` and `end` for movement over an inclusive date range. Set only `end` for the closing balance.
 

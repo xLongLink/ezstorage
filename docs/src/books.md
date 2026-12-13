@@ -1,8 +1,8 @@
-<SectionIntro>
+<ChapterIntro>
 
 # Books and accounts
 
-</SectionIntro>
+</ChapterIntro>
 
 An **accounting entity** is a company, project or other unit that keeps independent records. Its **ledger** is its set of books. Use one database per ledger.
 
@@ -28,7 +28,7 @@ An **account** tracks one category, such as cash. The **chart of accounts** list
 
 On 1 January 2026 you receive a refundable EUR 75 deposit. Because you owe the money back, record a liability rather than income. Debit Bank and credit Deposits. Both increase by EUR 75, and the entry balances: `75 − 75 = 0`.
 
-<Principle kind="books" />
+<AccountingPrinciple kind="books" />
 
 Install EZstorages with Python 3.12 or later:
 

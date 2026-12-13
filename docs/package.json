@@ -8,10 +8,10 @@
     "preview": "vitepress preview"
   },
   "devDependencies": {
-    "@fontsource-variable/geist": "^5.3.1",
-    "@fontsource-variable/geist-mono": "^5.3.1",
     "@lucide/vue": "^1.91.0",
     "@types/node": "^22.0.0",
-    "vitepress": "2.0.0-alpha.17"
+    "vitepress": "2.0.0-alpha.17",
+    "vitetheme": "github:xLongLink/vitetheme#main",
+    "vue": "^3.5.0"
   }
 }

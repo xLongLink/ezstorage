@@ -123,7 +123,7 @@ defineProps<{ kind: 'books' | 'amounts' | 'transfer' | 'postings' | 'reports' | 
 
 <style scoped>
 .principle-visual {
-    margin: 32px 0;
+    margin-block: 32px;
     padding: clamp(16px, 4vw, 28px);
     border-radius: 18px;
     background: var(--engine-preview-background);

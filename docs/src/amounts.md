@@ -1,8 +1,8 @@
-<SectionIntro>
+<ChapterIntro>
 
 # Exact amounts
 
-</SectionIntro>
+</ChapterIntro>
 
 Use decimal strings, integers or `Decimal`. EZstorages rejects floats because binary floating-point cannot represent many decimal fractions exactly.
 
@@ -10,7 +10,7 @@ Use decimal strings, integers or `Decimal`. EZstorages rejects floats because bi
 
 EZstorages supports two-decimal currencies. For euros, the **major unit** is the euro and the **minor unit** is the cent. EUR 75.25 equals 7,525 cents.
 
-<Principle kind="amounts" />
+<AccountingPrinciple kind="amounts" />
 
 `money.decimal()` parses an exact number without rounding. `money.units()` converts it to integer minor units and rejects fractional minor units. `money.amount()` converts minor units back to a decimal amount.
 

@@ -1,17 +1,15 @@
+import Vitetheme from 'vitetheme';
 import DefaultTheme from 'vitepress/theme-without-fonts';
 import type { Theme } from 'vitepress';
-import CodeExample from './CodeExample.vue';
-import Principle from './Principle.vue';
-import SectionIntro from './SectionIntro.vue';
-import '@fontsource-variable/geist';
-import '@fontsource-variable/geist-mono';
+import AccountingPrinciple from './AccountingPrinciple.vue';
+import ChapterIntro from './ChapterIntro.vue';
 import './style.css';
 
 export default {
-    extends: DefaultTheme,
+    extends: Vitetheme,
+    Layout: DefaultTheme.Layout,
     enhanceApp({ app }) {
-        app.component('CodeExample', CodeExample);
-        app.component('Principle', Principle);
-        app.component('SectionIntro', SectionIntro);
+        app.component('AccountingPrinciple', AccountingPrinciple);
+        app.component('ChapterIntro', ChapterIntro);
     }
 } satisfies Theme;

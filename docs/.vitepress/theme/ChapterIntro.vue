@@ -13,11 +13,10 @@ const section = computed(() => {
 </script>
 
 <template>
-    <header class="section-intro">
-        <div v-if="section" class="section-label">
+    <SectionIntro :label="section?.text">
+        <template v-if="section" #icon>
             <component :is="section.icon" :size="18" aria-hidden="true" />
-            {{ section.text }}
-        </div>
+        </template>
         <slot />
-    </header>
+    </SectionIntro>
 </template>

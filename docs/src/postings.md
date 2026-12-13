@@ -1,8 +1,8 @@
-<SectionIntro>
+<ChapterIntro>
 
 # Balanced postings
 
-</SectionIntro>
+</ChapterIntro>
 
 A **posting** assigns a signed amount to one account. A **journal entry** groups the postings for one transaction with its date and purpose. In double-entry accounting, debits must equal credits. EZstorages checks that the signed [minor units](./amounts#major-and-minor-units) sum to zero in the base currency.
 
@@ -10,7 +10,7 @@ A **posting** assigns a signed amount to one account. A **journal entry** groups
 
 Start with the [EUR 75 deposit](./books#record-a-first-entry). On 2 January, move EUR 10 from Bank to Reserve. Both are `cash` accounts, so the transfer leaves total cash unchanged.
 
-<Principle kind="transfer" />
+<AccountingPrinciple kind="transfer" />
 
 `transfer()` takes a positive amount and two distinct accounts. It creates the signed postings and records them through `post()`.
 
@@ -18,7 +18,7 @@ Start with the [EUR 75 deposit](./books#record-a-first-entry). On 2 January, mov
 
 On 3 January, assume you have earned EUR 15 of the deposit and refund EUR 60. A **compound entry** uses more than two postings. Debit Deposits to clear the liability, then credit Bank for the refund and Fees for income: `75 − 60 − 15 = 0`.
 
-<Principle kind="postings" />
+<AccountingPrinciple kind="postings" />
 
 Run this script once beside `books.db`. It records both transactions.
 
