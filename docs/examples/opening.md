@@ -1,6 +1,6 @@
-## Record the opening balance
+**Record the opening balance**
 
-On December 31, the owner puts CHF 1,000 into the business. The deposit increases both cash and the owner’s capital.
+On December 31, create Bank and Capital and record the owner’s contribution. `transfer()` takes one positive amount and generates equal debit and credit postings. The `date` determines the accounting period; the `key` identifies this transaction if you need to submit it again.
 
 <Flow :steps="[['Dec 31 · Capital', '−1,000', 'wallet'], ['Bank', '+1,000', 'bank']]" />
 
@@ -15,4 +15,5 @@ await accounting.transfer(
     key="capital",
     description="Owner deposit",
 )
+print(await accounting.balance(bank))  # 1000.00
 ```

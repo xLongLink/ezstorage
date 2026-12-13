@@ -1,8 +1,16 @@
 import { defineConfig } from 'vitepress';
 import { createRequire } from 'node:module';
 import { sectors } from './accounts';
+import { h } from 'vue';
+import { renderToString } from 'vue/server-renderer';
 
 const katex = createRequire(import.meta.url)('@vscode/markdown-it-katex').default;
+const items = await Promise.all(
+    sectors.map(async ({ text, link, icon }) => {
+        const svg = await renderToString(h(icon, { size: 16, strokeWidth: 1.75, 'aria-hidden': 'true' }));
+        return { text: svg + text, link, docFooterText: text };
+    })
+);
 
 export default defineConfig({
     title: 'EZstorages',
@@ -29,7 +37,8 @@ export default defineConfig({
         sidebarMenuLabel: 'Browse docs',
         sidebar: [
             { text: 'Overview', link: '/' },
-            { text: 'Swiss SME chart of accounts', items: sectors }
+            { text: 'Accounting', items },
+            { text: 'Developer guide', items: [{ text: 'API', link: '/api' }] }
         ],
         socialLinks: [{ icon: 'github', link: 'https://github.com/xLongLink/ezstorage' }],
         search: {

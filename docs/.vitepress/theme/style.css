@@ -4,6 +4,9 @@
     padding: 0.25rem 0;
 }
 :root {
+    scrollbar-gutter: stable;
+    --vp-font-family-base: 'Geist Variable', system-ui, sans-serif;
+    --vp-font-family-mono: 'Geist Mono Variable', ui-monospace, monospace;
     --vp-c-brand-1: #007568;
     --vp-c-brand-2: #008678;
     --vp-c-brand-3: #007568;
@@ -28,16 +31,25 @@
 .VPNavBarTitle img.logo { height: 29px }
 .VPSidebar { border-right: 1px solid var(--vp-c-divider) }
 .VPSidebar .group { border: none; padding: 18px 0 0 }
+.VPSidebar .group + .group { padding-top: 36px }
 .VPSidebar .level-1 .link { margin: 1px -10px; padding: 2px 10px; border-radius: 6px }
 .VPSidebar .level-1.is-active .link { background: var(--vp-c-brand-soft) }
-.VPSidebar .level-1 .link p { font-weight: 450 }
+.VPSidebar .level-1 .link p { display: flex; align-items: center; gap: 8px; font-weight: 450 }
+.VPSidebar .level-1 .link svg { flex: none }
 .VPSidebar .level-1.is-active .link p { font-weight: 600 }
 @media (min-width: 1100px) {
     .VPNavBar .VPNavBarSearchButton { width: min(32vw, 420px); border: 1px solid var(--vp-c-divider) }
     .VPNavBarSearchButton .keys { margin-left: auto }
 }
 .vp-doc h1 { letter-spacing: -.035em }
-.vp-doc p { line-height: 1.75 }
+.vp-doc :not(h1, h2, h3) + h2 { margin-top: 72px }
+.vp-doc :not(h1, h2, h3) + h3 { margin-top: 56px }
+.vp-doc :not(h1, h2, h3) + h4 { margin-top: 48px }
+.vp-doc h5 { margin-top: 32px; font-size: 17px; line-height: 1.5 }
+.vp-doc :is(h3, h4, h5) { text-wrap: pretty }
+.vp-doc p { font-size: 17px; line-height: 1.75 }
+.vp-doc .custom-block.warning { border-inline-start: 5px solid #eab308; background: #fef3c7; color: #713f12 }
+.dark .vp-doc .custom-block.warning { background: #422d0a; color: #fef3c7 }
 .vp-doc table { font-variant-numeric: tabular-nums }
 .vp-doc th, .vp-doc td { line-height: 1.6 }
 .vp-doc th { white-space: nowrap }
@@ -53,15 +65,17 @@
 .intro h1 { font-size: clamp(38px, 4vw, 56px); letter-spacing: -.05em; line-height: 1.1 }
 .intro p { color: var(--vp-c-text-2); font-size: 18px; line-height: 1.6; max-width: 490px }
 .intro img { position: absolute; width: 43%; right: 0; top: 50%; transform: translateY(-50%); height: auto }
-.topics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(245px, 100%), 1fr)); gap: 14px; margin-top: 24px }
-.topics a { display: flex; align-items: center; gap: 12px; padding: 18px; border: 1px solid var(--vp-c-divider); border-radius: 10px; font-size: 15px; font-weight: 550; color: var(--vp-c-text-1); text-decoration: none }
+.topics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(245px, 100%), 1fr)); gap: 14px; margin-top: 80px }
+.topics a { display: flex; flex-direction: column; gap: 6px; padding: 18px; border: 1px solid var(--vp-c-divider); border-radius: 10px; font-size: 16px; line-height: 1.4; color: var(--vp-c-text-1); text-decoration: none }
+.topics svg { color: var(--vp-c-brand-1); margin-bottom: 6px }
+.topics span { font-size: 14px; line-height: 1.5; font-weight: 400; color: var(--vp-c-text-2) }
 .intro div[class*="language-"] { margin: 0; max-width: 400px; border-radius: 8px }
 .topics a:is(:hover, :focus-visible) { border-color: var(--vp-c-brand-1); background: var(--vp-c-brand-soft) }
 @media (max-width: 700px) {
     .intro { padding: 0; min-height: 0 }
     .intro img { display: none }
     .intro p { font-size: 16px }
-    .topics { gap: 10px; margin-top: 8px }
+    .topics { gap: 10px; margin-top: 56px }
     .topics a { padding: 13px 16px }
 }
 :root { --inflow: #10ab90; --credit: #778ee2; --spend: #e9a54a; --credit-text: #445ab6 }

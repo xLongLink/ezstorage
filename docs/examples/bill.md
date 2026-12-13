@@ -1,6 +1,6 @@
-### Record an unpaid bill
+##### Record an unpaid bill
 
-January electricity costs CHF 20. Record the expense in January, even though the business pays in February.
+The shop used CHF 20 of electricity in January and will pay in February. Debit the January expense and credit a **payable**, a liability for the amount owed to the supplier. The credit appears as −20.00 in EZstorages. Bank is unchanged because the shop has not yet paid.
 
 <Flow :steps="[['Electricity · debit', '+20', 'bill'], ['Payable · credit', '−20', 'book']]" operators="+" />
 

@@ -1,19 +1,21 @@
-## VAT and sales tax
+#### VAT and sales tax
 
-A shop sells a chair for CHF 100 before tax. With 20% VAT, the customer owes CHF 120. The shop keeps CHF 100 as revenue.
+The previous sale specified each amount separately. When a price and tax rate are known, the shop can calculate the split. For this exercise, use an illustrative rate of 20% and a price of CHF 100 before tax. The tax is CHF 100 × 0.20 = CHF 20, so the **gross amount** the customer owes is CHF 120.
 
 <TaxSplit account="Receivable" :tax="20" />
 
 ```python
-from ezstorages import calculations
+from ezstorage import calculations
 
 sale = calculations.calculate_tax("100.00", "0.20")
 print(sale.tax, sale.gross)  # 20.00 120.00
 ```
 
-### Post a tax-inclusive invoice
+##### Post a tax-inclusive invoice
 
-The customer will pay later. Use a receivable to track what they owe. `taxable_journal()` splits the invoice between the Revenue and VAT accounts created for the cash sale.
+This time the customer will pay later. The shop has earned the revenue, but it has not received cash. Instead of debiting Bank, debit a **receivable**, an asset representing the shop’s right to collect the amount due.
+
+The invoice total already includes tax. At 20%, the total is 1.20 times the price before tax. Dividing CHF 120 by 1.20 recovers CHF 100 of revenue. The remaining CHF 20 is VAT. Set `inclusive=True` so `taxable_journal()` extracts the tax rather than adding it again.
 
 <Flow :steps="[['Invoice', '120.00', 'bill'], ['VAT', '20.00', 'coins'], ['Revenue', '100.00', 'book']]" operators="−=" />
 
@@ -37,13 +39,13 @@ await accounting.post(journal)
 print(await accounting.balance(receivable))  # 120.00
 ```
 
-Use a negative amount for a credit note.
+If the customer returns the chair, the shop can issue a **credit note** to reduce the amount due. Pass a negative amount to reverse the corresponding shares of revenue and tax.
 
-At 20%, tax is $100 \times 0.20 = 20$ before VAT or $120 \times 0.20 / 1.20 = 20$ when VAT is included.
+#### Foreign currency
 
-## Foreign currency
+A second customer owes EUR 100. The shop needs the euro amount to collect payment and the equivalent in Swiss francs to combine this invoice with the first. The Swiss franc is the ledger’s **base currency**, the unit in which all postings must balance.
 
-A customer owes EUR 100. At CHF 1.085 per euro, the invoice is worth CHF 108.50 in your books.
+The exchange rate here is CHF 1.085 per euro. Multiplying EUR 100 by CHF 1.085 per euro gives CHF 108.50.
 
 <svg class="lesson" viewBox="0 0 420 104" role="img" aria-label="100 euros multiplied by 1.085 francs per euro equals 108.50 Swiss francs.">
   <g text-anchor="middle">
@@ -58,9 +60,9 @@ A customer owes EUR 100. At CHF 1.085 per euro, the invoice is worth CHF 108.50 
 print(calculations.convert_currency("100.00", "1.085"))  # 108.50
 ```
 
-### Post a foreign invoice
+##### Post a foreign invoice
 
-Keep the euro amount. Balance both sides in francs.
+`foreign_posting()` retains the original euro amount and calculates the debit in francs. Use the opposite of that franc amount for the revenue credit so both sides use the same conversion.
 
 <Flow :steps="[['Receivable', '+108.50', 'bill'], ['Revenue', '−108.50', 'cash']]" operators="+" />
 
@@ -81,4 +83,4 @@ await accounting.post(journal)
 print(await accounting.balance(receivable))  # 228.50
 ```
 
-Together the two invoices total CHF 120 + CHF 108.50 = CHF 228.50. If the settlement rate changes, post the difference as an exchange gain or loss.
+The two invoices now total CHF 120 + CHF 108.50 = CHF 228.50. If the second customer’s EUR 100 converts to CHF 110 on payment, the shop receives CHF 1.50 more than it recorded. Clear the CHF 108.50 receivable and record the CHF 1.50 difference as an exchange gain. A smaller receipt would produce an exchange loss.

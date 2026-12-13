@@ -5,12 +5,18 @@ build-backend = "hatchling.build"
 [project]
 name = "ezstorages"
 version = "0.1.1"
-description = "An embeddable asynchronous double-entry accounting engine."
+description = "An embeddable double-entry accounting engine with synchronous and asynchronous APIs."
 readme = "README.md"
 requires-python = ">=3.12"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
-dependencies = ["sqlalchemy[asyncio]>=2.0.44,<2.1", "pydantic>=2.12,<3", "asyncpg>=0.31,<1", "aiosqlite>=0.22,<1"]
+dependencies = [
+    "sqlalchemy[asyncio]>=2.0.44,<2.1",
+    "pydantic>=2.12,<3",
+    "asyncpg>=0.31,<1",
+    "aiosqlite>=0.22,<1",
+    "asyncer>=0.0.20,<1",
+]
 classifiers = [
   "Development Status :: 3 - Alpha",
   "Programming Language :: Python :: 3 :: Only",
@@ -39,10 +45,10 @@ dev = [
 ]
 
 [tool.hatch.build.targets.sdist]
-include = ["/src/ezstorages", "/tests"]
+include = ["/src/ezstorage", "/src/ezstorages", "/tests"]
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/ezstorages"]
+packages = ["src/ezstorage", "src/ezstorages"]
 
 # BEGIN openconfig:ruff
 [tool.ruff]
