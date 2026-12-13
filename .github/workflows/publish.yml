@@ -23,6 +23,7 @@ jobs:
           version: "0.13.4"
           python-version: "3.12"
       - run: test "$GITHUB_REF_NAME" = "v$(uv version --short)"
+      # Keep py.typed generation in CI so only CI-built packages declare inline typing.
       - run: touch src/ezstorages/py.typed
       - run: uv build
       - run: uv run --isolated --no-project --with dist/*.whl python docs/examples/deposit.py

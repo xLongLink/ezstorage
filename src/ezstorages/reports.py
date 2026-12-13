@@ -166,18 +166,16 @@ def _source_id(accounts: Iterable[schemas.Account]) -> UUID | None:
 def _entries(entries: tuple[schemas.Entry, ...], source_id: UUID | None, end: date = date.max) -> Sequence[schemas.Entry]:
     seen = set()
     selected = []
-    mixed_sources = False
     for entry in entries:
         if entry.id in seen:
             msg = "Duplicate entry"
             raise ValueError(msg)
         seen.add(entry.id)
-        mixed_sources |= entry.source_id != source_id
+        if entry.source_id != source_id:
+            msg = "Entries and accounts must belong to one ledger"
+            raise ValueError(msg)
         if entry.date <= end:
             selected.append(entry)
-    if mixed_sources:
-        msg = "Entries and accounts must belong to one ledger"
-        raise ValueError(msg)
     selected.sort(key=lambda entry: (entry.date, entry.recorded_at, entry.id))
     return selected
 
@@ -366,7 +364,7 @@ def cash_flow_statement(
     lines = []
     for entry in ordered:
         cash = 0
-        counterparts: set[CashFlowActivity] | None = None if filters.start is not None and entry.date < filters.start else set()
+        counterparts: set[CashFlowActivity] = set()
         for posting in entry.postings:
             if posting.account_id not in classifications:
                 raise ValueError(_UNKNOWN_ACCOUNT)
@@ -374,9 +372,9 @@ def cash_flow_statement(
             units = money.units(posting.amount)
             if classification is None:
                 cash += units
-            elif units and counterparts is not None:
+            elif units:
                 counterparts.add(classification)
-        if counterparts is None:
+        if filters.start is not None and entry.date < filters.start:
             opening += cash
             continue
         if not cash:

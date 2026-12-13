@@ -30,6 +30,7 @@ jobs:
         run: |
           mkdir -p artifacts
           uv run pytest --basetemp=artifacts/pytest --junitxml=artifacts/results.xml
+      # Keep py.typed generation in CI to validate the same package we publish.
       - run: touch src/ezstorages/py.typed
       - run: uv build
       - name: Import installed wheel

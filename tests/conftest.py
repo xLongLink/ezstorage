@@ -4,7 +4,7 @@ import pytest
 import secrets
 from uuid import uuid4
 from pathlib import Path
-from contextlib import AsyncExitStack, closing, asynccontextmanager
+from contextlib import closing, asynccontextmanager
 from ezstorages import models, database
 from docker.errors import DockerException
 from collections.abc import Iterator, AsyncIterator, AsyncGenerator
@@ -59,18 +59,17 @@ async def postgres_engine(postgres_url: str) -> AsyncGenerator[AsyncEngine]:
 
     """
     schema = f"test_{uuid4().hex}"
-    async with AsyncExitStack() as stack:
-        engine = create_async_engine(postgres_url, connect_args={"server_settings": {"search_path": schema}})
-        stack.push_async_callback(engine.dispose)
+    engine = create_async_engine(postgres_url, connect_args={"server_settings": {"search_path": schema}})
+    try:
         async with engine.begin() as connection:
             await connection.execute(CreateSchema(schema))
-
-        @stack.push_async_callback
-        async def drop_schema() -> None:
+        try:
+            yield engine
+        finally:
             async with engine.begin() as connection:
                 await connection.execute(DropSchema(schema, cascade=True))
-
-        yield engine
+    finally:
+        await engine.dispose()
 
 
 @pytest.fixture(params=["sqlite", "postgresql"])
@@ -81,14 +80,15 @@ async def backend(request: pytest.FixtureRequest, tmp_path: Path) -> AsyncIterat
         A fresh SQLite or PostgreSQL engine without accounting tables.
 
     """
-    async with AsyncExitStack() as stack:
-        if request.param == "sqlite":
-            engine = database.create_async_engine(f"sqlite+aiosqlite:///{tmp_path / 'accounting.db'}")
-            stack.push_async_callback(engine.dispose)
-        else:
-            url = request.getfixturevalue("postgres_url")
-            engine = await stack.enter_async_context(postgres_engine(url))
+    if request.param == "postgresql":
+        async with postgres_engine(request.getfixturevalue("postgres_url")) as engine:
+            yield engine
+        return
+    engine = database.create_async_engine(f"sqlite+aiosqlite:///{tmp_path / 'accounting.db'}")
+    try:
         yield engine
+    finally:
+        await engine.dispose()
 
 
 @pytest.fixture
