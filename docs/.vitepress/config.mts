@@ -1,8 +1,8 @@
 import { defineConfig } from 'vitepress';
-import preset, { sidebarLink } from 'vitetheme/config';
+import preset, { sidebar, type ThemeConfig } from 'vitetheme/config';
 import { sections } from './sections';
 
-export default defineConfig({
+export default defineConfig<ThemeConfig>({
     extends: preset,
     title: 'EZstorages',
     description: 'A double-entry accounting engine for Python applications.',
@@ -11,19 +11,13 @@ export default defineConfig({
     base: '/ezstorage/',
     head: [['link', { rel: 'icon', href: '/ezstorage/mark.svg' }]],
     themeConfig: {
+        accent: 'Teal',
         logo: '/mark.svg',
         socialLinks: [{ icon: 'github', link: 'https://github.com/xLongLink/ezstorage' }],
         editLink: {
             pattern: 'https://github.com/xLongLink/ezstorage/edit/main/docs/src/:path',
             text: 'Edit this page on GitHub'
         },
-        lastUpdated: {
-            text: 'Last updated',
-            formatOptions: { dateStyle: 'medium' }
-        },
-        sidebar: await Promise.all(sections.map(async ({ text, items }) => ({
-            text,
-            items: await Promise.all(items.map(sidebarLink))
-        })))
+        sidebar: await sidebar(sections)
     }
 });
