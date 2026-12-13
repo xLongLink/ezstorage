@@ -41,8 +41,7 @@
 .vp-doc table { font-variant-numeric: tabular-nums }
 .vp-doc th, .vp-doc td { line-height: 1.6 }
 .vp-doc th { white-space: nowrap }
-.VPDoc.has-sidebar .content-container { max-width: 780px }
-.overview .VPDoc.has-sidebar .content-container { max-width: 960px }
+.VPDoc.has-sidebar .content-container { max-width: 960px }
 .VPDoc.has-sidebar .content { max-width: 100%; width: 100% }
 @media (max-width: 767px) {
     .VPNavBar .VPNavBarHamburger { display: none }

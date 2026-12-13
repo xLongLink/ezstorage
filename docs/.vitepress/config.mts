@@ -1,6 +1,6 @@
 import { defineConfig } from 'vitepress';
 import { createRequire } from 'node:module';
-import { chapters } from './chapters';
+import { sectors } from './accounts';
 
 const katex = createRequire(import.meta.url)('@vscode/markdown-it-katex').default;
 
@@ -29,8 +29,7 @@ export default defineConfig({
         sidebarMenuLabel: 'Browse docs',
         sidebar: [
             { text: 'Overview', link: '/' },
-            { text: 'Chapters', items: chapters },
-            { text: 'Reference', items: [{ text: 'Glossary', link: '/glossary' }] }
+            { text: 'Swiss SME chart of accounts', items: sectors }
         ],
         socialLinks: [{ icon: 'github', link: 'https://github.com/xLongLink/ezstorage' }],
         search: {
@@ -41,6 +40,6 @@ export default defineConfig({
                 miniSearch: { searchOptions: { prefix: true, fuzzy: 0.15, boost: { title: 5, titles: 2 } } }
             }
         },
-        outline: 2
+        aside: false
     }
 });

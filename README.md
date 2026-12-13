@@ -12,8 +12,8 @@ Requires Python 3.12+.
 python -m pip install "ezstorages>=0.1.1"
 ```
 
-[Accounting fundamentals](https://xlonglink.github.io/ezstorage/guide.html) ·
-[First Python example](https://xlonglink.github.io/ezstorage/guide.html#post-your-first-journal)
+[Accounting fundamentals](https://xlonglink.github.io/ezstorage/assets.html#accounting-fundamentals) ·
+[First Python example](https://xlonglink.github.io/ezstorage/assets.html#post-your-first-journal)
 
 ## Using EZstorages
 
@@ -24,10 +24,10 @@ Positive amounts are debits; negative amounts are credits.
 Check user permissions before opening a ledger.
 Use two-decimal currencies. Foreign postings retain the original amount and
 currency; all entries balance in the ledger's base currency. See
-[invoices](docs/src/posting.md#vat-and-sales-tax), [adjustments](docs/src/adjustments.md),
-[periods and corrections](docs/src/closing.md), and [financial reports](docs/src/statements.md).
+[invoices](docs/examples/invoices.md#vat-and-sales-tax), [adjustments](docs/src/liabilities-and-equity.md#adjusting-entries),
+[periods and corrections](docs/src/accounts.md#closing-periods), and [financial reports](docs/src/accounts.md#financial-statements).
 
-See [saving a ledger](docs/src/ledger.md#save-and-reopen-a-ledger) for storage and migrations.
+See [saving a ledger](docs/examples/storage.md#save-and-reopen-a-ledger) for storage and migrations.
 
 ## Errors
 

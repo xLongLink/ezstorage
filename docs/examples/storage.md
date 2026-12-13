@@ -58,7 +58,7 @@ ledger_id = uuid4()
 async with AsyncSession(engine) as session, session.begin():
     accounting = Accounting(session, ledger_id, actor="owner")
     await accounting.create_ledger(currency="CHF")
-    await accounting.create_account(code="1000", name="Bank", kind="cash")
+    await accounting.create_account(code="bank", name="Bank", kind="cash")
 print(ledger_id)
 ```
 

@@ -19,7 +19,7 @@ The customer will pay later. Use a receivable to track what they owe. `taxable_j
 
 ```python
 receivable = await accounting.create_account(
-    code="1100", name="Receivable", kind="asset"
+    code="receivable", name="Receivable", kind="asset"
 )
 
 journal = calculations.taxable_journal(

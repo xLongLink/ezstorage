@@ -5,7 +5,7 @@ On January 10, the business pays CHF 120 to its landlord. Bank falls by the same
 <Flow :steps="[['Deposit', '1,000', 'wallet'], ['Rent', '120', 'building'], ['Bank', '880', 'bank']]" operators="−=" />
 
 ```python
-rent = await accounting.create_account(code="6000", name="Rent", kind="expense")
+rent = await accounting.create_account(code="rent", name="Rent", kind="expense")
 payment = await accounting.transfer(
     debit=rent,
     credit=bank,

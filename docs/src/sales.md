@@ -2,19 +2,35 @@
 import TaxSplit from '../.vitepress/theme/TaxSplit.vue'
 </script>
 
-# Transactions and journals
+# Net proceeds from sales of goods and services
+
+- Revenues from sales of products (manufacturing)
+- [Revenues from sales of goods (trade)](#compound-journals)
+- Revenues from services
+- Other operating income
+- internal production of tangible fixed assets
+- Internal consumption
+- Reduction in revenues
+- Losses from bad debts, changes in value adjustments on trade receivables
+- VAT net tax rate
+- Changes in warranty provision
+- Changes of inventories of finished goods
+- Changes of inventories of unfinished goods
+- Changes of inventories of non-invoiced services
+
+## Transactions and journals
 
 A transaction is a business event, like a deposit or a sale. A journal entry records which accounts changed.
 
-## Two-account transfers
+### Two-account transfers
 
 The owner deposits CHF 1,000. In a [new ledger](#open-a-temporary-ledger), `transfer()` records both sides from one positive amount.
 
 <Flow :steps="[['Capital · credit', '−1,000', 'wallet'], ['Bank · debit', '+1,000', 'bank']]" />
 
 ```python
-bank = await accounting.create_account(code="1000", name="Bank", kind="cash")
-capital = await accounting.create_account(code="3000", name="Capital", kind="equity")
+bank = await accounting.create_account(code="bank", name="Bank", kind="cash")
+capital = await accounting.create_account(code="capital", name="Capital", kind="equity")
 
 await accounting.transfer(
     debit=bank,
@@ -27,7 +43,7 @@ await accounting.transfer(
 print(await accounting.balance(bank))  # 1000.00
 ```
 
-## Amounts
+### Amounts
 
 Pass francs to `transfer()`, not cents. If a payment provider sends integer cents, convert them first.
 
@@ -44,7 +60,7 @@ print(money.decimal("108.10") == receipt)  # True
 
 Use a decimal string, `Decimal` or integer for exact amounts. `money.decimal()` rejects floats and booleans. `money.units()` rejects fractions of a cent and values beyond ±9,000,000,000,000,000,000 minor units.
 
-## Compound journals
+### Compound journals
 
 The customer pays CHF 108.10. The business earns CHF 100 and owes CHF 8.10 in VAT. Each `Posting` pairs an account ID with its signed amount.
 
@@ -53,8 +69,10 @@ The customer pays CHF 108.10. The business earns CHF 100 and owes CHF 8.10 in VA
 ```python
 from ezstorages import schemas
 
-revenue = await accounting.create_account(code="4000", name="Revenue", kind="income")
-vat = await accounting.create_account(code="2200", name="VAT payable", kind="liability")
+revenue = await accounting.create_account(code="revenue", name="Revenue", kind="income")
+vat = await accounting.create_account(
+    code="vat-payable", name="VAT payable", kind="liability"
+)
 
 lines = (
     schemas.Posting(account_id=bank.id, amount=receipt),
@@ -64,7 +82,7 @@ lines = (
 print(sum(line.amount for line in lines))  # 0.00
 ```
 
-## Save the sale
+### Save the sale
 
 `Journal` groups the lines under one date, description and unique key. `post()` saves them together and returns an `Entry` with an ID, actor and recording time.
 
@@ -83,7 +101,7 @@ print(await accounting.balance(bank))  # 1108.10
 
 Journals accept 2–10,000 lines, a key of 1–255 characters and a description of 1–4,000 characters. The schemas are immutable and reject unknown fields.
 
-## Retry a payment {#idempotent-retries}
+### Retry a payment {#idempotent-retries}
 
 The connection drops before you see confirmation. Send the same sale again with its original key to avoid counting it twice.
 
@@ -113,7 +131,7 @@ except exceptions.IdempotencyError:
 
 `IdempotencyError` is a specific `AccountingError`. Validation and database errors pass through unchanged.
 
-## Undo a payment {#corrections}
+### Undo a payment {#corrections}
 
 The sale was entered by mistake. A reversal offsets all three lines and keeps the original receipt in the journal.
 
@@ -130,7 +148,7 @@ print(reversal.reversal_of == entry.id)  # True
 print(await accounting.balance(bank))  # 1000.00
 ```
 
-Use a new key and an [open date](./closing#corrections) for the correction.
+Use a new key and an [open date](./accounts#corrections) for the correction.
 
 <!--@include: ../examples/invoices.md-->
 

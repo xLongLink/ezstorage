@@ -5,8 +5,8 @@ On December 31, the owner puts CHF 1,000 into the business. The deposit increase
 <Flow :steps="[['Dec 31 · Capital', '−1,000', 'wallet'], ['Bank', '+1,000', 'bank']]" />
 
 ```python
-bank = await accounting.create_account(code="1000", name="Bank", kind="cash")
-capital = await accounting.create_account(code="3000", name="Capital", kind="equity")
+bank = await accounting.create_account(code="bank", name="Bank", kind="cash")
+capital = await accounting.create_account(code="capital", name="Capital", kind="equity")
 await accounting.transfer(
     debit=bank,
     credit=capital,

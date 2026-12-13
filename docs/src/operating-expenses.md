@@ -1,8 +1,23 @@
-# Accounts, debits and credits
+# Other operating expenses, depreciations and value adjustments, financial result
 
-A ledger keeps one business’s accounts together. Bank tracks available cash. Rent tracks how much the business spends on its space.
+- [Rent and associated expenses](#debits-and-credits)
+- Maintenance and repair expenses, replacement of movable tangible assets
+- Leasing expense for movable tangible assets
+- Vehicle and transportation expenses
+- Leasing expense and rental of vehicles
+- Insurance expense
+- [Energy and disposal expenses](./liabilities-and-equity#record-an-unpaid-bill)
+- Administrative expense
+- IT and computing expenses, including leasing
+- Advertising expense
+- Other operational expense
+- [Depreciation and value adjustments on capital assets items](./assets#straight-line-depreciation)
+- Financial expense
+- Financial income
 
 ## Debits and credits
+
+A ledger keeps one business’s accounts together. Bank tracks available cash. Rent tracks how much the business spends on its space.
 
 Paying CHF 120 in rent increases an expense and reduces cash. EZstorages records the rent as a debit (+) and the bank payment as a credit (−).
 
@@ -29,18 +44,20 @@ print(rent_debit + bank_credit)  # 0
 
 ## Chart of accounts
 
-The chart lists every account. [Open a practice ledger](#open-a-temporary-ledger), then give Bank and Rent different codes so you can find them in reports.
+This lesson calls [Cash at bank (incl. Postfinance)](./assets#cash-and-cash-equivalents) and **Rent and associated expenses** simply Bank and Rent.
 
-<Flow :steps="[['1000 · Cash', 'Bank', 'bank'], ['6000 · Expense', 'Rent', 'bill']]" operators="+" />
+[Open a practice ledger](#open-a-temporary-ledger), then give each account a unique text code.
+
+<Flow :steps="[['Cash', 'Bank', 'bank'], ['Expense', 'Rent', 'bill']]" operators="+" />
 
 ```python
 from ezstorages import schemas
 
-bank = await accounting.create_account(code="1000", name="Bank", kind="cash")
-rent_config = schemas.AccountConfig(code="6000", name="Rent", kind="expense")
+bank = await accounting.create_account(code="bank", name="Bank", kind="cash")
+rent_config = schemas.AccountConfig(code="rent", name="Rent", kind="expense")
 rent = await accounting.create_account(rent_config)
 for account in await accounting.chart():
-    print(account.code, account.name)  # 1000 Bank, then 6000 Rent
+    print(account.name)  # Bank, then Rent
 ```
 
 `create_account()` accepts fields directly or an `AccountConfig` you can reuse across ledgers. Both forms return an `Account` linked to this ledger. Use a unique code of 1–255 characters.

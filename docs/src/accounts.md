@@ -1,10 +1,79 @@
-# Financial statements
+# Accounts
+
+- [Annual profit or annual loss](#income-statement)
+
+## Trial balance
+
+A trial balance lists every account. Across the whole ledger, total debits must equal total credits.
+
+### Compare the accounts
+
+The [example ledger](#open-a-temporary-ledger) records a CHF 1,000 deposit and CHF 120 rent. Bank appears on both sides because money came in and went out.
+
+<svg class="lesson" viewBox="0 0 420 178" role="img" aria-label="Bank: 1,000 debit and 120 credit, leaving 880. Capital: 1,000 credit. Rent: 120 debit.">
+  <rect class="debit-box" x="107" y="12" width="90" height="152" rx="8"/>
+  <rect class="credit-box" x="207" y="12" width="90" height="152" rx="8"/>
+  <text x="16" y="39">Account</text><text x="16" y="78">Bank</text><text x="16" y="114">Capital</text><text x="16" y="150">Rent</text>
+  <g text-anchor="end">
+    <text x="182" y="39">Debit</text><text x="182" y="78">1,000</text><text x="182" y="114">0</text><text x="182" y="150">120</text>
+    <text x="282" y="39">Credit</text><text x="282" y="78">120</text><text x="282" y="114">1,000</text><text x="282" y="150">0</text>
+    <text x="402" y="39">Balance</text><text x="402" y="78">880</text><text x="402" y="114">−1,000</text><text x="402" y="150">120</text>
+  </g>
+  <path class="trace" d="M16 52H404"/>
+</svg>
+
+```python
+balances = await accounting.trial_balance()
+for row in balances:
+    print(row.account.name, row.debit, row.credit, row.net)
+```
+
+### Check the totals
+
+Add each column. The deposit and the rent each contribute to both totals.
+
+<svg class="lesson" viewBox="0 0 420 146" role="img" aria-label="A level scale shows CHF 1,120 of debits balancing CHF 1,120 of credits.">
+  <path d="M210 18V130M178 130H242M93 30H327M93 30L26 86H160ZM327 30L260 86H394Z" fill="none" stroke="currentColor" stroke-width="2"/>
+  <circle cx="210" cy="30" r="6" fill="var(--vp-c-text-1)"/>
+  <rect class="debit-box" x="24" y="86" width="138" height="40" rx="9"/>
+  <rect class="credit-box" x="258" y="86" width="138" height="40" rx="9"/>
+  <g text-anchor="middle">
+    <text x="93" y="21">Debits</text><text x="327" y="21">Credits</text>
+    <text class="plus" x="93" y="112">1,120</text><text class="minus" x="327" y="112">1,120</text>
+  </g>
+</svg>
+
+```python
+debits = sum(row.debit for row in balances)
+credits = sum(row.credit for row in balances)
+print(debits - credits)  # 0.00
+```
+
+Equal totals can’t tell you if rent went to the wrong account. Check the [general ledger](./assets#general-ledger) for that.
+
+### Print and save a trial balance
+
+With the [console tools](./assets#print-the-journal) installed, print the totals you just checked. Redirect the output to save a text copy.
+
+<Flow :steps="[['Accounts', '3 balances', 'book'], ['Table', 'Terminal', 'balance'], ['Text copy', 'report.txt', 'file']]" />
+
+```python
+from contextlib import redirect_stdout
+from ezstorages import console
+
+console.trial_balance(balances)
+with open("report.txt", "w", encoding="utf-8") as file:
+    with redirect_stdout(file):
+        console.trial_balance(balances)
+```
+
+## Financial statements
 
 The income statement shows profit. The balance sheet shows what the business owns and owes. Cash flow explains the change in cash.
 
-## Record January’s activity
+### Record January’s activity
 
-The [example ledger](#open-a-temporary-ledger) starts with CHF 1,000. The business sells goods, pays rent and buys equipment. The equipment costs cash but remains an asset.
+Keep the deposit and rent from the trial balance. Add the sale on January 5 and the equipment purchase on January 20. The equipment costs cash but remains an asset.
 
 <svg class="lesson" viewBox="0 0 420 156" role="img" aria-label="Sales bring in 300. Rent costs 120 and equipment costs 200. Bank falls from 1,000 to 980.">
   <text x="14" y="32">Sales</text><text x="14" y="68">Rent</text><text x="14" y="104">Equipment</text>
@@ -16,13 +85,13 @@ The [example ledger](#open-a-temporary-ledger) starts with CHF 1,000. The busine
 </svg>
 
 ```python
-sales = await accounting.create_account(code="4000", name="Sales", kind="income")
-rent = await accounting.create_account(code="6000", name="Rent", kind="expense")
-equipment = await accounting.create_account(code="1500", name="Equipment", kind="asset")
+sales = await accounting.create_account(code="sales", name="Sales", kind="income")
+equipment = await accounting.create_account(
+    code="equipment", name="Equipment", kind="asset"
+)
 
 for day, key, debit, credit, amount in (
     (5, "sale", bank, sales, "300"),
-    (10, "rent", rent, bank, "120"),
     (20, "equipment", equipment, bank, "200"),
 ):
     await accounting.transfer(
@@ -37,7 +106,7 @@ for day, key, debit, credit, amount in (
 
 <!--@include: ../examples/bill.md-->
 
-## Choose the dates
+### Choose the dates
 
 Count only January’s sales and expenses for profit. Include December’s deposit to find the bank balance on January 31.
 
@@ -55,7 +124,7 @@ movements = await accounting.trial_balance(period)
 accounts = await accounting.chart()
 ```
 
-## General ledger
+### General ledger
 
 Follow the bank account after each payment. The unpaid electricity bill never appears here because no cash moved.
 
@@ -75,7 +144,7 @@ cash = next(row for row in ledgers if row.account.id == bank.id)
 print(cash.opening, cash.closing)  # 1000.00 980.00
 ```
 
-## Income statement
+### Income statement
 
 Expenses include CHF 120 rent and CHF 20 for electricity.
 
@@ -86,7 +155,7 @@ income = reports.income_statement(movements)
 print(income.net_income)  # 160.00
 ```
 
-## Balance sheet
+### Balance sheet
 
 At month-end, the business owns CHF 980 in cash and CHF 200 in equipment. Subtract the CHF 20 bill to find the owner’s share.
 
@@ -113,7 +182,7 @@ print(sheet.difference)  # 0.00
 
 ### Print the balance sheet
 
-Use the [console tools](./reports#print-the-journal) to show how liabilities and equity finance the CHF 1,180 in assets.
+Use the [console tools](./assets#print-the-journal) to show how liabilities and equity finance the CHF 1,180 in assets.
 
 <Flow :steps="[['Assets', '1,180', 'bank'], ['Liabilities', '20', 'bill'], ['Equity', '1,160', 'wallet']]" operators="=+" />
 
@@ -123,7 +192,7 @@ from ezstorages import console
 console.statement(sheet)
 ```
 
-## Cash flow
+### Cash flow
 
 The unpaid bill reduces profit but hasn’t reduced cash yet.
 
@@ -147,7 +216,7 @@ Only `cash` accounts count. Use complete entries without a cost-center filter.
 Use `activities` to override a noncash account’s group. Mixed groups in one entry
 leave its net cash change unclassified.
 
-## Bank reconciliation
+### Bank reconciliation
 
 Compare your books with the bank statement. The bank hasn’t listed the equipment payment yet, and your books are missing a CHF 5 fee.
 
@@ -187,7 +256,7 @@ print(reconciliation.difference)  # -195.00
 Match by signed amount and date. A reference must match the entry key.
 Ambiguous payments stay unmatched. `date_tolerance=2` allows two days either way.
 
-## Budgets versus actual
+### Budgets versus actual
 
 You planned CHF 100 for rent but paid CHF 120. The difference is the amount over budget.
 
@@ -208,8 +277,46 @@ print(comparison[0].variance)  # 20.00
 
 **Variance = actual − budget.** No budget gives `None`.
 
+## Closing periods
+
+Closing locks a date range permanently. Review the [financial statements](#financial-statements) and post any closing entries first.
+
+### Lock January
+
+After the sale, rent and equipment purchase, the bank balance is CHF 980. Lock January so a late entry can’t change that report.
+
+<Flow :steps="[['Jan 1–31', 'Locked', 'lock'], ['Feb 1 onward', 'Open', 'date']]" />
+
+```python
+await accounting.close_period(date(2026, 1, 1), date(2026, 1, 31))
+for closed in await accounting.closed_periods():
+    print(closed.start, closed.end)  # 2026-01-01 2026-01-31
+```
+
+`close_period()` locks both dates and every day between them. It does not transfer earnings to equity.
+
+### Corrections
+
+Suppose the rent payment was recorded by mistake. Reverse it in February. January’s closing balance stays at CHF 980.
+
+<Flow :steps="[['Jan 31 · Bank', '980', 'lock'], ['Feb 1 · Reversal', '120', 'bill'], ['Bank', '1,100', 'bank']]" operators="+=" />
+
+```python
+await accounting.reverse(
+    payment.id,
+    date=date(2026, 2, 1),
+    key="undo:rent",
+    description="Rent recorded by mistake",
+)
+through_january = schemas.ReportFilter(end=date(2026, 1, 31))
+print(await accounting.balance(bank, through_january))  # 980.00
+print(await accounting.balance(bank))  # 1100.00
+```
+
 <!--@include: ../examples/start.md-->
 
 <!--@include: ../examples/opening.md-->
+
+<!--@include: ../examples/rent.md-->
 
 <!--@include: ../examples/end.md-->
