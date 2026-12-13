@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { ArrowDown, ArrowRight, BookOpen, Check, Database, FileText, Landmark, LockKeyhole, Receipt, RotateCcw } from '@lucide/vue';
+import '@fontsource/caveat/latin-600.css';
+import { Banknote, BookOpenText, Check, FileText, Landmark, LockKeyhole, ReceiptText, RotateCcw } from '@lucide/vue';
+import DiagramArrow from './DiagramArrow.vue';
 
 const captions = {
     books: 'A EUR 75 deposit increases both cash and the amount owed to the depositor.',
@@ -15,182 +17,210 @@ defineProps<{ kind: keyof typeof captions }>();
 </script>
 
 <template>
-    <Principle :caption="captions[kind]">
-        <template #visual>
-            <div v-if="kind === 'books'" class="surface">
-                <div class="card-heading"><span><Database :size="18" aria-hidden="true" /> books.db</span><span class="badge">EUR</span></div>
-                <div class="account-grid">
-                    <div class="account"><span>Bank <small>cash</small></span><strong class="debit">+75.00</strong></div>
-                    <div class="account"><span>Deposits <small>liability</small></span><strong class="credit">−75.00</strong></div>
-                </div>
-                <div class="footnote"><FileText :size="16" aria-hidden="true" /><span>One entry connects both accounts</span></div>
+    <Principle class="accounting-figure" :caption="captions[kind]">
+      <template #visual>
+      <div class="board" :class="kind">
+        <template v-if="kind === 'books' || kind === 'postings'">
+            <div v-if="kind === 'books'" class="node"><Banknote aria-hidden="true" />EUR 75</div>
+            <div v-else class="node"><ReceiptText aria-hidden="true" />Deposits<span>Debit +75.00</span></div>
+            <DiagramArrow />
+            <div class="node">
+                <BookOpenText aria-hidden="true" />Journal entry
+                <span v-if="kind === 'postings'">settlement:1</span>
             </div>
-
-            <div v-else-if="kind === 'amounts'" class="surface">
-                <div class="conversion">
-                    <div><span>EUR · decimal string</span><strong>"75.25"</strong></div>
-                    <span class="scale">× 100 <ArrowRight :size="18" aria-hidden="true" /></span>
-                    <div><span>Minor units · integer</span><strong>7525</strong></div>
-                </div>
-                <div class="validation"><Check :size="16" aria-hidden="true" /><span>No fractional minor units</span></div>
-                <div class="rejected"><code>"0.001"</code><span>Rejected, not rounded</span></div>
+            <svg class="fork" viewBox="0 0 80 131" preserveAspectRatio="none" aria-hidden="true">
+                <path d="M6 65.5H17C54 65.5 18 10 55 10H74M17 65.5C54 65.5 18 121 55 121H74" />
+                <path d="M65 3L74 10 65 17M65 114L74 121 65 128" />
+            </svg>
+            <svg class="fork vertical" viewBox="0 0 160 48" preserveAspectRatio="none" aria-hidden="true">
+                <path d="M80 5V10Q80 22 68 22H14Q2 22 2 34V43M80 10Q80 22 92 22H146Q158 22 158 34V43" />
+                <path d="M-4 35L2 43 8 35M152 35L158 43 164 35" />
+            </svg>
+            <div v-if="kind === 'books'" class="branches">
+                <div class="node"><Landmark aria-hidden="true" /><div>Bank<span>Debit +75.00</span></div></div>
+                <div class="node"><ReceiptText aria-hidden="true" /><div>Deposits<span>Credit −75.00</span></div></div>
             </div>
-
-            <div v-else-if="kind === 'transfer'" class="surface flow">
-                <div class="account">
-                    <Landmark :size="20" aria-hidden="true" />
-                    <span>Bank <small>Credit</small></span>
-                    <strong class="credit">−10.00</strong>
-                </div>
-                <ArrowRight :size="20" aria-hidden="true" />
-                <div class="account">
-                    <Landmark :size="20" aria-hidden="true" />
-                    <span>Reserve <small>Debit</small></span>
-                    <strong class="debit">+10.00</strong>
-                </div>
+            <div v-else class="branches">
+                <div class="node"><Landmark aria-hidden="true" /><div>Bank<span>Credit −60.00</span></div></div>
+                <div class="node"><FileText aria-hidden="true" /><div>Fees<span>Credit −15.00</span></div></div>
             </div>
+            <div v-if="kind === 'postings'" class="summary"><Check aria-hidden="true" />EUR 75 − 60 − 15 = 0</div>
+        </template>
 
-            <div v-else-if="kind === 'integration'" class="surface flow">
-                <div class="account">
-                    <Receipt :size="20" aria-hidden="true" />
-                    <span>Payment <small>Host event</small></span>
-                </div>
-                <ArrowRight :size="20" aria-hidden="true" />
-                <div class="account">
-                    <FileText :size="20" aria-hidden="true" />
-                    <span>Postings <small>Host mapping</small></span>
-                </div>
-                <ArrowRight :size="20" aria-hidden="true" />
-                <div class="account">
-                    <BookOpen :size="20" aria-hidden="true" />
-                    <span>Journal entry <small>EZstorages</small></span>
-                </div>
+        <template v-else-if="kind === 'amounts'">
+            <div class="node">EUR · decimal string<strong>"75.25"</strong></div>
+            <div class="scale">× 100<DiagramArrow /></div>
+            <div class="node result">Minor units · integer<strong>7525</strong></div>
+            <div class="summary">"0.001" is rejected, not rounded</div>
+        </template>
+
+        <template v-else-if="kind === 'transfer'">
+            <div class="node"><Landmark aria-hidden="true" />Bank<span>Credit −10.00</span></div>
+            <DiagramArrow />
+            <div class="node result"><Landmark aria-hidden="true" />Reserve<span>Debit +10.00</span></div>
+        </template>
+
+        <template v-else-if="kind === 'integration'">
+            <div class="node"><ReceiptText aria-hidden="true" />Payment<span>Host event</span></div>
+            <DiagramArrow />
+            <div class="node"><FileText aria-hidden="true" />Postings<span>Host mapping</span></div>
+            <DiagramArrow />
+            <div class="node result"><BookOpenText aria-hidden="true" />Journal entry<span>EZstorages</span></div>
+        </template>
+
+        <template v-else-if="kind === 'reports'">
+            <table class="report">
+                <caption>2–3 January 2026 · EUR</caption>
+                <thead><tr><th scope="col">Cash</th><th scope="col">Opening</th><th scope="col">Movement</th><th scope="col">Closing</th></tr></thead>
+                <tbody>
+                    <tr><th scope="row">Bank</th><td>75.00</td><td>−70.00</td><td>5.00</td></tr>
+                    <tr><th scope="row">Reserve</th><td>0.00</td><td>+10.00</td><td>10.00</td></tr>
+                </tbody>
+                <tfoot><tr><th scope="row">Total</th><td>75.00</td><td>−60.00</td><td>15.00</td></tr></tfoot>
+            </table>
+            <DiagramArrow />
+            <div class="node result">Closing cash<strong>15.00</strong><span>Bank + Reserve</span></div>
+        </template>
+
+        <template v-else>
+            <div class="node">
+                <div><LockKeyhole aria-hidden="true" /> January · Closed</div>
+                <span>Original entry A</span>
+                <dl>
+                    <dt>Deposits</dt><dd>+75</dd>
+                    <dt>Bank</dt><dd>−60</dd>
+                    <dt>Fees</dt><dd>−15</dd>
+                </dl>
+                <span>Identical retry → entry A</span>
             </div>
-
-            <div v-else-if="kind === 'postings'" class="surface">
-                <div class="card-heading"><span><FileText :size="18" aria-hidden="true" /> settlement:1</span><span class="badge">EUR</span></div>
-                <div class="posting"><span>Deposits <small>Debit</small></span><strong class="debit">+75.00</strong></div>
-                <div class="posting"><span>Bank <small>Credit</small></span><strong class="credit">−60.00</strong></div>
-                <div class="posting"><span>Fees <small>Credit</small></span><strong class="credit">−15.00</strong></div>
-                <div class="balance-bars" aria-hidden="true"><div></div><div><span></span><span></span></div></div>
-                <div class="total"><span><Check :size="16" aria-hidden="true" /> Signed total</span><strong>0.00</strong></div>
-            </div>
-
-            <div v-else-if="kind === 'reports'" class="surface">
-                <div class="card-heading"><span>2–3 January 2026</span><span class="badge">EUR</span></div>
-                <table class="report-grid">
-                    <thead><tr><th scope="col">Cash</th><th scope="col">Opening</th><th scope="col">Movement</th><th scope="col">Closing</th></tr></thead>
-                    <tbody>
-                        <tr><th scope="row">Bank</th><td>75.00</td><td>−70.00</td><td>5.00</td></tr>
-                        <tr><th scope="row">Reserve</th><td>0.00</td><td>+10.00</td><td>10.00</td></tr>
-                    </tbody>
-                    <tfoot><tr><th scope="row">Total</th><td>75.00</td><td>−60.00</td><td>15.00</td></tr></tfoot>
-                </table>
-                <div class="cash-result"><span>Closing cash</span><strong>15.00</strong><span>Bank + Reserve</span></div>
-            </div>
-
-            <div v-else class="history-grid">
-                <div class="surface">
-                    <div class="card-heading"><span><LockKeyhole :size="16" aria-hidden="true" /> January</span><span class="badge">Closed</span></div>
-                    <span class="entry-label">Original entry A</span>
-                    <div class="history-line"><span>Deposits</span><strong>+75</strong></div>
-                    <div class="history-line"><span>Bank</span><strong>−60</strong></div>
-                    <div class="history-line"><span>Fees</span><strong>−15</strong></div>
-                    <div class="footnote"><RotateCcw :size="16" aria-hidden="true" /><span>Identical retry → entry A</span></div>
-                </div>
-                <div class="history-link"><ArrowDown :size="20" aria-hidden="true" /><span>Preserve A, link B</span></div>
-                <div class="surface">
-                    <div class="card-heading"><span>1 February</span><span class="badge">EUR</span></div>
-                    <span class="entry-label">Reversal entry B</span>
-                    <div class="history-line"><span>Deposits</span><strong>−75</strong></div>
-                    <div class="history-line"><span>Bank</span><strong>+60</strong></div>
-                    <div class="history-line"><span>Fees</span><strong>+15</strong></div>
-                    <div class="footnote"><FileText :size="16" aria-hidden="true" /><span>Reverses entry A</span></div>
-                </div>
+            <DiagramArrow />
+            <div class="node result">
+                <div><RotateCcw aria-hidden="true" /> 1 February</div>
+                <span>Reversal entry B</span>
+                <dl>
+                    <dt>Deposits</dt><dd>−75</dd>
+                    <dt>Bank</dt><dd>+60</dd>
+                    <dt>Fees</dt><dd>+15</dd>
+                </dl>
+                <span>Reverses entry A</span>
             </div>
         </template>
+      </div>
+      </template>
     </Principle>
 </template>
 
 <style scoped>
-.surface, .history-grid {
-    font-size: 14px;
-    line-height: 1.5;
-}
-.surface {
-    padding: clamp(16px, 3vw, 24px);
-    border: 1px solid var(--vp-c-divider);
+.principle-visual.accounting-figure { margin-block: 24px }
+.accounting-figure :deep(.frame) { padding: 16px clamp(10px, 2cqw, 18px) }
+.board {
+    display: grid;
+    grid-template-columns: 1fr 12% 1fr;
+    align-items: center;
+    padding: 20px 4%;
     border-radius: 12px;
-    background: var(--vp-c-bg-elv);
-    box-shadow: 0 8px 22px #0003;
+    background: radial-gradient(ellipse at 20% 0%, #345c941a, transparent 55%),
+        radial-gradient(ellipse at 95% 90%, #20877618, transparent 50%), #090c0e;
+    box-shadow: 0 6px 18px #0003;
+    color: #f6f7f9;
+    font: 600 clamp(21px, 3.3cqw, 27px)/1.1 Caveat, cursive;
 }
-.card-heading, .card-heading > span:first-child, .footnote, .total > span {
+.books, .postings { grid-template-columns: 1fr 9% 1.2fr 12% 1.55fr }
+.integration { grid-template-columns: 1fr 10% 1fr 10% 1fr }
+.reports { grid-template-columns: 2.4fr 10% 1fr }
+.node {
+    position: relative;
     display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 120px;
+    padding: 12px 4px;
+    border: 1.5px solid;
+    border-radius: 15px 12px 16px 11px;
+    color: #9bbdff;
+    background: linear-gradient(145deg, color-mix(in srgb, currentColor 10%, #080b10), #090c10 70%);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 20%, transparent), 0 4px 12px #0003;
+}
+.node::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: repeating-linear-gradient(135deg, currentColor 0 1px, transparent 1px 4px);
+    mask-image: linear-gradient(135deg, black, transparent 36% 72%, black);
+    opacity: .16;
+    pointer-events: none;
+}
+.node svg {
+    width: 1.9em;
+    height: 1.9em;
+    color: #fafafa;
+    stroke-width: 1.2;
+    transform: rotate(-4deg);
+}
+.fork {
+    width: 100%;
+    fill: none;
+    stroke: currentColor;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    overflow: visible;
+}
+.fork path { vector-effect: non-scaling-stroke; stroke-width: 2 }
+.fork { height: 131px }
+.vertical { display: none }
+.branches { display: grid; gap: 16px }
+.branches .node { flex-direction: row; gap: 6%; min-height: 95px }
+.branches .node, .result { color: #74e7d4 }
+.branches svg { width: 1.5em; height: 1.5em }
+.node span { display: block; font-size: .85em; color: white }
+.node strong { font: 500 1em var(--vp-font-family-mono); color: white }
+.scale { display: grid; justify-items: center; white-space: nowrap; font-size: .85em }
+.summary {
+    grid-column: 1 / -1;
+    display: flex;
+    justify-content: center;
     align-items: center;
     gap: 8px;
+    margin-top: 18px;
+    font-size: .9em;
+    text-align: center;
 }
-.card-heading { justify-content: space-between; gap: 12px; margin-bottom: 20px; font-weight: 500 }
-.badge { padding: 3px 8px; border-radius: 6px; background: var(--vp-c-bg-soft); color: var(--vp-c-text-2); font-size: 12px; font-weight: 400 }
-.account-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px }
-.account { min-width: 0; padding: 16px; border: 1px solid var(--vp-c-divider); border-radius: 8px; background: var(--vp-c-bg) }
-.account strong { display: block; margin-top: 16px; font-size: 23px }
-.flow { display: flex; align-items: center; gap: 12px }
-.flow .account { display: grid; flex: 1; justify-items: center; gap: 8px; text-align: center }
-.flow strong { margin-top: 0 }
-.flow > svg { color: var(--vp-c-text-2) }
-@container (max-width: 560px) {
-    .flow { flex-direction: column; gap: 8px }
-    .flow > svg { transform: rotate(90deg) }
-    .flow .account { display: flex; width: 100%; align-items: center; text-align: left }
-    .flow strong { margin-left: auto; font-size: 18px }
+.summary svg { color: #74e7d4 }
+.history .node { padding: 16px }
+.history .node > div { display: flex; align-items: center; gap: 8px }
+.history .node svg { width: .9em; height: .9em }
+.history dl {
+    display: grid;
+    width: 100%;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    border-block: 1px solid #ffffff30;
+    margin: 4px 0;
+    padding: 8px 0;
+    font-size: .86em;
 }
-small, .conversion > div > span { display: block; color: var(--vp-c-text-2); font-size: 12px }
-strong { font-weight: 500; font-variant-numeric: tabular-nums }
-.debit { color: #007e69 }
-.credit { color: #5264bf }
-:global(.dark .principle-visual .debit) { color: #62d9bc }
-:global(.dark .principle-visual .credit) { color: #a7b7ff }
-.footnote { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--vp-c-divider); color: var(--vp-c-text-2); font-size: 12px }
-svg { flex: none }
-.conversion { display: flex; align-items: center; justify-content: space-between; gap: 12px }
-.conversion strong { display: block; margin-top: 8px; font-family: var(--vp-font-family-mono); font-size: clamp(24px, 4vw, 32px) }
-.scale { display: flex; align-items: center; gap: 6px; color: var(--vp-c-text-2); white-space: nowrap }
-.validation { display: flex; align-items: center; gap: 8px; margin-top: 24px; color: var(--vp-c-text-2); font-size: 13px }
-.rejected { display: flex; justify-content: space-between; gap: 12px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--vp-c-divider); color: var(--vp-c-text-2); font-size: 12px }
-.posting, .total { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-block: 10px }
-.posting strong { font-family: var(--vp-font-family-mono); font-size: 20px }
-.balance-bars { display: grid; gap: 5px; margin: 16px 0 }
-.balance-bars > div { height: 6px; border-radius: 4px; background: #1aa68b; overflow: hidden }
-.balance-bars > div:last-child { display: flex; background: none }
-.balance-bars span:first-child { width: 80%; background: #778ee2 }
-.balance-bars span:last-child { width: 20%; background: #a69bda; border-left: 2px solid var(--vp-c-bg-elv) }
-.total { padding-bottom: 0 }
-.total strong { font-size: 22px }
-.report-grid { display: table; width: 100%; margin: 0; border-collapse: collapse; font-size: 12px; white-space: nowrap }
-.report-grid :is(th, td) { padding: 10px 4px; border: 0; text-align: right; line-height: 1.5; font-variant-numeric: tabular-nums }
-.report-grid th:first-child { padding-left: 0; text-align: left }
-.report-grid tr { border: 0; border-bottom: 1px solid var(--vp-c-divider); background: none }
-.report-grid thead th { color: var(--vp-c-text-2); font-size: 11px; font-weight: 400 }
-.report-grid tfoot tr { border: 0 }
-.cash-result { display: flex; flex-direction: column; align-items: center; margin-top: 20px; padding: 16px; border-radius: 8px; background: var(--vp-c-bg-soft); font-size: 12px; color: var(--vp-c-text-2) }
-.cash-result strong { margin: 4px 0; color: var(--vp-c-text-1); font-size: 32px }
-.history-grid { display: grid; gap: 12px }
-.entry-label { display: block; margin-bottom: 12px; color: var(--vp-c-text-2); font-size: 12px }
-.history-line { display: flex; justify-content: space-between; gap: 16px; padding-block: 4px }
-.history-link { display: flex; justify-content: center; align-items: center; gap: 8px; color: #fff; font-size: 12px; text-shadow: 0 1px 3px #162332 }
-@media (min-width: 560px) {
-    .history-grid { grid-template-columns: 1fr 1fr }
-    .history-link { grid-column: 1 / -1; grid-row: 2 }
-    .history-grid > .surface:last-child { grid-column: 2; grid-row: 1 }
-    .history-grid .card-heading { gap: 6px }
-    .history-link svg { transform: rotate(-90deg) }
-}
-@media (max-width: 420px) {
-    .account { padding: 12px }
-    .account strong { font-size: 20px }
-    .conversion { flex-wrap: wrap }
-    .conversion > div { flex: 1 1 100% }
-    .scale svg { transform: rotate(90deg) }
-    .scale { padding-block: 2px }
+.history :is(dt, dd) { margin: 0; padding: 2px 0 }
+.history dd { text-align: right; font: 500 .75em var(--vp-font-family-mono); color: white }
+.board .report { display: table; width: 100%; margin: 0; white-space: nowrap }
+.report caption { padding-bottom: 12px }
+.board .report tr { border: none; border-bottom: 1px solid #ffffff30; background: none }
+.board .report :is(th, td) { border: none; background: none; padding: 8px 3px; text-align: right }
+.board .report th { font: 600 clamp(16px, 3cqw, 23px)/1.2 Caveat, cursive; color: #9bbdff }
+.board .report th:first-child { text-align: left }
+.board .report td { font: 500 clamp(12px, 2cqw, 16px)/1.5 var(--vp-font-family-mono) }
+.board .report tfoot :is(th, td) { color: #74e7d4 }
+@container (max-width: 600px) {
+    .board { grid-template-columns: 1fr; justify-items: center; padding: 14px 10px }
+    .node { min-height: 62px; padding: 10px 14px; width: 100%; gap: 4px }
+    .books > .node { flex-direction: row; width: auto; gap: 8px }
+    .node svg { width: 30px; height: 30px }
+    .scale { display: flex; align-items: center }
+    .fork { display: none }
+    .vertical { display: block; width: 52%; height: 48px }
+    .branches { width: 100%; grid-template-columns: 1fr 1fr; gap: 8px }
+    .branches .node { flex-direction: column; padding: 8px 2px; gap: 4px; text-align: center }
 }
 </style>
