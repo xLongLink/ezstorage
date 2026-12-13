@@ -13,9 +13,10 @@ async def test_host_migration(backend: AsyncEngine, tmp_path: Path) -> None:
     """Upgrade, downgrade, and re-upgrade without losing existing business data."""
     metadata = MetaData()
     business = Table("host_records", metadata, Column("id", Integer, primary_key=True))
+    record_id = 42
     async with backend.begin() as connection:
         await connection.run_sync(metadata.create_all)
-        await connection.execute(business.insert().values(id=42))
+        await connection.execute(business.insert().values(id=record_id))
     target_metadata = [metadata, models.Base.metadata]
     config = Config(str(tmp_path / "alembic.ini"))
     command.init(config, str(tmp_path / "migrations"))
@@ -28,7 +29,7 @@ async def test_host_migration(backend: AsyncEngine, tmp_path: Path) -> None:
         "    target_metadata=config.attributes['metadata'],\n"
         ")\n"
         "with context.begin_transaction():\n"
-        "    context.run_migrations()\n"
+        "    context.run_migrations()\n",
     )
     config.attributes["metadata"] = target_metadata
 
@@ -38,13 +39,13 @@ async def test_host_migration(backend: AsyncEngine, tmp_path: Path) -> None:
         command.upgrade(config, "head")
         context = MigrationContext.configure(connection)
         assert compare_metadata(context, target_metadata) == []
-        assert connection.scalar(select(business.c.id)) == 42
+        assert connection.scalar(select(business.c.id)) == record_id
         command.downgrade(config, "base")
         assert compare_metadata(context, metadata) == []
-        assert connection.scalar(select(business.c.id)) == 42
+        assert connection.scalar(select(business.c.id)) == record_id
         command.upgrade(config, "head")
         assert compare_metadata(context, target_metadata) == []
-        assert connection.scalar(select(business.c.id)) == 42
+        assert connection.scalar(select(business.c.id)) == record_id
 
     async with backend.begin() as connection:
         await connection.run_sync(generate_and_round_trip)

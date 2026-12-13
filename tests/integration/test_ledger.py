@@ -33,7 +33,7 @@ async def test_taxable_sale_to_financial_statements(session: AsyncSession, capsy
     income = reports.income_statement(balances)
     sheet = reports.balance_sheet(balances)
     flow = reports.cash_flow_statement(entries, await books.chart(), schemas.ReportFilter(), activities={vat.id: "operating"})
-    assert income.net_income == sheet.total_equity == 100
+    assert income.net_income == sheet.total_equity == Decimal(100)
     assert sheet.total_liabilities == Decimal("8.10")
     assert sheet.difference == 0
     assert sheet.total_assets == flow.operating == Decimal("108.10")
@@ -96,15 +96,15 @@ async def test_foreign_cost_centers(session: AsyncSession) -> None:
     assert await books.journal(selection) == (entry,)
     assert not await books.journal(schemas.ReportFilter(cost_center="C"))
     assert [row.net for row in await books.trial_balance(selection)] == [0, 90]
-    assert await books.balance(expense, selection) == 90
-    assert await books.balance(expense) == 135
+    assert await books.balance(expense, selection) == Decimal(90)
+    assert await books.balance(expense) == Decimal(135)
     assert await books.balance(bank, selection) == 0
     other = Accounting(session, uuid4(), actor="owner")
     await other.create_ledger()
     with pytest.raises(exceptions.AccountingError, match="not found"):
         await other.reverse(entry.id, date=FEB, key="undo", description="Wrong ledger")
     await books.reverse(entry.id, date=FEB, key="undo", description="Returned")
-    assert (await books.journal())[1].postings[0].foreign_amount == -100
+    assert (await books.journal())[1].postings[0].foreign_amount == Decimal(-100)
     assert await books.balance(expense, selection) == 0
 
 
@@ -126,6 +126,6 @@ async def test_invalid_transfers(session: AsyncSession) -> None:
                     schemas.Posting(account_id=rent.id, amount=20, currency="CHF", foreign_amount=30),
                     schemas.Posting(account_id=cash.id, amount=-20),
                 ),
-            )
+            ),
         )
     assert not await books.journal()

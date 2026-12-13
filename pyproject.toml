@@ -47,8 +47,10 @@ packages = ["src/ezstorages"]
 # BEGIN openconfig:ruff
 [tool.ruff]
 line-length = 140
+force-exclude = true
 
 [tool.ruff.lint]
+exclude = ["docs/**/*.py"]
 preview = true
 select = ["ALL"]
 ignore = [
@@ -78,9 +80,6 @@ length-sort = true
 # END openconfig:ruff
 
 split-on-trailing-comma = false
-
-[tool.ruff.format]
-skip-magic-trailing-comma = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

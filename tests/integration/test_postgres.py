@@ -10,7 +10,12 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engin
 
 
 async def seeded(engine: AsyncEngine) -> tuple[UUID, dict[str, UUID]]:
-    """Commit a ledger so concurrent sessions can operate on the same scope."""
+    """Commit a ledger for use by concurrent sessions.
+
+    Returns:
+        The shared ledger ID and account IDs keyed by code.
+
+    """
     async with AsyncSession(engine) as session, session.begin():
         accounting, accounts = await helpers.setup(session)
         return accounting.ledger_id, accounts
@@ -25,16 +30,17 @@ async def test_concurrent_posting_and_idempotency(engine: AsyncEngine) -> None:
             accounting = Accounting(session, ledger_id, actor="postgres:accountant")
             return (await accounting.post(helpers.sale(accounts, key))).id
 
-    repeated = await asyncio.wait_for(asyncio.gather(*(post("same") for _ in range(8))), timeout=20)
+    workers = 8
+    repeated = await asyncio.wait_for(asyncio.gather(*(post("same") for _ in range(workers))), timeout=20)
     assert len(set(repeated)) == 1
-    unique = await asyncio.wait_for(asyncio.gather(*(post(f"unique:{index}") for index in range(8))), timeout=20)
-    assert len(set(unique)) == 8
+    unique = await asyncio.wait_for(asyncio.gather(*(post(f"unique:{index}") for index in range(workers))), timeout=20)
+    assert len(set(unique)) == workers
     async with AsyncSession(engine) as session, session.begin():
         accounting = Accounting(session, ledger_id, actor="postgres:accountant")
         trial = await accounting.trial_balance()
         assert trial[0].debit == trial[1].credit == Decimal("90.09")
         assert trial[0].credit == trial[1].debit == 0
-        assert len(await accounting.journal()) == 9
+        assert len(await accounting.journal()) == workers + 1
         with pytest.raises(exceptions.IdempotencyError):
             await accounting.post(helpers.sale(accounts, "same").model_copy(update={"description": "Changed"}))
 
@@ -54,7 +60,8 @@ async def test_business_and_accounting_rollback_together(engine: AsyncEngine) ->
             await session.execute(business.insert().values(id=operation_id, amount=1001))
             accounting = Accounting(session, ledger_id, actor="postgres:accountant")
             await accounting.post(request)
-            raise RuntimeError("business failure")
+            msg = "business failure"
+            raise RuntimeError(msg)
 
     with pytest.raises(RuntimeError, match="business failure"):
         await fail_host_transaction()
@@ -70,7 +77,7 @@ async def test_business_and_accounting_rollback_together(engine: AsyncEngine) ->
         assert await accounting.journal() == (recovered,)
         assert await accounting.post(request) == recovered
         assert await session.scalar(select(func.count()).select_from(models.Entry)) == 1
-        assert await session.scalar(select(func.count()).select_from(models.Line)) == 2
+        assert await session.scalar(select(func.count()).select_from(models.Line)) == len(request.postings)
 
 
 async def test_host_savepoint_rollback_preserves_outer_work(engine: AsyncEngine) -> None:
@@ -91,7 +98,8 @@ async def test_host_savepoint_rollback_preserves_outer_work(engine: AsyncEngine)
             async with session.begin_nested():
                 await session.execute(business.insert().values(id=retried_id))
                 await accounting.post(request)
-                raise RuntimeError("host savepoint failed")
+                msg = "host savepoint failed"
+                raise RuntimeError(msg)
 
         with pytest.raises(RuntimeError, match="host savepoint failed"):
             await fail_host_savepoint()
@@ -189,7 +197,7 @@ async def test_concurrent_duplicate_accounts_allow_loser_recovery(engine: AsyncE
     async with AsyncSession(engine) as session, session.begin():
         accounting = Accounting(session, ledger_id, actor="postgres:accountant")
         by_code = {account.code: account.id for account in await accounting.chart()}
-        assert len(by_code) == 4
+        assert set(by_code) == {"Cash", "Sales", "Bank", "Recovered"}
         for account in accounts:
             assert by_code[account.code] == account.id
 
@@ -217,7 +225,7 @@ async def test_concurrent_conflicting_payloads_have_one_winner(engine: AsyncEngi
         accounting = Accounting(session, ledger_id, actor="postgres:accountant")
         assert await accounting.journal() == (winner,)
         assert await session.scalar(select(func.count()).select_from(models.Entry)) == 1
-        assert await session.scalar(select(func.count()).select_from(models.Line)) == 2
+        assert await session.scalar(select(func.count()).select_from(models.Line)) == len(winner.postings)
         cash, sales = await accounting.trial_balance()
         assert cash.debit == sales.credit == winner.postings[0].amount
         assert cash.credit == sales.debit == 0
@@ -249,7 +257,8 @@ async def test_schema_cleanup_after_dependent_setup_failure(postgres_url: str) -
         nonlocal schema
         async with conftest.postgres_engine(postgres_url) as engine, engine.connect() as connection:
             schema = await connection.scalar(text("SELECT current_schema()"))
-            raise RuntimeError("dependent setup failed")
+            msg = "dependent setup failed"
+            raise RuntimeError(msg)
 
     with pytest.raises(RuntimeError, match="dependent setup failed"):
         await fail_setup()
@@ -259,7 +268,8 @@ async def test_schema_cleanup_after_dependent_setup_failure(postgres_url: str) -
     try:
         async with administration.connect() as connection:
             assert not await connection.scalar(
-                text("SELECT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = :schema)"), {"schema": schema}
+                text("SELECT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = :schema)"),
+                {"schema": schema},
             )
     finally:
         await administration.dispose()

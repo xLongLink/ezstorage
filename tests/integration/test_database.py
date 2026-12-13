@@ -73,7 +73,11 @@ async def test_utc_round_trip_and_line_constraints(engine: AsyncEngine) -> None:
                 async with session.begin_nested():
                     await session.execute(
                         models.Line.__table__.insert().values(
-                            entry_id=entry_id, ledger_id=original.ledger_id, position=position, account_id=account_id, units=units
-                        )
+                            entry_id=entry_id,
+                            ledger_id=original.ledger_id,
+                            position=position,
+                            account_id=account_id,
+                            units=units,
+                        ),
                     )
         assert await accounting.journal() == (original,)

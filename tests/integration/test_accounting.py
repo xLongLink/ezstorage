@@ -142,13 +142,13 @@ async def test_journal_balances_dates_and_corrections(session: AsyncSession) -> 
     empty = schemas.ReportFilter(end=date(2025, 12, 31))
     assert await accounting.journal(empty) == ()
     empty_trial = await accounting.trial_balance(empty)
-    assert len(empty_trial) == 2
+    assert [row.account for row in empty_trial] == [cash.account, sales.account]
     assert all(row.debit == row.credit == row.net == 0 for row in empty_trial)
     unused = await accounting.create_account(schemas.AccountConfig(code="Bank"))
     unused_row = next(row for row in await accounting.trial_balance(END) if row.account.id == unused.id)
     assert unused_row.debit == unused_row.credit == unused_row.net == 0
     correction = helpers.sale(accounts, key="correction", amount="-100").model_copy(
-        update={"date": date(2026, 3, 1), "description": "Correct sale"}
+        update={"date": date(2026, 3, 1), "description": "Correct sale"},
     )
     corrected = await accounting.post(correction)
     assert await accounting.post(correction) == corrected
@@ -236,7 +236,7 @@ async def test_ledger_isolation(session: AsyncSession) -> None:
     for account_id in (foreign["Sales"], uuid4()):
         with pytest.raises(exceptions.AccountingError, match="belong to this ledger"):
             await accounting.post(
-                request.model_copy(update={"postings": (request.postings[0], schemas.Posting(account_id=account_id, amount="-10.01"))})
+                request.model_copy(update={"postings": (request.postings[0], schemas.Posting(account_id=account_id, amount="-10.01"))}),
             )
         assert session.in_transaction()
     assert await accounting.trial_balance(END) == before

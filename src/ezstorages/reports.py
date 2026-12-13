@@ -1,13 +1,22 @@
 from uuid import UUID
-from typing import Literal
+from typing import Unpack, Literal, TypedDict
 from decimal import Decimal
 from datetime import date
 from ezstorages import money, schemas
+from collections import defaultdict
 from dataclasses import field, dataclass
 from collections.abc import Mapping, Iterable, Sequence
-from ezstorages.money import total_units
 
 CashFlowActivity = Literal["operating", "investing", "financing", "unclassified"]
+
+_DEFAULT_ACTIVITIES: Mapping[schemas.AccountKind, CashFlowActivity] = {
+    "income": "operating",
+    "expense": "operating",
+    "asset": "investing",
+    "liability": "financing",
+    "equity": "financing",
+    "unclassified": "unclassified",
+}
 
 
 class AccountAmount(schemas.Schema):
@@ -142,20 +151,24 @@ def _ledger_id(accounts: Iterable[schemas.Account]) -> UUID | None:
     seen = set()
     for account in accounts:
         if account.id in seen:
-            raise ValueError("Duplicate account")
+            msg = "Duplicate account"
+            raise ValueError(msg)
         if ledger_id is not None and account.ledger_id != ledger_id:
-            raise ValueError("Reports require one ledger")
+            msg = "Reports require one ledger"
+            raise ValueError(msg)
         seen.add(account.id)
         ledger_id = account.ledger_id
     return ledger_id
 
 
-def _entries(entries: tuple[schemas.Entry, ...], ledger_id: UUID | None) -> Sequence[schemas.Entry]:
+def _entries(entries: tuple[schemas.Entry, ...], ledger_id: UUID | None, end: date = date.max) -> Sequence[schemas.Entry]:
     if len({entry.id for entry in entries}) != len(entries):
-        raise ValueError("Duplicate entry")
+        msg = "Duplicate entry"
+        raise ValueError(msg)
     if any(entry.ledger_id != ledger_id for entry in entries):
-        raise ValueError("Entries and accounts must belong to one ledger")
-    return sorted(entries, key=lambda entry: (entry.date, entry.recorded_at, entry.id))
+        msg = "Entries and accounts must belong to one ledger"
+        raise ValueError(msg)
+    return sorted((entry for entry in entries if entry.date <= end), key=lambda entry: (entry.date, entry.recorded_at, entry.id))
 
 
 def _balances(balances: tuple[schemas.Balance, ...]) -> Sequence[schemas.Balance]:
@@ -164,33 +177,32 @@ def _balances(balances: tuple[schemas.Balance, ...]) -> Sequence[schemas.Balance
 
 
 def _natural_units(balance: schemas.Balance) -> int:
-    units = total_units(balance.net)
+    units = money.total_units(balance.net)
     return -units if balance.account.kind in {"income", "liability", "equity"} else units
 
 
-def _rows(balances: Sequence[schemas.Balance], kinds: set[schemas.AccountKind]) -> tuple[AccountAmount, ...]:
-    return tuple(
-        AccountAmount(account=balance.account, amount=money.amount(_natural_units(balance)))
-        for balance in balances
-        if balance.account.kind in kinds
-    )
+def _rows(balances: Sequence[schemas.Balance], kinds: set[schemas.AccountKind]) -> tuple[tuple[AccountAmount, ...], int]:
+    rows = []
+    total = 0
+    for balance in balances:
+        if balance.account.kind in kinds:
+            units = _natural_units(balance)
+            total += units
+            rows.append(AccountAmount(account=balance.account, amount=money.amount(units)))
+    return tuple(rows), total
 
 
-def _total(rows: tuple[AccountAmount, ...]) -> int:
-    return sum(total_units(row.amount) for row in rows)
-
-
-def _posting(entry: schemas.Entry, index: int) -> BookPosting:
+def _posting_fields(entry: schemas.Entry, index: int) -> dict[str, object]:
     posting = entry.postings[index]
-    return BookPosting(
-        entry_id=entry.id,
-        posting_index=index,
-        date=entry.date,
-        key=entry.key,
-        description=entry.description,
-        amount=posting.amount,
-        cost_center=posting.cost_center,
-    )
+    return {
+        "entry_id": entry.id,
+        "posting_index": index,
+        "date": entry.date,
+        "key": entry.key,
+        "description": entry.description,
+        "amount": posting.amount,
+        "cost_center": posting.cost_center,
+    }
 
 
 @dataclass
@@ -217,18 +229,27 @@ class _Ledger:
 
 
 def general_ledger(
-    entries: tuple[schemas.Entry, ...], accounts: tuple[schemas.Account, ...], filters: schemas.ReportFilter
+    entries: tuple[schemas.Entry, ...],
+    accounts: tuple[schemas.Account, ...],
+    filters: schemas.ReportFilter,
 ) -> tuple[AccountLedger, ...]:
-    """Build account ledgers from complete history through the inclusive end."""
-    ordered = _entries(entries, _ledger_id(accounts))
+    """Build account ledgers from complete history through the inclusive end.
+
+    Returns:
+        Opening balances, running lines and closing balances in account code order.
+
+    Raises:
+        ValueError: History contains unknown accounts, duplicates or mixed ledgers.
+
+    """
+    ordered = _entries(entries, _ledger_id(accounts), filters.end)
     ledgers = {account.id: _Ledger(account) for account in sorted(accounts, key=lambda account: (account.code, account.id))}
     for entry in ordered:
-        if entry.date > filters.end:
-            break
         for index, posting in enumerate(entry.postings):
             ledger = ledgers.get(posting.account_id)
             if ledger is None:
-                raise ValueError("Posting references an unknown account")
+                msg = "Posting references an unknown account"
+                raise ValueError(msg)
             if filters.cost_center is not None and posting.cost_center != filters.cost_center:
                 continue
             units = money.units(posting.amount)
@@ -237,37 +258,47 @@ def general_ledger(
                 continue
             ledger.debit += max(units, 0)
             ledger.credit += max(-units, 0)
-            ledger.lines.append(LedgerLine(**_posting(entry, index).model_dump(), balance=money.amount(ledger.closing)))
+            fields = _posting_fields(entry, index)
+            fields["balance"] = money.amount(ledger.closing)
+            ledger.lines.append(LedgerLine.model_validate(fields))
     return tuple(ledger.result() for ledger in ledgers.values())
 
 
 def income_statement(balances: tuple[schemas.Balance, ...]) -> IncomeStatement:
-    """Summarize period movements; callers select the accounting period."""
+    """Summarize movements for the caller's accounting period.
+
+    Returns:
+        Credit-positive income, debit-positive expenses and their difference.
+
+    """
     ordered = _balances(balances)
-    income = _rows(ordered, {"income"})
-    expenses = _rows(ordered, {"expense"})
-    total_income = _total(income)
-    total_expenses = _total(expenses)
+    income, total_income = _rows(ordered, {"income"})
+    expenses, total_expenses = _rows(ordered, {"expense"})
+    unclassified, _ = _rows(ordered, {"unclassified"})
     return IncomeStatement(
         income=income,
         expenses=expenses,
         total_income=money.amount(total_income),
         total_expenses=money.amount(total_expenses),
         net_income=money.amount(total_income - total_expenses),
-        unclassified=_rows(ordered, {"unclassified"}),
+        unclassified=unclassified,
     )
 
 
 def balance_sheet(balances: tuple[schemas.Balance, ...]) -> BalanceSheet:
-    """Summarize inception-to-date balances, retaining unclosed income in equity."""
+    """Summarize inception-to-date balances.
+
+    Returns:
+        Assets, liabilities and equity including unclosed earnings, plus any imbalance.
+
+    """
     ordered = _balances(balances)
-    assets = _rows(ordered, {"asset", "cash"})
-    liabilities = _rows(ordered, {"liability"})
-    equity = _rows(ordered, {"equity"})
-    earnings = -sum(total_units(balance.net) for balance in ordered if balance.account.kind in {"income", "expense"})
-    total_assets = _total(assets)
-    total_liabilities = _total(liabilities)
-    total_equity = _total(equity) + earnings
+    assets, total_assets = _rows(ordered, {"asset", "cash"})
+    liabilities, total_liabilities = _rows(ordered, {"liability"})
+    equity, total_equity = _rows(ordered, {"equity"})
+    earnings = -sum(money.total_units(balance.net) for balance in ordered if balance.account.kind in {"income", "expense"})
+    total_equity += earnings
+    unclassified, _ = _rows(ordered, {"unclassified"})
     return BalanceSheet(
         assets=assets,
         liabilities=liabilities,
@@ -277,7 +308,7 @@ def balance_sheet(balances: tuple[schemas.Balance, ...]) -> BalanceSheet:
         total_equity=money.amount(total_equity),
         earnings=money.amount(earnings),
         difference=money.amount(total_assets - total_liabilities - total_equity),
-        unclassified=_rows(ordered, {"unclassified"}),
+        unclassified=unclassified,
     )
 
 
@@ -288,41 +319,43 @@ def cash_flow_statement(
     *,
     activities: Mapping[UUID, CashFlowActivity] | None = None,
 ) -> CashFlowStatement:
-    """Classify net cash by counterpart kind; leave mixed activities unclassified."""
+    """Classify net cash by counterpart kind.
+
+    Returns:
+        Cash movements by activity, with mixed entries left unclassified.
+
+    Raises:
+        ValueError: A cost center is set, an override is invalid or history is inconsistent.
+
+    """
     if filters.cost_center is not None:
-        raise ValueError("Cash flow requires whole journals; cost-center filtering is not supported")
-    ordered = _entries(entries, _ledger_id(accounts))
+        msg = "Cash flow requires whole journals; cost-center filtering is not supported"
+        raise ValueError(msg)
+    ordered = _entries(entries, _ledger_id(accounts), filters.end)
     indexed = {account.id: account for account in accounts}
-    defaults: dict[str, CashFlowActivity] = {
-        "income": "operating",
-        "expense": "operating",
-        "asset": "investing",
-        "liability": "financing",
-        "equity": "financing",
-        "unclassified": "unclassified",
-    }
     activities = activities or {}
     if any(account_id not in indexed or indexed[account_id].kind == "cash" for account_id in activities):
-        raise ValueError("Activity overrides require known non-cash accounts")
-    totals: dict[CashFlowActivity, int] = dict.fromkeys(defaults.values(), 0)
+        msg = "Activity overrides require known non-cash accounts"
+        raise ValueError(msg)
+    totals: dict[CashFlowActivity, int] = dict.fromkeys(_DEFAULT_ACTIVITIES.values(), 0)
     if any(activity not in totals for activity in activities.values()):
-        raise ValueError("Unknown cash flow activity")
+        msg = "Unknown cash flow activity"
+        raise ValueError(msg)
     opening = 0
     lines = []
     for entry in ordered:
-        if entry.date > filters.end:
-            break
         cash = 0
         counterparts: set[CashFlowActivity] = set()
         for posting in entry.postings:
             account = indexed.get(posting.account_id)
             if account is None:
-                raise ValueError("Posting references an unknown account")
+                msg = "Posting references an unknown account"
+                raise ValueError(msg)
             units = money.units(posting.amount)
             if account.kind == "cash":
                 cash += units
             elif units:
-                counterparts.add(activities.get(account.id, defaults[account.kind]))
+                counterparts.add(activities.get(account.id, _DEFAULT_ACTIVITIES[account.kind]))
         if filters.start is not None and entry.date < filters.start:
             opening += cash
             continue
@@ -331,7 +364,7 @@ def cash_flow_statement(
         activity: CashFlowActivity = next(iter(counterparts)) if len(counterparts) == 1 else "unclassified"
         totals[activity] += cash
         lines.append(
-            CashFlowLine(entry_id=entry.id, date=entry.date, description=entry.description, activity=activity, amount=money.amount(cash))
+            CashFlowLine(entry_id=entry.id, date=entry.date, description=entry.description, activity=activity, amount=money.amount(cash)),
         )
     net_change = sum(totals.values())
     return CashFlowStatement(
@@ -346,39 +379,71 @@ def cash_flow_statement(
     )
 
 
+class _OpeningBalances(TypedDict, total=False):
+    opening_balance: Decimal | str | int
+    statement_opening: Decimal | str | int
+
+
+def _closing_balances(
+    postings: tuple[BookPosting, ...],
+    statement: tuple[StatementLine, ...],
+    *,
+    opening_balance: Decimal | str | int = 0,
+    statement_opening: Decimal | str | int = 0,
+) -> tuple[int, int]:
+    book = money.total_units(opening_balance) + sum(money.units(posting.amount) for posting in postings)
+    bank = money.total_units(statement_opening) + sum(money.total_units(line.amount) for line in statement)
+    return book, bank
+
+
 def bank_reconciliation(
     entries: tuple[schemas.Entry, ...],
     account: schemas.Account,
     statement: tuple[StatementLine, ...],
     *,
-    opening_balance: Decimal | str | int = 0,
-    statement_opening: Decimal | str | int = 0,
     date_tolerance: int = 0,
+    **openings: Unpack[_OpeningBalances],
 ) -> BankReconciliation:
-    """Match mutually unique equal amounts and dates, optionally requiring entry keys."""
+    """Match mutually unique amounts within the date tolerance and any supplied reference.
+
+    Returns:
+        Matched pairs, outstanding items and the book-minus-statement closing difference.
+
+    Raises:
+        ValueError: The account is not cash, tolerance is invalid or input records conflict.
+
+    """
     if account.kind != "cash":
-        raise ValueError("Bank reconciliation requires a cash account")
+        msg = "Bank reconciliation requires a cash account"
+        raise ValueError(msg)
     if isinstance(date_tolerance, bool) or not isinstance(date_tolerance, int) or date_tolerance < 0:
-        raise ValueError("Date tolerance must be a nonnegative integer")
+        msg = "Date tolerance must be a nonnegative integer"
+        raise ValueError(msg)
     if len({line.id for line in statement}) != len(statement):
-        raise ValueError("Duplicate statement line")
+        msg = "Duplicate statement line"
+        raise ValueError(msg)
     ordered = _entries(entries, account.ledger_id)
     postings = tuple(
-        _posting(entry, index) for entry in ordered for index, posting in enumerate(entry.postings) if posting.account_id == account.id
+        BookPosting.model_validate(_posting_fields(entry, index))
+        for entry in ordered
+        for index, posting in enumerate(entry.postings)
+        if posting.account_id == account.id
     )
-    by_amount: dict[Decimal, list[int]] = {}
+    by_amount: defaultdict[Decimal, list[int]] = defaultdict(list)
     for index, posting in enumerate(postings):
-        by_amount.setdefault(posting.amount, []).append(index)
+        by_amount[posting.amount].append(index)
     candidates: list[int | None] = []
     uses = [0] * len(postings)
     for line in statement:
-        indices = []
+        candidate = None
+        count = 0
         for index in by_amount.get(line.amount, ()):
             posting = postings[index]
             if abs((line.date - posting.date).days) <= date_tolerance and (line.reference is None or line.reference == posting.key):
-                indices.append(index)
+                candidate = index
+                count += 1
                 uses[index] += 1
-        candidates.append(indices[0] if len(indices) == 1 else None)
+        candidates.append(candidate if count == 1 else None)
     unmatched_statement = []
     matched_postings = set()
     matches = []
@@ -388,8 +453,7 @@ def bank_reconciliation(
             continue
         matches.append(BankMatch(statement=line, posting=postings[index]))
         matched_postings.add(index)
-    book_closing = total_units(opening_balance) + sum(money.units(posting.amount) for posting in postings)
-    statement_closing = total_units(statement_opening) + sum(total_units(line.amount) for line in statement)
+    book_closing, statement_closing = _closing_balances(postings, statement, **openings)
     return BankReconciliation(
         matches=tuple(matches),
         unmatched_statement=tuple(unmatched_statement),
@@ -401,23 +465,33 @@ def bank_reconciliation(
 
 
 def budget_vs_actual(balances: tuple[schemas.Balance, ...], budgets: tuple[Budget, ...]) -> tuple[BudgetActual, ...]:
-    """Compare period movements and budgets by account without assuming missing budgets are zero."""
+    """Compare period movements and budgets by account.
+
+    Returns:
+        Actuals and signed variances, with no variance for missing budgets.
+
+    Raises:
+        ValueError: A budget account is duplicated or absent from the balances.
+
+    """
     ordered = _balances(balances)
-    indexed = {budget.account_id: total_units(budget.amount) for budget in budgets}
+    indexed = {budget.account_id: money.total_units(budget.amount) for budget in budgets}
     if len(indexed) != len(budgets):
-        raise ValueError("Duplicate budget account")
-    if indexed.keys() - {balance.account.id for balance in ordered}:
-        raise ValueError("Budget references an unknown account")
+        msg = "Duplicate budget account"
+        raise ValueError(msg)
     rows = []
     for balance in ordered:
         actual = _natural_units(balance)
-        budget = indexed.get(balance.account.id)
+        budget = indexed.pop(balance.account.id, None)
         rows.append(
             BudgetActual(
                 account=balance.account,
                 budget=None if budget is None else money.amount(budget),
                 actual=money.amount(actual),
                 variance=None if budget is None else money.amount(actual - budget),
-            )
+            ),
         )
+    if indexed:
+        msg = "Budget references an unknown account"
+        raise ValueError(msg)
     return tuple(rows)

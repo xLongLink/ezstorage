@@ -1,7 +1,7 @@
 import io
 import sys
 import pytest
-import subprocess
+import importlib
 from uuid import uuid4
 from decimal import Decimal, localcontext
 from datetime import UTC, date, datetime
@@ -34,7 +34,7 @@ def test_journal_labels_metadata_signs_and_totals() -> None:
                 schemas.Posting(account_id=cash_id, amount="0.75"),
                 schemas.Posting(account_id=income_id, amount="-0.75", currency="CHF", foreign_amount="-0.50"),
             ),
-        }
+        },
     )
     stream = io.StringIO()
     terminal = Console(file=stream, width=200, force_terminal=False)
@@ -84,16 +84,19 @@ def test_trial_balance_exact_totals_labels_and_signed_net() -> None:
     income = schemas.Account(ledger_id=ledger_id, code="4000", name="Income")
     unnamed = schemas.Account(ledger_id=ledger_id, code="9999")
     balances = (
-        schemas.Balance(account=cash, debit=Decimal("90000000000000000.01"), credit=Decimal("0"), net=Decimal("90000000000000000.01")),
-        schemas.Balance(account=income, debit=Decimal("0"), credit=Decimal("90000000000000000.01"), net=Decimal("-90000000000000000.01")),
-        schemas.Balance(account=unnamed, debit=Decimal("0"), credit=Decimal("0"), net=Decimal("0")),
+        schemas.Balance(account=cash, debit=Decimal("90000000000000000.01"), credit=Decimal(0), net=Decimal("90000000000000000.01")),
+        schemas.Balance(account=income, debit=Decimal(0), credit=Decimal("90000000000000000.01"), net=Decimal("-90000000000000000.01")),
+        schemas.Balance(account=unnamed, debit=Decimal(0), credit=Decimal(0), net=Decimal(0)),
     )
     stream = io.StringIO()
     terminal = Console(file=stream, width=160, force_terminal=False)
     with localcontext() as context:
         context.prec = 3
         console.trial_balance(
-            iter(balances), account_labels={income.id: "[bold]Sales[/bold]"}, console=terminal, title="[bold]January[/bold]"
+            iter(balances),
+            account_labels={income.id: "[bold]Sales[/bold]"},
+            console=terminal,
+            title="[bold]January[/bold]",
         )
     output = stream.getvalue()
     assert "[bold]January[/bold]" in output
@@ -130,15 +133,20 @@ def test_empty_reports_on_ascii_streams(render: Callable[..., None], capsys: pyt
 def test_fractional_minor_units_are_not_silently_rounded() -> None:
     """Reject a non-engine report that would lose precision in the table."""
     account = schemas.Account(ledger_id=uuid4(), code="1000")
-    balance = schemas.Balance(account=account, debit=Decimal("0.001"), credit=Decimal("0"), net=Decimal("0.001"))
+    balance = schemas.Balance(account=account, debit=Decimal("0.001"), credit=Decimal(0), net=Decimal("0.001"))
     stream = io.StringIO()
     terminal = Console(file=stream, force_terminal=False)
     with pytest.raises(ValueError, match="fractional minor units"):
         console.trial_balance([balance], console=terminal)
-    assert stream.getvalue() == ""
+    assert not stream.getvalue()
 
 
-def test_core_import_does_not_require_rich() -> None:
+def test_core_import_does_not_require_rich(monkeypatch: pytest.MonkeyPatch) -> None:
     """Keep the accounting engine usable when the console extra is absent."""
-    script = "import sys; sys.modules['rich'] = None; from ezstorages import Accounting, schemas"
-    subprocess.run([sys.executable, "-c", script], check=True)
+    for name in tuple(sys.modules):
+        if name.partition(".")[0] in {"ezstorages", "rich"}:
+            monkeypatch.delitem(sys.modules, name)
+    monkeypatch.setitem(sys.modules, "rich", None)
+    core = importlib.import_module("ezstorages")
+    assert core.Accounting
+    assert core.schemas

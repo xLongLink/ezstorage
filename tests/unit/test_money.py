@@ -16,7 +16,7 @@ def test_money_conversion_ignores_ambient_context() -> None:
     """Keep bounded units exact without accepting fractional minor units."""
     with localcontext() as context:
         context.prec = 2
-        assert money.units("90000000000000000.00") == 9_000_000_000_000_000_000
+        assert money.units("90000000000000000.00") == money.MAX_UNITS
         assert money.amount(9_000_000_000_000_000_001) == Decimal("90000000000000000.01")
         with pytest.raises(exceptions.AccountingError):
             money.units("1.005")
@@ -29,8 +29,8 @@ def test_long_decimal_spellings_keep_exact_units_without_large_integer_conversio
     zeros = "0" * 5000
     with localcontext() as context:
         context.prec = 2
-        assert money.units("1." + zeros) == 100
-        assert money.units("90000000000000000." + zeros) == 9_000_000_000_000_000_000
+        assert money.units("1." + zeros) == money.units("1")
+        assert money.units("90000000000000000." + zeros) == money.MAX_UNITS
         assert money.units("-0." + zeros) == 0
         for value in ("1." + zeros + "1", "1e-1000000000000"):
             with pytest.raises(exceptions.AccountingError, match="fractional minor units"):

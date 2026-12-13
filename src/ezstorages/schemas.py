@@ -1,13 +1,14 @@
 from __future__ import annotations
 
 from uuid import UUID, uuid4
-from typing import Literal, Annotated
+from typing import Literal, Annotated, TypedDict
 from decimal import Decimal
 from datetime import UTC, date, datetime
 from pydantic import Field, BaseModel, ConfigDict, AfterValidator, BeforeValidator, StringConstraints, model_validator
 from ezstorages import money
 
 Text = Annotated[str, Field(min_length=1, max_length=255)]
+Actor = Annotated[str, StringConstraints(strip_whitespace=False)]
 Currency = Annotated[str, Field(pattern=r"^[A-Z]{3}$")]
 AccountKind = Literal["asset", "cash", "liability", "equity", "income", "expense", "unclassified"]
 Amount = Annotated[Decimal, BeforeValidator(money.decimal)]
@@ -46,14 +47,32 @@ class Posting(Schema):
 
     @model_validator(mode="after")
     def validate_currency(self) -> Posting:
-        """Tie the source amount to its currency and direction."""
+        """Tie the source amount to its currency and direction.
+
+        Returns:
+            The validated posting.
+
+        Raises:
+            ValueError: Source fields are incomplete, zero or inconsistent with the base amount.
+
+        """
         if (self.currency is None) != (self.foreign_amount is None):
-            raise ValueError("Supply both currency and foreign_amount")
+            msg = "Supply both currency and foreign_amount"
+            raise ValueError(msg)
         if self.foreign_amount is not None:
             units = money.units(self.foreign_amount)
             if not units or (units < 0) != (self.amount < 0):
-                raise ValueError("Foreign amount must be nonzero and match the base amount sign")
+                msg = "Foreign amount must be nonzero and match the base amount sign"
+                raise ValueError(msg)
         return self
+
+
+class JournalHeader(TypedDict):
+    """Identify a journal supplied as keyword arguments."""
+
+    date: date
+    key: str
+    description: str
 
 
 class Journal(Schema):
@@ -72,7 +91,7 @@ class Entry(Journal):
     ledger_id: UUID
     reversal_of: UUID | None = None
     recorded_at: RecordedAt
-    actor: Annotated[str, StringConstraints(strip_whitespace=False)]
+    actor: Actor
 
 
 class ReportFilter(Schema):
@@ -84,9 +103,18 @@ class ReportFilter(Schema):
 
     @model_validator(mode="after")
     def dates(self) -> ReportFilter:
-        """Reject inverted reporting ranges."""
+        """Check the inclusive reporting range.
+
+        Returns:
+            The validated filter.
+
+        Raises:
+            ValueError: The start date follows the end date.
+
+        """
         if self.start is not None and self.start > self.end:
-            raise ValueError("Report start must not exceed end")
+            msg = "Report start must not exceed end"
+            raise ValueError(msg)
         return self
 
 
@@ -95,7 +123,7 @@ class ClosedPeriod(Schema):
 
     start: date
     end: date
-    actor: Annotated[str, StringConstraints(strip_whitespace=False)]
+    actor: Actor
     recorded_at: RecordedAt
 
 

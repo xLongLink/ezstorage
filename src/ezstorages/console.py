@@ -45,18 +45,19 @@ def journal(
     table.add_column("Credit", justify="right", no_wrap=True, footer=f"{money.amount(credit):,.2f}")
     for entry in entries:
         for index, posting in enumerate(entry.postings):
+            label = labels.get(posting.account_id)
             row = [
                 entry.date.isoformat() if index == 0 else "",
                 entry.key if index == 0 else "",
                 entry.description if index == 0 else "",
-                labels.get(posting.account_id, str(posting.account_id)),
+                label if label is not None else str(posting.account_id),
             ]
             if cost_centers:
                 row.append(posting.cost_center or "")
             if foreign:
                 row.extend([posting.currency or "", f"{posting.foreign_amount:,f}" if posting.foreign_amount is not None else ""])
             row.extend(
-                [f"{posting.amount:,.2f}" if posting.amount > 0 else "", f"{posting.amount.copy_abs():,.2f}" if posting.amount < 0 else ""]
+                [f"{posting.amount:,.2f}" if posting.amount > 0 else "", f"{posting.amount.copy_abs():,.2f}" if posting.amount < 0 else ""],
             )
             table.add_row(*(Text(value) for value in row), end_section=index == len(entry.postings) - 1)
     (console if console is not None else Console()).print(table)
@@ -94,7 +95,9 @@ def trial_balance(
 
 
 def statement(
-    report: reports.IncomeStatement | reports.BalanceSheet | reports.CashFlowStatement, *, console: Console | None = None
+    report: reports.IncomeStatement | reports.BalanceSheet | reports.CashFlowStatement,
+    *,
+    console: Console | None = None,
 ) -> None:
     """Display statement totals without recalculating financial results."""
     if isinstance(report, reports.IncomeStatement):

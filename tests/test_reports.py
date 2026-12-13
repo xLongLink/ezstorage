@@ -10,17 +10,32 @@ PERIOD = schemas.ReportFilter(start=date(2026, 1, 1), end=date(2026, 1, 31))
 
 
 def account(number: int, kind: schemas.AccountKind) -> schemas.Account:
-    """Create one account in the shared ledger."""
+    """Create one account in the shared ledger.
+
+    Returns:
+        An account whose code and UUID derive from the supplied number.
+
+    """
     return schemas.Account(id=UUID(int=number), ledger_id=LEDGER_ID, code=str(number), kind=kind)
 
 
 def posting(account: schemas.Account, amount: str, cost_center: str | None = None) -> schemas.Posting:
-    """Create an exact debit-positive posting."""
+    """Parse a signed amount without floating-point conversion.
+
+    Returns:
+        A debit-positive posting for the selected account and cost center.
+
+    """
     return schemas.Posting(account_id=account.id, amount=Decimal(amount), cost_center=cost_center)
 
 
 def entry(number: int, day: date, *postings: schemas.Posting) -> schemas.Entry:
-    """Create a dated immutable journal with deterministic ordering."""
+    """Create a dated journal with deterministic ordering.
+
+    Returns:
+        An entry with a fixed recording timestamp and the given posting order.
+
+    """
     return schemas.Entry(
         id=UUID(int=number),
         ledger_id=LEDGER_ID,
@@ -34,7 +49,12 @@ def entry(number: int, day: date, *postings: schemas.Posting) -> schemas.Entry:
 
 
 def balance(account: schemas.Account, amount: str) -> schemas.Balance:
-    """Supply a signed balance without decimal-context arithmetic."""
+    """Split a signed amount without decimal-context arithmetic.
+
+    Returns:
+        A balance with movement on at most one side.
+
+    """
     net = Decimal(amount)
     return schemas.Balance(account=account, debit=max(net, Decimal(0)), credit=net.copy_negate() if net < 0 else Decimal(0), net=net)
 
@@ -52,11 +72,11 @@ def test_general_ledger_orders_lines_and_carries_opening_through_inclusive_dates
     ledger = reports.general_ledger(entries, (income, cash), PERIOD)[0]
     assert ledger.account == cash
     assert ledger.opening == Decimal("100.00")
-    assert [line.balance for line in ledger.lines] == [Decimal("120"), Decimal("118"), Decimal("113")]
+    assert [line.balance for line in ledger.lines] == [Decimal(120), Decimal(118), Decimal(113)]
     assert [line.posting_index for line in ledger.lines] == [0, 1, 0]
-    assert ledger.debit == Decimal("20")
-    assert ledger.credit == Decimal("7")
-    assert ledger.closing == Decimal("113")
+    assert ledger.debit == Decimal(20)
+    assert ledger.credit == Decimal(7)
+    assert ledger.closing == Decimal(113)
 
 
 def test_general_ledger_cost_center_filters_opening_and_movements() -> None:
@@ -71,8 +91,8 @@ def test_general_ledger_cost_center_filters_opening_and_movements() -> None:
     filters = PERIOD.model_copy(update={"cost_center": "west"})
     ledgers = reports.general_ledger(entries, (expense, cash), filters)
     assert ledgers[0].closing == 0
-    assert ledgers[1].opening == Decimal("5")
-    assert ledgers[1].closing == Decimal("8")
+    assert ledgers[1].opening == Decimal(5)
+    assert ledgers[1].closing == Decimal(8)
     assert len(ledgers[1].lines) == 1
     assert ledgers[1].lines[0].cost_center == "west"
 
@@ -89,19 +109,19 @@ def test_statements_include_losses_contra_balances_and_unclosed_earnings() -> No
     )
     income = reports.income_statement(balances)
     sheet = reports.balance_sheet(balances)
-    assert (income.total_income, income.total_expenses, income.net_income) == (Decimal("100"), Decimal("70"), Decimal("30"))
-    assert sheet.total_assets == Decimal("160")
-    assert sheet.assets[1].amount == Decimal("-10")
-    assert sheet.total_liabilities == Decimal("50")
-    assert sheet.earnings == Decimal("30")
-    assert sheet.total_equity == Decimal("110")
+    assert (income.total_income, income.total_expenses, income.net_income) == (Decimal(100), Decimal(70), Decimal(30))
+    assert sheet.total_assets == Decimal(160)
+    assert sheet.assets[1].amount == Decimal(-10)
+    assert sheet.total_liabilities == Decimal(50)
+    assert sheet.earnings == Decimal(30)
+    assert sheet.total_equity == Decimal(110)
     assert sheet.difference == 0
     loss = reports.income_statement((balance(account(40, "income"), "5"), balance(account(50, "expense"), "10")))
-    assert loss.net_income == Decimal("-15")
+    assert loss.net_income == Decimal(-15)
     suspense = (balance(account(10, "cash"), "10"), balance(account(60, "unclassified"), "-10"))
-    assert reports.balance_sheet(suspense).difference == Decimal("10")
-    assert reports.balance_sheet(suspense).unclassified[0].amount == Decimal("-10")
-    assert reports.income_statement(suspense).unclassified[0].amount == Decimal("-10")
+    assert reports.balance_sheet(suspense).difference == Decimal(10)
+    assert reports.balance_sheet(suspense).unclassified[0].amount == Decimal(-10)
+    assert reports.income_statement(suspense).unclassified[0].amount == Decimal(-10)
 
 
 def test_cash_flow_excludes_transfers_and_noncash_and_preserves_mixed_entries() -> None:
@@ -122,16 +142,16 @@ def test_cash_flow_excludes_transfers_and_noncash_and_preserves_mixed_entries() 
         entry(9, date(2026, 2, 1), posting(cash, "999"), posting(equity, "-999")),
     )
     report = reports.cash_flow_statement(entries, accounts, PERIOD)
-    assert report.opening == Decimal("100")
-    assert report.operating == Decimal("30")
-    assert report.investing == Decimal("-30")
-    assert report.financing == Decimal("40")
-    assert report.unclassified == Decimal("15")
-    assert report.net_change == Decimal("55")
-    assert report.closing == Decimal("155")
-    assert len(report.lines) == 5
+    assert report.opening == Decimal(100)
+    assert report.operating == Decimal(30)
+    assert report.investing == Decimal(-30)
+    assert report.financing == Decimal(40)
+    assert report.unclassified == Decimal(15)
+    assert report.net_change == Decimal(55)
+    assert report.closing == Decimal(155)
+    assert [line.entry_id.int for line in report.lines] == [2, 3, 4, 5, 8]
     override = reports.cash_flow_statement(entries, accounts, PERIOD, activities={asset.id: "operating"})
-    assert override.operating == Decimal("15")
+    assert override.operating == Decimal(15)
     assert override.unclassified == 0
     assert override.closing == report.closing
 
@@ -149,13 +169,13 @@ def test_bank_reconciliation_matches_postings_not_journal_net_and_reports_outsta
         reports.StatementLine(id="fee", date=date(2026, 1, 2), amount="-2"),
     )
     report = reports.bank_reconciliation(entries, cash, statement, opening_balance="50", statement_opening="50", date_tolerance=1)
-    assert len(report.matches) == 2
+    assert [match.statement.id for match in report.matches] == ["deposit", "withdrawal"]
     assert report.matches[1].posting.posting_index == 1
     assert [line.id for line in report.unmatched_statement] == ["fee"]
-    assert [line.amount for line in report.unmatched_postings] == [Decimal("30")]
-    assert report.book_closing == Decimal("170")
-    assert report.statement_closing == Decimal("138")
-    assert report.difference == Decimal("32")
+    assert [line.amount for line in report.unmatched_postings] == [Decimal(30)]
+    assert report.book_closing == Decimal(170)
+    assert report.statement_closing == Decimal(138)
+    assert report.difference == Decimal(32)
     strict = reports.bank_reconciliation(entries, cash, statement)
     assert len(strict.matches) == 1
 
@@ -167,12 +187,12 @@ def test_bank_reconciliation_never_guesses_duplicate_or_conflicting_matches() ->
     ambiguous = (reports.StatementLine(id="a", date=date(2026, 1, 1), amount="10"),)
     report = reports.bank_reconciliation(entries, cash, ambiguous)
     assert not report.matches
-    assert len(report.unmatched_postings) == 2
+    assert len(report.unmatched_postings) == len(entries)
     referenced = (reports.StatementLine(id="a", date=date(2026, 1, 1), amount="10", reference="entry-2"),)
     assert reports.bank_reconciliation(entries, cash, referenced).matches[0].posting.entry_id == UUID(int=2)
-    competing = reports.bank_reconciliation(entries, cash, ambiguous + (referenced[0].model_copy(update={"id": "b"}),))
+    competing = reports.bank_reconciliation(entries, cash, (*ambiguous, referenced[0].model_copy(update={"id": "b"})))
     assert not competing.matches
-    assert len(competing.unmatched_statement) == len(competing.unmatched_postings) == 2
+    assert len(competing.unmatched_statement) == len(competing.unmatched_postings) == len(entries)
     conflicting = (
         reports.StatementLine(id="a", date=date(2026, 1, 1), amount="10", reference="entry-1"),
         reports.StatementLine(id="b", date=date(2026, 1, 1), amount="10", reference="entry-1"),
@@ -191,10 +211,10 @@ def test_budgets_distinguish_missing_budget_zero_budget_and_signed_variance() ->
     )
     assert rows[0].budget is None
     assert rows[0].variance is None
-    assert rows[1].actual == Decimal("120")
-    assert rows[1].variance == Decimal("20")
+    assert rows[1].actual == Decimal(120)
+    assert rows[1].variance == Decimal(20)
     assert rows[2].budget == 0
-    assert rows[2].variance == Decimal("35")
+    assert rows[2].variance == Decimal(35)
 
 
 def test_reports_ignore_decimal_context_and_support_aggregate_values_above_posting_limit() -> None:
@@ -205,12 +225,12 @@ def test_reports_ignore_decimal_context_and_support_aggregate_values_above_posti
     balances = (balance(cash, "180000000000000000.00"), balance(income, "-180000000000000000.00"))
     with localcontext() as context:
         context.prec = 2
-        assert reports.general_ledger(entries, (cash, income), PERIOD)[0].closing == Decimal("180000000000000000")
-        assert reports.income_statement(balances).net_income == Decimal("180000000000000000")
+        assert reports.general_ledger(entries, (cash, income), PERIOD)[0].closing == Decimal(180000000000000000)
+        assert reports.income_statement(balances).net_income == Decimal(180000000000000000)
         assert reports.balance_sheet(balances).difference == 0
-        assert reports.cash_flow_statement(entries, (cash, income), PERIOD).closing == Decimal("180000000000000000")
+        assert reports.cash_flow_statement(entries, (cash, income), PERIOD).closing == Decimal(180000000000000000)
         assert reports.budget_vs_actual(balances, (reports.Budget(account_id=income.id, amount="0.01"),))[1].variance == Decimal(
-            "179999999999999999.99"
+            "179999999999999999.99",
         )
         statement = tuple(reports.StatementLine(id=str(number), date=date(2026, 1, 1), amount=huge) for number in (1, 2))
         assert reports.bank_reconciliation(entries, cash, statement, statement_opening="0.01").difference == Decimal("-0.01")

@@ -1,8 +1,2 @@
 extend = "../pyproject.toml"
 line-length = 88
-
-[format]
-skip-magic-trailing-comma = false
-
-[lint.extend-per-file-ignores]
-"examples/*.py" = ["INP001", "T201"]

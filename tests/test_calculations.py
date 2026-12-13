@@ -15,7 +15,7 @@ from ezstorages.exceptions import AccountingError
         ("-0.03", True, ("-0.02", "-0.01", "-0.03")),
     ],
 )
-def test_tax_split_preserves_gross(amount: str, inclusive: bool, expected: tuple[str, str, str]) -> None:
+def test_tax_split_preserves_gross(*, amount: str, inclusive: bool, expected: tuple[str, str, str]) -> None:
     """Keep inclusive totals exact and round signed half-cent tax away from zero."""
     result = calculations.calculate_tax(amount, "0.20", inclusive=inclusive)
     assert (result.net, result.tax, result.gross) == tuple(map(Decimal, expected))
@@ -84,7 +84,8 @@ def test_currency_conversion_rejects_invalid_rates(rate: object) -> None:
 
 
 @pytest.mark.parametrize(
-    ("cost", "salvage", "periods"), [("10", "11", 2), ("-1", "0", 2), ("10", "-1", 2), ("10", "0", 0), ("10", "0", True)]
+    ("cost", "salvage", "periods"),
+    [("10", "11", 2), ("-1", "0", 2), ("10", "-1", 2), ("10", "0", 0), ("10", "0", True)],
 )
 def test_depreciation_rejects_invalid_asset_parameters(cost: str, salvage: str, periods: int) -> None:
     """Reject schedules that would increase an asset or have no valid useful life."""
@@ -112,7 +113,7 @@ def test_foreign_posting_rejects_zero_base_or_foreign_amount(amount: str, rate: 
 
 
 @pytest.mark.parametrize("duplicate_accounts", [False, True])
-def test_tax_journal_rejects_zero_amount_or_overlapping_accounts(duplicate_accounts: bool) -> None:
+def test_tax_journal_rejects_zero_amount_or_overlapping_accounts(*, duplicate_accounts: bool) -> None:
     """Reject empty journals and ambiguous control, net, and tax account roles."""
     control, net, tax = uuid4(), uuid4(), uuid4()
     with pytest.raises(AccountingError):
