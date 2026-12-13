@@ -1,16 +1,18 @@
 import { defineConfig } from 'vitepress';
 import { createRequire } from 'node:module';
+import { CodeXml, House, type LucideIcon } from '@lucide/vue';
 import { sectors } from './accounts';
 import { h } from 'vue';
 import { renderToString } from 'vue/server-renderer';
 
 const katex = createRequire(import.meta.url)('@vscode/markdown-it-katex').default;
-const items = await Promise.all(
-    sectors.map(async ({ text, link, icon }) => {
-        const svg = await renderToString(h(icon, { size: 16, strokeWidth: 1.75, 'aria-hidden': 'true' }));
-        return { text: svg + text, link, docFooterText: text };
-    })
-);
+
+async function sidebarLink(text: string, link: string, icon: LucideIcon) {
+    const svg = await renderToString(h(icon, { size: 16, strokeWidth: 1.75, 'aria-hidden': 'true' }));
+    return { text: svg + text, link, docFooterText: text };
+}
+
+const items = await Promise.all(sectors.map(({ text, link, icon }) => sidebarLink(text, link, icon)));
 
 export default defineConfig({
     title: 'EZstorages',
@@ -36,9 +38,9 @@ export default defineConfig({
         },
         sidebarMenuLabel: 'Browse docs',
         sidebar: [
-            { text: 'Overview', link: '/' },
+            await sidebarLink('Overview', '/', House),
             { text: 'Accounting', items },
-            { text: 'Developer guide', items: [{ text: 'API', link: '/api' }] }
+            { text: 'Developer guide', items: [await sidebarLink('API', '/api', CodeXml)] }
         ],
         socialLinks: [{ icon: 'github', link: 'https://github.com/xLongLink/ezstorage' }],
         search: {

@@ -34,8 +34,9 @@
 .VPSidebar .group + .group { padding-top: 36px }
 .VPSidebar .level-1 .link { margin: 1px -10px; padding: 2px 10px; border-radius: 6px }
 .VPSidebar .level-1.is-active .link { background: var(--vp-c-brand-soft) }
-.VPSidebar .level-1 .link p { display: flex; align-items: center; gap: 8px; font-weight: 450 }
-.VPSidebar .level-1 .link svg { flex: none }
+.VPSidebar .link .text { display: flex; align-items: center; gap: 8px }
+.VPSidebar .link svg { flex: none }
+.VPSidebar .level-1 .link p { font-weight: 450 }
 .VPSidebar .level-1.is-active .link p { font-weight: 600 }
 @media (min-width: 1100px) {
     .VPNavBar .VPNavBarSearchButton { width: min(32vw, 420px); border: 1px solid var(--vp-c-divider) }
