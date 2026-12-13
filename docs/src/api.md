@@ -91,6 +91,6 @@ The earlier multi-ledger schema is incompatible. Keep the original database inta
 
 If confirmation is lost, [retry the original request](./history#retry-the-same-event). For validation failures, database errors or cancellation, see [transaction recovery](./history#errors-and-transaction-ownership).
 
-## Console tables
+## Inspect results
 
-Use `ezstorage.console` to [print reports](./reports#preserve-provenance) in a terminal. It is included in the standard installation.
+Use Python's `print()` to inspect a returned [report](./reports). For example, `print(reports.balance_sheet(balances))` displays the Pydantic model.

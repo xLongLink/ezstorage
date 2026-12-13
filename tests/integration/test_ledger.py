@@ -2,7 +2,7 @@ import pytest
 from uuid import uuid4
 from decimal import Decimal
 from datetime import date
-from ezstorage import console, reports, schemas, calculations
+from ezstorage import reports, schemas, calculations
 from ezstorage.asyncio import Accounting
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -10,7 +10,7 @@ JAN = date(2026, 1, 1)
 FEB = date(2026, 2, 1)
 
 
-async def test_taxable_sale_to_financial_statements(session: AsyncSession, capsys: pytest.CaptureFixture[str]) -> None:
+async def test_taxable_sale_to_financial_statements(session: AsyncSession) -> None:
     """Reconcile a tax-inclusive receipt without counting tax as revenue."""
     books = Accounting(session, actor="checkout:7")
     await books.initialize(currency="EUR")
@@ -43,12 +43,6 @@ async def test_taxable_sale_to_financial_statements(session: AsyncSession, capsy
     reconciliation = reports.bank_reconciliation(entries, bank, (deposit,))
     assert reconciliation.difference == 0
     assert reconciliation.matches[0].posting.key == "invoice"
-    for report in (income, sheet, flow):
-        console.statement(report)
-    output = capsys.readouterr().out
-    assert "100.00" in output
-    assert "8.10" in output
-    assert "108.10" in output
 
 
 async def test_close_retry_and_correct(session: AsyncSession) -> None:

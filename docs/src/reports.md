@@ -150,4 +150,4 @@ Matching uses signed amounts, dates and any supplied references. Ambiguous match
 
 Detached accounts and entries retain a `source_id`. Reports reject mixed books and inconsistent history. This value identifies the source; it neither selects a database nor grants access.
 
-Reports return data without printing. For terminal tables, use `from ezstorage import console` and call `console.journal(entries)`, `console.trial_balance(balances)` or `console.statement(sheet)`.
+Reports return data without printing. In the example above, `print(sheet)` displays the complete balance sheet. Use `print(sheet.total_assets)` to inspect only the asset total.

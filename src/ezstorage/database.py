@@ -1,6 +1,7 @@
 import sqlite3
 import sqlalchemy
 from typing import TYPE_CHECKING, cast
+from contextlib import closing
 from sqlalchemy import event
 from sqlalchemy.ext import asyncio
 from sqlalchemy.orm import Session
@@ -38,19 +39,19 @@ def create_async_engine(url: str | URL, **options: object) -> AsyncEngine:
 
 
 def _configure(engine: Engine) -> None:
-    if engine.dialect.name == "sqlite":
+    if engine.dialect.name != "sqlite":
+        return
 
-        @event.listens_for(engine, "connect")
-        def configure(connection: sqlite3.Connection | AsyncAdapt_aiosqlite_connection, _record: ConnectionPoolEntry) -> None:
-            connection.isolation_level = None
-            cursor = connection.cursor()
+    @event.listens_for(engine, "connect")
+    def configure(connection: sqlite3.Connection | AsyncAdapt_aiosqlite_connection, _record: ConnectionPoolEntry) -> None:
+        connection.isolation_level = None
+        with closing(connection.cursor()) as cursor:
             cursor.execute("PRAGMA foreign_keys=ON")
             cursor.execute("PRAGMA busy_timeout=30000")
-            cursor.close()
 
-        @event.listens_for(engine, "begin")
-        def begin(connection: Connection) -> None:
-            connection.exec_driver_sql("BEGIN IMMEDIATE")
+    @event.listens_for(engine, "begin")
+    def begin(connection: Connection) -> None:
+        connection.exec_driver_sql("BEGIN IMMEDIATE")
 
 
 def prepare_write(session: Session) -> None:

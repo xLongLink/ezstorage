@@ -11,7 +11,7 @@ keeps those books.
 - DO use typed inputs, immutable results, and actionable errors.
 - DO share one posting path for simple transfers and compound journals.
 - DO expose the synchronous API through `ezstorage` and host sessions through `ezstorage.asyncio`.
-- DO keep calculation, persistence, and terminal rendering independent.
+- DO keep calculation and persistence independent.
 - DON'T build abstractions for hypothetical extensions.
 - DON'T put industry workflows or a LongLink dependency in the engine.
 
@@ -58,7 +58,7 @@ and [TigerBeetle](https://github.com/tigerbeetle/tigerbeetle) for transaction gu
 
 ## Presentation and documentation
 
-- DO isolate Rich imports in the console module and support plain terminals.
+- DO use Python's `print()` with standard dataclass and Pydantic representations in examples.
 - DO organize documentation around generic engine concepts, not an industry chart or curriculum.
 - DO use synchronous examples for standalone scripts and separate async examples for host-owned sessions.
 - DO show relevant imports and expected results alongside runnable Python examples.

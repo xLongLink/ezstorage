@@ -1,11 +1,13 @@
 from typing import cast
 from decimal import Decimal, InvalidOperation
 
+DecimalInput = Decimal | str | int
+
 MAX_UNITS = 9_000_000_000_000_000_000
 _MAX_TOTAL_DIGITS = 64
 
 
-def decimal(value: Decimal | str | int) -> Decimal:
+def decimal(value: DecimalInput) -> Decimal:
     """Parse an exact numeric input.
 
     Returns:
@@ -15,12 +17,12 @@ def decimal(value: Decimal | str | int) -> Decimal:
         ValueError: Input is a float, boolean, malformed or non-finite value.
 
     """
-    if isinstance(value, bool) or not isinstance(value, Decimal | str | int):
+    if isinstance(value, bool) or not isinstance(value, DecimalInput):
         msg = "Use Decimal, a decimal string, or an integer, never float"
         # Pydantic wraps ValueError as ValidationError, but propagates TypeError.
         raise ValueError(msg)  # ruff: ignore[type-check-without-type-error]
     try:
-        amount = Decimal(value)
+        amount = value if isinstance(value, Decimal) else Decimal(value)
     except InvalidOperation as error:
         msg = "Invalid decimal amount"
         raise ValueError(msg) from error
@@ -30,7 +32,7 @@ def decimal(value: Decimal | str | int) -> Decimal:
     return amount
 
 
-def units(value: Decimal | str | int) -> int:
+def units(value: DecimalInput) -> int:
     """Convert a posting amount without rounding.
 
     Returns:
@@ -47,7 +49,7 @@ def _bounded(units: int) -> int:
     return units
 
 
-def total_units(value: Decimal | str | int) -> int:
+def total_units(value: DecimalInput) -> int:
     """Convert totals that may exceed a single posting's storage range.
 
     Returns:
@@ -63,7 +65,7 @@ def total_units(value: Decimal | str | int) -> int:
     sign, digits, exponent = amount.as_tuple()
     shift = cast("int", exponent) + 2
     if shift < 0:
-        if -shift >= len(digits) or any(digits[shift:]):
+        if any(digits[shift:]):
             msg = "Amount has fractional minor units"
             raise ValueError(msg)
         digits = digits[:shift]
@@ -72,6 +74,16 @@ def total_units(value: Decimal | str | int) -> int:
         msg = "Amount exceeds the supported range"
         raise ValueError(msg)
     return int(Decimal((sign, digits, shift)))
+
+
+def debit_credit(units: int) -> tuple[int, int]:
+    """Split a signed movement into its debit and credit sides.
+
+    Returns:
+        Nonnegative debit and credit amounts in minor units, in that order.
+
+    """
+    return max(units, 0), max(-units, 0)
 
 
 def amount(value: int) -> Decimal:

@@ -3,8 +3,11 @@ from decimal import Decimal
 from ezstorage import money, schemas
 from fractions import Fraction
 from dataclasses import dataclass
+from ezstorage.money import DecimalInput
 
-type DecimalInput = Decimal | str | int
+
+def _rate_fraction(rate: DecimalInput) -> Fraction:
+    return Fraction(money.decimal(rate))
 
 
 def _rounded_units(value: Fraction) -> int:
@@ -33,7 +36,7 @@ def calculate_tax(amount: DecimalInput, rate: DecimalInput, *, inclusive: bool =
 
     """
     units = money.units(amount)
-    fraction = Fraction(money.decimal(rate))
+    fraction = _rate_fraction(rate)
     if fraction < 0:
         msg = "Tax rate must be nonnegative"
         raise ValueError(msg)
@@ -84,7 +87,7 @@ def convert_currency(amount: DecimalInput, rate: DecimalInput) -> Decimal:
 
 
 def _convert(units: int, rate: DecimalInput) -> Decimal:
-    fraction = Fraction(money.decimal(rate))
+    fraction = _rate_fraction(rate)
     if fraction <= 0:
         msg = "Exchange rate must be positive"
         raise ValueError(msg)
