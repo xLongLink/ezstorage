@@ -68,7 +68,7 @@ async def backend(request: pytest.FixtureRequest, tmp_path: Path) -> AsyncIterat
     """
     async with AsyncExitStack() as stack:
         if request.param == "sqlite":
-            engine = database.create_engine(f"sqlite+aiosqlite:///{tmp_path / 'accounting.db'}")
+            engine = database.create_async_engine(f"sqlite+aiosqlite:///{tmp_path / 'accounting.db'}")
             stack.push_async_callback(engine.dispose)
         else:
             url = request.getfixturevalue("postgres_url")

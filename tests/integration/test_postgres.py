@@ -3,7 +3,7 @@ import asyncio
 from uuid import UUID, uuid4
 from tests import helpers, conftest
 from decimal import Decimal
-from ezstorage import models, schemas, exceptions
+from ezstorage import models, schemas
 from sqlalchemy import Uuid, Table, Column, Integer, MetaData, func, text, select
 from sqlalchemy.exc import IntegrityError, PendingRollbackError
 from ezstorage.asyncio import Accounting
@@ -64,7 +64,7 @@ async def test_concurrent_posting_and_idempotency(engine: AsyncEngine) -> None:
         assert trial[0].debit == trial[1].credit == Decimal("90.09")
         assert trial[0].credit == trial[1].debit == 0
         assert len(await accounting.journal()) == workers + 1
-        with pytest.raises(exceptions.IdempotencyError):
+        with pytest.raises(ValueError, match="Idempotency key"):
             await accounting.post(helpers.sale(accounts, "same").model_copy(update={"description": "Changed"}))
 
 
@@ -220,7 +220,7 @@ async def test_concurrent_conflicting_payloads_have_one_winner(engine: AsyncEngi
 
     results = await asyncio.wait_for(asyncio.gather(*(post(request) for request in requests), return_exceptions=True), timeout=20)
     entries = [result for result in results if isinstance(result, schemas.Entry)]
-    conflicts = [result for result in results if isinstance(result, exceptions.IdempotencyError)]
+    conflicts = [result for result in results if isinstance(result, ValueError) and "Idempotency key" in str(result)]
     assert len(entries) == 1
     assert len(conflicts) == 1
     winner = entries[0]

@@ -3,7 +3,6 @@ from decimal import Decimal
 from ezstorage import money, schemas
 from fractions import Fraction
 from dataclasses import dataclass
-from ezstorage.exceptions import AccountingError
 
 type DecimalInput = Decimal | str | int
 
@@ -30,14 +29,14 @@ def calculate_tax(amount: DecimalInput, rate: DecimalInput, *, inclusive: bool =
         Net, tax rounded half-up, and gross. Inclusive amounts specify gross.
 
     Raises:
-        AccountingError: The rate is negative or a monetary value is invalid.
+        ValueError: The rate is negative or a monetary value is invalid.
 
     """
     units = money.units(amount)
     fraction = Fraction(money.decimal(rate))
     if fraction < 0:
         msg = "Tax rate must be nonnegative"
-        raise AccountingError(msg)
+        raise ValueError(msg)
     if inclusive:
         tax = _rounded_units(units * fraction / (1 + fraction))
         net, gross = units - tax, units
@@ -54,16 +53,16 @@ def straight_line_depreciation(cost: DecimalInput, salvage: DecimalInput, period
         One charge per period, with the rounding remainder in the final period.
 
     Raises:
-        AccountingError: Periods are not positive or salvage falls outside zero to cost.
+        ValueError: Periods are not positive or salvage falls outside zero to cost.
 
     """
     cost_units, salvage_units = money.units(cost), money.units(salvage)
     if isinstance(periods, bool) or not isinstance(periods, int) or periods <= 0:
         msg = "Depreciation periods must be a positive integer"
-        raise AccountingError(msg)
+        raise ValueError(msg)
     if not 0 <= salvage_units <= cost_units:
         msg = "Depreciation requires 0 <= salvage <= cost"
-        raise AccountingError(msg)
+        raise ValueError(msg)
     remaining = cost_units - salvage_units
     regular = _rounded_units(Fraction(remaining, periods))
     schedule = []
@@ -88,7 +87,7 @@ def _convert(units: int, rate: DecimalInput) -> Decimal:
     fraction = Fraction(money.decimal(rate))
     if fraction <= 0:
         msg = "Exchange rate must be positive"
-        raise AccountingError(msg)
+        raise ValueError(msg)
     return money.posting_amount(_rounded_units(units * fraction))
 
 
@@ -99,12 +98,12 @@ def foreign_posting(*, account_id: UUID, foreign_amount: DecimalInput, currency:
         A posting retaining both the signed source and base amounts.
 
     Raises:
-        AccountingError: Either amount is zero or the conversion is invalid.
+        ValueError: Either amount is zero or the conversion is invalid.
 
     """
     units = money.units(foreign_amount)
     converted = _convert(units, rate)
     if not converted:
         msg = "Foreign posting requires nonzero foreign and base amounts"
-        raise AccountingError(msg)
+        raise ValueError(msg)
     return schemas.Posting(account_id=account_id, amount=converted, foreign_amount=money.amount(units), currency=currency)

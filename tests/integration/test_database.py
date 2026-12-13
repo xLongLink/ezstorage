@@ -3,7 +3,7 @@ from uuid import uuid4
 from tests import helpers
 from pathlib import Path
 from datetime import UTC
-from ezstorage import models, exceptions
+from ezstorage import models
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from ezstorage.asyncio import Accounting
@@ -40,7 +40,7 @@ async def test_unconfigured_sqlite_outer_rollback(tmp_path: Path) -> None:
             session.add(settings)
             await session.flush()
             accounting = Accounting(session, actor="test:accountant")
-            with pytest.raises(exceptions.AccountingError, match="foreign_keys"):
+            with pytest.raises(ValueError, match="foreign_keys"):
                 await accounting.initialize()
             assert await session.scalar(select(models.Settings.singleton)) == settings.singleton
     finally:

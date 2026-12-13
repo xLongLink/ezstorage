@@ -4,9 +4,10 @@ from uuid import uuid4
 from tests import helpers
 from decimal import Decimal, localcontext
 from datetime import date
-from ezstorage import models, reports, schemas, database, exceptions
+from ezstorage import models, reports, schemas, database
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.util import await_only
 from ezstorage.asyncio import Accounting
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
@@ -18,13 +19,13 @@ async def test_uninitialized_database_preserves_the_host_transaction(session: As
     accounts = {"Cash": uuid4(), "Sales": uuid4()}
     missing = Accounting(session, actor="test:accountant")
     for report in (missing.journal, missing.trial_balance):
-        with pytest.raises(exceptions.AccountingError, match="not initialized"):
+        with pytest.raises(ValueError, match="not initialized"):
             await report(END)
         assert session.in_transaction()
-    with pytest.raises(exceptions.AccountingError, match="not initialized"):
+    with pytest.raises(ValueError, match="not initialized"):
         await missing.create_account(code="Cash")
     assert session.in_transaction()
-    with pytest.raises(exceptions.AccountingError, match="not initialized"):
+    with pytest.raises(ValueError, match="not initialized"):
         await missing.post(helpers.sale(accounts))
     assert session.in_transaction()
     await missing.initialize()
@@ -86,10 +87,10 @@ async def test_reads_and_writes_require_a_host_transaction(engine: AsyncEngine) 
             accounting, accounts = await helpers.setup(session)
             original = await accounting.post(helpers.sale(accounts))
         for report in (accounting.journal, accounting.trial_balance):
-            with pytest.raises(exceptions.AccountingError, match="Begin a host transaction"):
+            with pytest.raises(ValueError, match="Begin a host transaction"):
                 await report(END)
             assert not session.in_transaction()
-        with pytest.raises(exceptions.AccountingError, match="Begin a host transaction"):
+        with pytest.raises(ValueError, match="Begin a host transaction"):
             await accounting.post(helpers.sale(accounts, key="outside"))
         assert not session.in_transaction()
         async with session.begin():
@@ -102,16 +103,18 @@ async def test_cancelled_post_rolls_back_its_flushed_header(session: AsyncSessio
     original = await accounting.post(helpers.sale(accounts))
     flushed = asyncio.Event()
     blocked = asyncio.Event()
-    flush = session.flush
+    flush = session.sync_session.flush
 
-    async def flush_then_wait() -> None:
-        await flush()
-        flushed.set()
-        await blocked.wait()
+    def flush_then_wait() -> None:
+        header = any(isinstance(record, models.Entry) and record.key == "cancelled" for record in session.new)
+        flush()
+        if header:
+            flushed.set()
+            await_only(blocked.wait())
 
     request = helpers.sale(accounts, key="cancelled")
     with monkeypatch.context() as patch:
-        patch.setattr(session, "flush", flush_then_wait)
+        patch.setattr(session.sync_session, "flush", flush_then_wait)
         task = asyncio.create_task(accounting.post(request))
         try:
             await asyncio.wait_for(flushed.wait(), timeout=5)
@@ -171,23 +174,23 @@ async def test_rejections_and_retries_preserve_the_transaction(session: AsyncSes
         {"postings": tuple(reversed(request.postings))},
         {"postings": helpers.sale(accounts, amount="24.68").postings},
     ):
-        with pytest.raises(exceptions.IdempotencyError):
+        with pytest.raises(ValueError, match="Idempotency key"):
             await accounting.post(request.model_copy(update=changes))
     other_actor = Accounting(session, actor="other")
-    with pytest.raises(exceptions.IdempotencyError):
+    with pytest.raises(ValueError, match="Idempotency key"):
         await other_actor.post(request)
     padded_actor = Accounting(session, actor=" other ")
     padded_request = request.model_copy(update={"key": "padded-actor"})
     padded_entry = await padded_actor.post(padded_request)
     assert padded_entry.actor == " other "
     assert await padded_actor.post(padded_request) == padded_entry
-    with pytest.raises(exceptions.IdempotencyError):
+    with pytest.raises(ValueError, match="Idempotency key"):
         await other_actor.post(padded_request)
     for amounts in (("1", "-2"), ("0", "0"), ("1.001", "-1.001")):
         postings = tuple(
             schemas.Posting(account_id=account_id, amount=amount) for account_id, amount in zip(accounts.values(), amounts, strict=True)
         )
-        with pytest.raises(exceptions.AccountingError):
+        with pytest.raises(ValueError, match=r"nonzero postings must sum exactly to zero|fractional minor units"):
             await accounting.post(request.model_copy(update={"key": "invalid", "postings": postings}))
     assert await accounting.post(request) == original
     assert {entry.id for entry in await accounting.journal(END)} == {original.id, padded_entry.id}
@@ -227,7 +230,7 @@ async def test_database_isolation(session: AsyncSession) -> None:
     accounting, accounts = await helpers.setup(session)
     original = await accounting.post(helpers.sale(accounts))
     before = await accounting.trial_balance(END)
-    engine = database.create_engine("sqlite+aiosqlite:///:memory:")
+    engine = database.create_async_engine("sqlite+aiosqlite:///:memory:")
     try:
         async with engine.begin() as connection:
             await connection.run_sync(models.Base.metadata.create_all)
@@ -236,7 +239,7 @@ async def test_database_isolation(session: AsyncSession) -> None:
             foreign_entry = await other.post(helpers.sale(foreign, amount="50"))
             foreign_trial = await other.trial_balance()
             shared_id = await other.create_account(account_id=accounts["Cash"], code="Bank")
-            with pytest.raises(exceptions.AccountingError, match="belong to this ledger"):
+            with pytest.raises(ValueError, match="belong to this ledger"):
                 await accounting.transfer(
                     debit=shared_id,
                     credit=before[1].account,
@@ -246,9 +249,9 @@ async def test_database_isolation(session: AsyncSession) -> None:
                     description=original.description,
                 )
             await other.close_period(original.date, original.date)
-            with pytest.raises(exceptions.AccountingError, match="belong to this ledger"):
+            with pytest.raises(ValueError, match="belong to this ledger"):
                 await other.balance(before[0].account)
-            with pytest.raises(exceptions.AccountingError, match="not found"):
+            with pytest.raises(ValueError, match="not found"):
                 await other.reverse(original.id, date=original.date, key="undo", description="Wrong database")
             assert foreign_trial[0].net == Decimal("50.00")
             assert await other.journal() == (foreign_entry,)
@@ -262,7 +265,7 @@ async def test_database_isolation(session: AsyncSession) -> None:
         await accounting.create_account(code="Duplicate", account_id=accounts["Cash"])
     request = helpers.sale(accounts, key="invalid")
     for account_id in (foreign["Sales"], uuid4()):
-        with pytest.raises(exceptions.AccountingError, match="belong to this ledger"):
+        with pytest.raises(ValueError, match="belong to this ledger"):
             await accounting.post(
                 request.model_copy(update={"postings": (request.postings[0], schemas.Posting(account_id=account_id, amount="-10.01"))}),
             )

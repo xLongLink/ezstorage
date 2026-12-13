@@ -15,7 +15,6 @@ dependencies = [
     "pydantic>=2.12,<3",
     "asyncpg>=0.31,<1",
     "aiosqlite>=0.22,<1",
-    "asyncer>=0.0.20,<1",
     "rich>=14,<16",
 ]
 classifiers = [

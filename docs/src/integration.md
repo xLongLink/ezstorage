@@ -1,73 +1,137 @@
+<SectionIntro>
+
 # Host integration
 
-A **host** is the application that calls EZstorages. It decides which events have accounting consequences. For example, taking a restaurant order and collecting payment are different events. The restaurant decides when to recognize revenue.
+Save business records and journal entries together in a transaction your application controls.
+
+</SectionIntro>
+
+A **host** is the application that calls EZstorages. It defines the accounting entity, authorizes operations, selects a database and maps business events to postings. The engine validates and records those postings; it does not interpret an order, lease or project milestone.
 
 <Flow :steps="[['Host event', 'Payment', 'bill'], ['Host mapping', 'Postings', 'file'], ['Engine', 'Journal', 'book']]" />
 
-## Set up the books
+Read [books and accounts](./books) for the storage boundary and [balanced postings](./postings) for the journal format.
 
-1. Decide what keeps independent books. Provision one database per accounting entity. A database can also hold that entity’s business tables.
-2. Create the [accounting tables](./api#database-setup) through the host’s schema setup or migrations. Initialize once with the chosen base currency.
-3. Create the accounts the host needs. Choose codes for lookup and kinds for reporting. Save their IDs or read `chart()` to resolve codes.
+## Own the transaction
 
-For each request, authorize the operation and select the corresponding database. Supply an actor for the audit trail and a stable key for each journal entry. A key such as `payment:87` identifies the event across retries. The host must also protect its own business records against duplicate requests.
+Use `ezstorage.asyncio.Accounting(session, actor=...)` with a SQLAlchemy or SQLModel `AsyncSession`. The host starts the transaction and commits or rolls it back. EZstorages does not close the session.
 
-## Compound entries
+A **session** tracks database work. A **transaction** groups changes that must succeed or fail together. If a business record and its journal share a database, save both in the same transaction. For a synchronous host, bind `ezstorage.Accounting` to its SQLAlchemy `Session` instead.
 
-Suppose a restaurant receives EUR 120 for meals on 1 January 2026. Assume payment and revenue recognition coincide and the price includes 20% tax. Net revenue is `120 ÷ 1.20 = 100` and tax owed is `120 − 100 = 20`. A **compound entry** records all three postings together.
+The complete example below is an async host, not a second required setup for the learning path. It uses memory, so it does not touch `books.db`. Its receipt means the same thing as the [first-entry example](./api#synchronous-script): EUR 75 cash received against EUR 75 owed back.
 
-<Equation :terms="[['Till', '+120'], ['Meals', '−100'], ['Tax owed', '−20'], ['Sum', '0']]" operators="++=" />
+<CodeExample>
 
-This standalone example uses [the synchronous API](./api#synchronous-script). The host selects the rate and accounts. `calculate_tax()` performs the arithmetic. `post()` checks and saves the entry.
+<<< @/../examples/deposit.py
 
-```python
-from datetime import date
-from ezstorage import Accounting, calculations, reports, run, schemas
-
-
-def receipt(books: Accounting) -> None:
-    books.initialize(currency="EUR")
-    till = books.create_account(code="till", kind="cash")
-    meals = books.create_account(code="meals", kind="income")
-    tax = books.create_account(code="tax-due", kind="liability")
-
-    split = calculations.calculate_tax("120.00", "0.20", inclusive=True)
-    journal = schemas.Journal(
-        date=date(2026, 1, 1),
-        key="payment:87",
-        description="Meal payment",
-        postings=(
-            schemas.Posting(account_id=till.id, amount=split.gross),
-            schemas.Posting(account_id=meals.id, amount=split.net.copy_negate()),
-            schemas.Posting(account_id=tax.id, amount=split.tax.copy_negate()),
-        ),
-    )
-    books.post(journal)
-    income = reports.income_statement(books.trial_balance())
-    print(books.balance(till), income.total_income)
-
-
-run("sqlite+aiosqlite:///:memory:", receipt, actor="checkout:7", create_tables=True)
-```
+<template #console>
 
 ```text
-120.00 100.00
+Bank balance: 75.00 EUR
 ```
 
-Only EUR 100 is income. The remaining EUR 20 is a liability. If no tax is due, omit the zero posting and use `transfer()` for the two remaining accounts.
+</template>
+</CodeExample>
+
+The host creates the schema and initializes the books once. Inside `session.begin()`, it binds the actor and posts the entry. A successful exit commits; an escaping exception rolls back. The balance is printed only after commit.
+
+For normal requests, reuse the configured engine and initialized database. Do not create tables, initialize settings or recreate accounts on each request. Concurrent tasks can share an engine but need separate sessions.
+
+## Record business data atomically
+
+This example adds a host-owned event table. It shows where business persistence belongs without requiring a restaurant, company or project model. The event ID determines the journal key.
+
+<CodeExample>
+
+```python
+import asyncio
+from datetime import date
+from ezstorage import models
+from ezstorage.asyncio import Accounting, database
+from sqlalchemy import Column, MetaData, String, Table, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+
+async def main() -> None:
+    host_metadata = MetaData()
+    events = Table(
+        "host_events",
+        host_metadata,
+        Column("id", String, primary_key=True),
+    )
+    engine = database.create_async_engine("sqlite+aiosqlite:///:memory:")
+    try:
+        async with engine.begin() as connection:
+            await connection.run_sync(host_metadata.create_all)
+            await connection.run_sync(models.Base.metadata.create_all)
+
+        async with AsyncSession(engine) as session, session.begin():
+            books = Accounting(session, actor="service:payments")
+            await books.initialize(currency="EUR")
+            await books.create_account(code="bank", kind="cash")
+            await books.create_account(code="deposits", kind="liability")
+
+        async def record(event_id: str, *, fail: bool = False) -> None:
+            async with AsyncSession(engine) as session, session.begin():
+                await session.execute(events.insert().values(id=event_id))
+                books = Accounting(session, actor="service:payments")
+                accounts = {account.code: account for account in await books.chart()}
+                await books.transfer(
+                    debit=accounts["bank"],
+                    credit=accounts["deposits"],
+                    amount="75.00",
+                    date=date(2026, 1, 1),
+                    key=f"receipt:{event_id}",
+                    description="Refundable deposit",
+                )
+                if fail:
+                    raise RuntimeError("Host operation failed")
+
+        try:
+            await record("failed", fail=True)
+        except RuntimeError:
+            print("Host transaction rolled back")
+        await record("accepted")
+
+        async with AsyncSession(engine) as session, session.begin():
+            books = Accounting(session, actor="service:payments")
+            event_ids = await session.scalars(select(events.c.id))
+            print(*event_ids)
+            print(len(await books.journal()))
+    finally:
+        await engine.dispose()
+
+
+asyncio.run(main())
+```
+
+<template #console>
+
+```text
+Host transaction rolled back
+accepted
+1
+```
+
+</template>
+</CodeExample>
+
+Neither the failed event nor its journal survives. The accepted event and its journal commit together. Host event retries need their own duplicate handling: journal idempotency does not make the host table insert idempotent.
 
 ## LongLink Solutions
 
-Use the [async API](./api#async-application) when the business record and journal must commit together. The following boundaries also apply to other SQLAlchemy and SQLModel hosts.
+The same ownership rules apply to LongLink:
 
-- **Session.** LongLink supplies `context.database`, a request-scoped SQLModel `AsyncSession`. Use it only when it connects to the authorized entity’s database. A separate database cannot participate in the same local transaction.
-- **Actor.** After authorization, bind `Accounting(context.database, actor=str(context.user.id))` from `ezstorage.asyncio` for a signed-in user. `context.user` may be absent. In that case the Solution must authorize a service identity or reject the operation.
-- **Transaction.** A user lookup can already have started a transaction. Join it rather than calling `begin()` again. If none exists, the host starts one. Save the business record and call `await books.post(journal)` in that transaction. The host commits both or rolls both back on failure. Request cleanup closes the session; it does not commit changes.
-- **Schema.** The SDK uses `SQLModel.metadata` for migrations and test setup. Include `ezstorage.models.Base.metadata` alongside it in Alembic’s `target_metadata` and create both sets of tables in test setup. Review and apply revisions through the host.
-- **SQLite.** Enable `PRAGMA foreign_keys=ON` on each connection before any writes. Once a write transaction is active, SQLite cannot enable it for that transaction. The engine rejects accounting writes in that state.
+- **Session:** `context.database` is a request-scoped SQLModel `AsyncSession`. Use it only when it points to the authorized entity’s database.
+- **Actor:** after authorization, use the signed-in user’s ID as the actor. `context.user` can be absent; authorize a service identity or reject the operation in that case.
+- **Active transaction:** the SDK’s user lookup may already have started one. Join that transaction instead of calling `begin()` again. The host explicitly commits on success or rolls back on failure. Request cleanup closes the session; it does not commit.
+- **Database boundary:** a local transaction cannot commit changes across independently provisioned databases. The host chooses the correct database before accounting begins.
 
-## Migrating Python callers
+## Schema and connection setup
 
-The distribution is `ezstorages`. Import Python modules from `ezstorage`. Async callers previously importing `Accounting` from `ezstorages` must use `ezstorage.asyncio.Accounting`. Pass account fields directly to `create_account()` instead of passing an `AccountConfig`. Use `account_id=` to retain a host-supplied UUID.
+The SDK uses `SQLModel.metadata` for its migrations and test schema. Include `ezstorage.models.Base.metadata` alongside it in Alembic’s `target_metadata`. Create both sets of tables in test setup. The host owns revisions and deployment; `create_all()` does not upgrade existing tables.
 
-Replace `taxable_journal()` with the host mapping above. These Python changes do not alter the single-ledger tables.
+For SQLite, enable `PRAGMA foreign_keys=ON` on every connection before writes begin. The [library engine helper](./api#database-setup) configures this. A host engine must configure it too: SQLite cannot enable foreign keys after a write transaction starts, and accounting rejects writes in that state.
+
+PostgreSQL uses the same session API. The core locks the settings row to serialize accounting operations. See [database setup](./api#database-setup) for connection URLs.
+

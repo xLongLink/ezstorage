@@ -1,10 +1,9 @@
 import pytest
-import ezstorage.asyncio
 from decimal import Decimal
 from pathlib import Path
 from datetime import date
-from ezstorage import Accounting, run, models, schemas, exceptions
-from sqlalchemy.ext.asyncio import AsyncSession
+from ezstorage import Accounting, models, schemas, database
+from sqlalchemy.orm import Session
 
 
 def _deposit(books: Accounting) -> schemas.Entry:
@@ -24,25 +23,45 @@ def _deposit(books: Accounting) -> schemas.Entry:
 
 
 def test_sync_transaction_boundaries(tmp_path: Path) -> None:
-    """Persist a successful callback and discard all changes from a failed one."""
-    url = f"sqlite+aiosqlite:///{tmp_path / 'books.db'}"
-    entry = run(url, _deposit, actor="owner", create_tables=True)
+    """Persist successful host transactions and discard failed ones."""
+    engine = database.create_engine(f"sqlite:///{tmp_path / 'books.db'}")
+    try:
+        models.Base.metadata.create_all(engine)
+        with Session(engine) as session, session.begin():
+            books = Accounting(session, actor="owner")
+            entry = _deposit(books)
 
-    def correct(books: Accounting) -> None:
-        books.reverse(entry.id, date=entry.date, key="correction", description="Duplicate deposit")
-        assert all(balance.net == 0 for balance in books.trial_balance())
-        books.close_period(date(2026, 2, 1), entry.date)
+        def correct(books: Accounting) -> None:
+            books.reverse(entry.id, date=entry.date, key="correction", description="Duplicate deposit")
+            assert all(balance.net == 0 for balance in books.trial_balance())
+            books.close_period(date(2026, 2, 1), entry.date)
 
-    with pytest.raises(exceptions.AccountingError):
-        run(url, correct, actor="owner")
-    assert run(url, lambda books: books.journal(), actor="owner") == (entry,)
+        with pytest.raises(ValueError, match="Period start must not exceed end"), Session(engine) as session, session.begin():
+            correct(Accounting(session, actor="owner"))
+
+        with Session(engine) as session, session.begin():
+            books = Accounting(session, actor="owner")
+            assert books.journal() == (entry,)
+    finally:
+        engine.dispose()
 
 
-async def test_sync_callback_shares_host_transaction(session: AsyncSession) -> None:
-    """Read blocking writes asynchronously and roll them back from the host."""
-    accounting = ezstorage.asyncio.Accounting(session, actor="owner")
-    async with session.begin_nested() as savepoint:
-        entry = await ezstorage.asyncio.apply(accounting, _deposit)
-        assert await accounting.journal() == (entry,)
-        await savepoint.rollback()
-    assert await session.get(models.Settings, 1) is None
+def test_sync_shares_host_transaction() -> None:
+    """Leave a caller's session and outer transaction usable after a savepoint rollback."""
+    engine = database.create_engine("sqlite:///:memory:")
+    try:
+        models.Base.metadata.create_all(engine)
+        with Session(engine) as session, session.begin():
+            books = Accounting(session, actor="owner")
+            with session.begin_nested() as savepoint:
+                entry = _deposit(books)
+                assert books.journal() == (entry,)
+                savepoint.rollback()
+            assert session.in_transaction()
+            assert session.get(models.Settings, 1) is None
+            _deposit(books)
+        with Session(engine) as session, session.begin():
+            books = Accounting(session, actor="owner")
+            assert len(books.journal()) == 1
+    finally:
+        engine.dispose()

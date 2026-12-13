@@ -3,7 +3,6 @@ from uuid import UUID
 from decimal import Decimal, localcontext
 from datetime import UTC, date, datetime
 from ezstorage import reports, schemas
-from ezstorage.exceptions import AccountingError
 
 SOURCE_ID = UUID(int=1)
 PERIOD = schemas.ReportFilter(start=date(2026, 1, 1), end=date(2026, 1, 31))
@@ -255,9 +254,9 @@ def test_reports_reject_mixed_ledgers_duplicates_unknown_accounts_and_inexact_mo
         reports.budget_vs_actual((balance(cash, "0"),), (reports.Budget(account_id=cash.id, amount=1),) * 2)
     with pytest.raises(ValueError, match="unknown account"):
         reports.budget_vs_actual((balance(cash, "0"),), (reports.Budget(account_id=income.id, amount=1),))
-    with pytest.raises(AccountingError, match="fractional"):
+    with pytest.raises(ValueError, match="fractional"):
         reports.income_statement((balance(income, "-0.001"),))
-    with pytest.raises(AccountingError, match="never float"):
+    with pytest.raises(ValueError, match="never float"):
         reports.bank_reconciliation((), cash, (), opening_balance=0.1)  # ty: ignore[invalid-argument-type]
 
 

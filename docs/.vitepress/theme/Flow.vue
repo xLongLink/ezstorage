@@ -25,6 +25,6 @@ const { steps, operators = '' } = defineProps<{ steps: Step[]; operators?: strin
 </template>
 
 <style scoped>
-.flow { text-anchor: middle; max-width: 520px }
-.flow.pair { max-width: 360px }
+.flow { text-anchor: middle; max-width: 640px }
+.flow.pair { max-width: 440px }
 </style>

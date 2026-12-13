@@ -2,7 +2,7 @@ import pytest
 from uuid import uuid4
 from decimal import Decimal
 from datetime import date
-from ezstorage import console, reports, schemas, exceptions, calculations
+from ezstorage import console, reports, schemas, calculations
 from ezstorage.asyncio import Accounting
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -62,15 +62,15 @@ async def test_close_retry_and_correct(session: AsyncSession) -> None:
     close = await books.close_period(JAN, date(2026, 1, 31))
     assert await books.closed_periods() == (close,)
     assert await books.close_period(close.start, close.end) == close
-    with pytest.raises(exceptions.AccountingError, match="overlap"):
+    with pytest.raises(ValueError, match="overlap"):
         await books.close_period(close.end, FEB)
     assert await books.transfer(date=JAN, key="rent", debit=rent, credit=bank, amount="150.01", description="January rent") == original
-    with pytest.raises(exceptions.AccountingError, match="closed"):
+    with pytest.raises(ValueError, match="closed"):
         await books.reverse(original.id, date=close.end, key="undo", description="Duplicate invoice")
     reversal = await books.reverse(original.id, date=FEB, key="undo", description="Duplicate invoice")
     assert reversal.reversal_of == original.id
     assert await books.reverse(original.id, date=FEB, key="undo", description="Duplicate invoice") == reversal
-    with pytest.raises(exceptions.AccountingError, match="already reversed"):
+    with pytest.raises(ValueError, match="already reversed"):
         await books.reverse(original.id, date=FEB, key="again", description="Duplicate invoice")
     assert await books.journal() == (original, reversal)
     assert await books.balance(bank, schemas.ReportFilter(end=close.end)) == Decimal("-150.01")
@@ -101,7 +101,7 @@ async def test_foreign_cost_centers(session: AsyncSession) -> None:
     assert await books.balance(expense, selection) == Decimal(90)
     assert await books.balance(expense) == Decimal(135)
     assert await books.balance(bank, selection) == 0
-    with pytest.raises(exceptions.AccountingError, match="not found"):
+    with pytest.raises(ValueError, match="not found"):
         await books.reverse(uuid4(), date=FEB, key="undo", description="Unknown entry")
     await books.reverse(entry.id, date=FEB, key="undo", description="Returned")
     assert (await books.journal())[1].postings[0].foreign_amount == Decimal(-100)
@@ -114,9 +114,9 @@ async def test_invalid_transfers(session: AsyncSession) -> None:
     await books.initialize(currency="CHF")
     cash = await books.create_account(code="1000")
     rent = await books.create_account(code="6000")
-    with pytest.raises(exceptions.AccountingError, match="positive"):
+    with pytest.raises(ValueError, match="positive"):
         await books.transfer(date=JAN, key="rent", debit=rent, credit=cash, amount="-20", description="Rent")
-    with pytest.raises(exceptions.AccountingError, match="distinct ledger currency"):
+    with pytest.raises(ValueError, match="distinct ledger currency"):
         await books.post(
             schemas.Journal(
                 date=JAN,

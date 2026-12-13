@@ -14,9 +14,9 @@ Requires Python 3.12+.
 python -m pip install "ezstorages>=0.1.1"
 ```
 
+[Books and accounts](docs/src/books.md) ·
 [First entry](docs/src/api.md#synchronous-script) ·
-[Host integration](docs/src/integration.md) ·
-[Optional Swiss SME lessons](docs/src/swiss.md)
+[Host integration](docs/src/integration.md)
 
 ## Using EZstorages
 
@@ -25,11 +25,12 @@ events to postings. EZstorages checks and records balanced entries, preserves
 history, handles retries and period locks, and calculates reports.
 
 For a [synchronous script](docs/src/api.md#synchronous-script), use
-`from ezstorage import Accounting, run`. Pass a regular function to
-`run(url, operation, actor="owner")` and call methods without `await`.
+`from ezstorage import Accounting, database`. Bind `Accounting(session, actor="owner")`
+to a SQLAlchemy `Session` and call methods without `await`.
 
 For an [async session](docs/src/api.md#async-application), use `from ezstorage.asyncio import Accounting, database`.
-Bind `Accounting(session, actor="owner")` to the authorized database.
+Bind `Accounting(session, actor="owner")` to an `AsyncSession` for the authorized database.
+In both APIs, the host creates the schema and owns transactions and session cleanup.
 Call `initialize(currency="EUR")` once per new database to start with an empty chart. Reopen the same
 database to continue working with its accounts and entries.
 
@@ -42,10 +43,9 @@ See [database setup](docs/src/api.md#database-setup) for connections and migrati
 
 ## Errors
 
-Catch `exceptions.AccountingError` for invalid accounting input or state.
-`exceptions.IdempotencyError` distinguishes conflicting retries and derives from
-`AccountingError`.
-Schema failures raise `ValidationError`. Database errors pass through unchanged.
+Invalid accounting input, state and conflicting retries raise Python's
+`ValueError`. Schema failures raise Pydantic's `ValidationError`.
+Database errors pass through unchanged.
 
 Cancellation during a database query can invalidate the connection. Roll back
 the entire transaction before retrying. Retry the complete operation with

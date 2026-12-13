@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 async def main() -> None:
     """Record a refundable deposit in a host-owned transaction."""
-    engine = database.create_engine("sqlite+aiosqlite:///:memory:")
+    engine = database.create_async_engine("sqlite+aiosqlite:///:memory:")
     try:
         async with engine.begin() as connection:
             await connection.run_sync(models.Base.metadata.create_all)

@@ -2,7 +2,6 @@ import pytest
 from uuid import uuid4
 from decimal import Decimal, localcontext
 from ezstorage import money, calculations
-from ezstorage.exceptions import AccountingError
 
 
 @pytest.mark.parametrize(
@@ -59,7 +58,7 @@ def test_foreign_posting_keeps_original_and_base_signed_amounts() -> None:
 @pytest.mark.parametrize("rate", [0, "-1", "NaN", True, 1.2])
 def test_currency_conversion_rejects_invalid_rates(rate: object) -> None:
     """Reject absent-value, negative, nonfinite, and inexact exchange-rate inputs."""
-    with pytest.raises(AccountingError):
+    with pytest.raises(ValueError, match=r"Exchange rate must be positive|Amount must be finite|never float"):
         calculations.convert_currency("100", rate)
 
 
@@ -69,24 +68,24 @@ def test_currency_conversion_rejects_invalid_rates(rate: object) -> None:
 )
 def test_depreciation_rejects_invalid_asset_parameters(cost: str, salvage: str, periods: int) -> None:
     """Reject schedules that would increase an asset or have no valid useful life."""
-    with pytest.raises(AccountingError):
+    with pytest.raises(ValueError, match="Depreciation"):
         calculations.straight_line_depreciation(cost, salvage, periods)
 
 
 def test_calculations_reject_fractional_cents_and_overflow() -> None:
     """Do not silently round input money or allow generated amounts beyond ledger limits."""
-    with pytest.raises(AccountingError):
+    with pytest.raises(ValueError, match="fractional minor units"):
         calculations.calculate_tax("1.001", "0.2")
-    with pytest.raises(AccountingError):
+    with pytest.raises(ValueError, match="Tax rate must be nonnegative"):
         calculations.calculate_tax("1", "-0.2")
-    with pytest.raises(AccountingError):
+    with pytest.raises(ValueError, match="supported range"):
         calculations.convert_currency("90000000000000000", "2")
-    with pytest.raises(AccountingError):
+    with pytest.raises(ValueError, match="supported range"):
         calculations.calculate_tax("90000000000000000", "0.2")
 
 
 @pytest.mark.parametrize(("amount", "rate"), [("0", "1"), ("0.01", "0.01")])
 def test_foreign_posting_rejects_zero_base_or_foreign_amount(amount: str, rate: str) -> None:
     """Do not produce foreign journal lines that the ledger cannot post."""
-    with pytest.raises(AccountingError):
+    with pytest.raises(ValueError, match="nonzero foreign and base amounts"):
         calculations.foreign_posting(account_id=uuid4(), foreign_amount=amount, currency="EUR", rate=rate)

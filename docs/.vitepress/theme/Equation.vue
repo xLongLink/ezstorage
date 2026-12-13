@@ -19,7 +19,7 @@ defineProps<{ terms: [label: string, amount: string][]; operators: string }>();
     display: flex;
     align-items: center;
     gap: clamp(4px, 1vw, 12px);
-    max-width: 560px;
+    max-width: 640px;
     margin: 20px auto;
     text-align: center;
     font-size: 18px;

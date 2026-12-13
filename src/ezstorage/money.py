@@ -1,6 +1,5 @@
 from typing import cast
 from decimal import Decimal, InvalidOperation
-from ezstorage.exceptions import AccountingError
 
 MAX_UNITS = 9_000_000_000_000_000_000
 _MAX_TOTAL_DIGITS = 64
@@ -13,20 +12,21 @@ def decimal(value: Decimal | str | int) -> Decimal:
         A finite decimal without rounding.
 
     Raises:
-        AccountingError: Input is a float, boolean, malformed or non-finite value.
+        ValueError: Input is a float, boolean, malformed or non-finite value.
 
     """
     if isinstance(value, bool) or not isinstance(value, Decimal | str | int):
         msg = "Use Decimal, a decimal string, or an integer, never float"
-        raise AccountingError(msg)
+        # Pydantic wraps ValueError as ValidationError, but propagates TypeError.
+        raise ValueError(msg)  # ruff: ignore[type-check-without-type-error]
     try:
         amount = Decimal(value)
     except InvalidOperation as error:
         msg = "Invalid decimal amount"
-        raise AccountingError(msg) from error
+        raise ValueError(msg) from error
     if not amount.is_finite():
         msg = "Amount must be finite"
-        raise AccountingError(msg)
+        raise ValueError(msg)
     return amount
 
 
@@ -43,7 +43,7 @@ def units(value: Decimal | str | int) -> int:
 def _bounded(units: int) -> int:
     if abs(units) > MAX_UNITS:
         msg = "Amount exceeds the supported range"
-        raise AccountingError(msg)
+        raise ValueError(msg)
     return units
 
 
@@ -54,7 +54,7 @@ def total_units(value: Decimal | str | int) -> int:
         The exact number of minor units.
 
     Raises:
-        AccountingError: The amount is invalid, contains fractional units or exceeds the digit limit.
+        ValueError: The amount is invalid, contains fractional units or exceeds the digit limit.
 
     """
     amount = decimal(value)
@@ -65,12 +65,12 @@ def total_units(value: Decimal | str | int) -> int:
     if shift < 0:
         if -shift >= len(digits) or any(digits[shift:]):
             msg = "Amount has fractional minor units"
-            raise AccountingError(msg)
+            raise ValueError(msg)
         digits = digits[:shift]
         shift = 0
     if len(digits) + shift > _MAX_TOTAL_DIGITS:
         msg = "Amount exceeds the supported range"
-        raise AccountingError(msg)
+        raise ValueError(msg)
     return int(Decimal((sign, digits, shift)))
 
 
