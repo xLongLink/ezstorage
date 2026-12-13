@@ -1,8 +1,8 @@
 from uuid import UUID
 from decimal import Decimal
 from datetime import date
-from ezstorage import schemas
-from ezstorage.asyncio import Accounting
+from ezstorages import schemas
+from ezstorages.asyncio import Accounting
 from sqlalchemy.ext.asyncio import AsyncSession
 
 

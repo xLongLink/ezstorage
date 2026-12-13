@@ -35,15 +35,16 @@ dev = [
   "pytest>=9,<10",
   "pytest-asyncio>=1.3,<2",
   "ruff>=0.14,<1",
-  "sqlmodel>=0.0.45",
+    "sqlmodel>=0.0.45",
+    "testcontainers>=4.15,<5",
   "ty>=0.0.1",
 ]
 
 [tool.hatch.build.targets.sdist]
-include = ["/src/ezstorage", "/tests"]
+include = ["/src/ezstorages", "/tests"]
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/ezstorage"]
+packages = ["src/ezstorages"]
 
 # BEGIN openconfig:ruff
 [tool.ruff]

@@ -3,10 +3,10 @@ import asyncio
 from uuid import UUID, uuid4
 from tests import helpers, conftest
 from decimal import Decimal
-from ezstorage import models, schemas
+from ezstorages import models, schemas
 from sqlalchemy import Uuid, Table, Column, Integer, MetaData, func, text, select
 from sqlalchemy.exc import IntegrityError, PendingRollbackError
-from ezstorage.asyncio import Accounting
+from ezstorages.asyncio import Accounting
 from sqlmodel.ext.asyncio import session as sqlmodel
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine
 

@@ -1,8 +1,4 @@
-<ChapterIntro>
-
 # Books and accounts
-
-</ChapterIntro>
 
 An **accounting entity** is a company, project or other unit that keeps independent records. Its **ledger** is its set of books. Use one database per ledger.
 
@@ -33,14 +29,14 @@ On 1 January 2026 you receive a refundable EUR 75 deposit. Because you owe the m
 Install EZstorages with Python 3.12 or later:
 
 ```sh
-python -m pip install ezstorages
+pip install ezstorages
 ```
 
 Save this script as `deposit.py` in a directory without `books.db`. Run `python deposit.py` once.
 
 ```python
 from datetime import date
-from ezstorage import Accounting, database, models
+from ezstorages import Accounting, database, models
 from sqlalchemy.orm import Session
 
 

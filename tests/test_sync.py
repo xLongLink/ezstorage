@@ -2,7 +2,7 @@ import pytest
 from decimal import Decimal
 from pathlib import Path
 from datetime import date
-from ezstorage import Accounting, models, schemas, database
+from ezstorages import Accounting, models, schemas, database
 from sqlalchemy.orm import Session
 
 

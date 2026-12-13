@@ -3,10 +3,10 @@ from uuid import uuid4
 from tests import helpers
 from pathlib import Path
 from datetime import UTC
-from ezstorage import models
+from ezstorages import models
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
-from ezstorage.asyncio import Accounting
+from ezstorages.asyncio import Accounting
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine
 
 

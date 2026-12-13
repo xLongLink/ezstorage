@@ -2,7 +2,7 @@ import pytest
 from tests import helpers
 from decimal import Decimal, localcontext
 from datetime import date
-from ezstorage import money, schemas, calculations
+from ezstorages import money, schemas, calculations
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 

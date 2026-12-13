@@ -1,14 +1,23 @@
 <script setup lang="ts">
 import { ArrowDown, ArrowRight, BookOpen, Check, Database, FileText, Landmark, LockKeyhole, Receipt, RotateCcw } from '@lucide/vue';
 
-defineProps<{ kind: 'books' | 'amounts' | 'transfer' | 'postings' | 'reports' | 'history' | 'integration' }>();
+const captions = {
+    books: 'A EUR 75 deposit increases both cash and the amount owed to the depositor.',
+    amounts: 'EUR 75.25 equals 7,525 cents. EZstorages rejects fractions of a cent.',
+    transfer: 'On 2 January 2026, EUR 10 moves from Bank to Reserve without changing total cash.',
+    integration: 'The host maps a payment to postings. EZstorages records them as one journal entry.',
+    postings: 'The EUR 75 debit balances a EUR 60 refund and a EUR 15 fee.',
+    reports: 'Cash falls by EUR 60, leaving EUR 5 in Bank and EUR 10 in Reserve.',
+    history: 'A retry returns entry A. The February reversal offsets it without changing January’s records.'
+};
+
+defineProps<{ kind: keyof typeof captions }>();
 </script>
 
 <template>
-    <figure class="principle-visual">
-        <template v-if="kind === 'books'">
-            <figcaption>One database · one set of books</figcaption>
-            <div class="surface">
+    <Principle :caption="captions[kind]">
+        <template #visual>
+            <div v-if="kind === 'books'" class="surface">
                 <div class="card-heading"><span><Database :size="18" aria-hidden="true" /> books.db</span><span class="badge">EUR</span></div>
                 <div class="account-grid">
                     <div class="account"><span>Bank <small>cash</small></span><strong class="debit">+75.00</strong></div>
@@ -16,11 +25,8 @@ defineProps<{ kind: 'books' | 'amounts' | 'transfer' | 'postings' | 'reports' | 
                 </div>
                 <div class="footnote"><FileText :size="16" aria-hidden="true" /><span>One entry connects both accounts</span></div>
             </div>
-        </template>
 
-        <template v-else-if="kind === 'amounts'">
-            <figcaption>Exact input → integer minor units</figcaption>
-            <div class="surface">
+            <div v-else-if="kind === 'amounts'" class="surface">
                 <div class="conversion">
                     <div><span>EUR · decimal string</span><strong>"75.25"</strong></div>
                     <span class="scale">× 100 <ArrowRight :size="18" aria-hidden="true" /></span>
@@ -29,11 +35,8 @@ defineProps<{ kind: 'books' | 'amounts' | 'transfer' | 'postings' | 'reports' | 
                 <div class="validation"><Check :size="16" aria-hidden="true" /><span>No fractional minor units</span></div>
                 <div class="rejected"><code>"0.001"</code><span>Rejected, not rounded</span></div>
             </div>
-        </template>
 
-        <template v-else-if="kind === 'transfer'">
-            <figcaption>2 January 2026 · Cash transfer in EUR</figcaption>
-            <div class="surface flow">
+            <div v-else-if="kind === 'transfer'" class="surface flow">
                 <div class="account">
                     <Landmark :size="20" aria-hidden="true" />
                     <span>Bank <small>Credit</small></span>
@@ -46,11 +49,8 @@ defineProps<{ kind: 'books' | 'amounts' | 'transfer' | 'postings' | 'reports' | 
                     <strong class="debit">+10.00</strong>
                 </div>
             </div>
-        </template>
 
-        <template v-else-if="kind === 'integration'">
-            <figcaption>From payment to journal entry</figcaption>
-            <div class="surface flow">
+            <div v-else-if="kind === 'integration'" class="surface flow">
                 <div class="account">
                     <Receipt :size="20" aria-hidden="true" />
                     <span>Payment <small>Host event</small></span>
@@ -66,11 +66,8 @@ defineProps<{ kind: 'books' | 'amounts' | 'transfer' | 'postings' | 'reports' | 
                     <span>Journal entry <small>EZstorages</small></span>
                 </div>
             </div>
-        </template>
 
-        <template v-else-if="kind === 'postings'">
-            <figcaption>One journal · every side recorded</figcaption>
-            <div class="surface">
+            <div v-else-if="kind === 'postings'" class="surface">
                 <div class="card-heading"><span><FileText :size="18" aria-hidden="true" /> settlement:1</span><span class="badge">EUR</span></div>
                 <div class="posting"><span>Deposits <small>Debit</small></span><strong class="debit">+75.00</strong></div>
                 <div class="posting"><span>Bank <small>Credit</small></span><strong class="credit">−60.00</strong></div>
@@ -78,11 +75,8 @@ defineProps<{ kind: 'books' | 'amounts' | 'transfer' | 'postings' | 'reports' | 
                 <div class="balance-bars" aria-hidden="true"><div></div><div><span></span><span></span></div></div>
                 <div class="total"><span><Check :size="16" aria-hidden="true" /> Signed total</span><strong>0.00</strong></div>
             </div>
-        </template>
 
-        <template v-else-if="kind === 'reports'">
-            <figcaption>Opening + movement = closing</figcaption>
-            <div class="surface">
+            <div v-else-if="kind === 'reports'" class="surface">
                 <div class="card-heading"><span>2–3 January 2026</span><span class="badge">EUR</span></div>
                 <table class="report-grid">
                     <thead><tr><th scope="col">Cash</th><th scope="col">Opening</th><th scope="col">Movement</th><th scope="col">Closing</th></tr></thead>
@@ -94,11 +88,8 @@ defineProps<{ kind: 'books' | 'amounts' | 'transfer' | 'postings' | 'reports' | 
                 </table>
                 <div class="cash-result"><span>Closing cash</span><strong>15.00</strong><span>Bank + Reserve</span></div>
             </div>
-        </template>
 
-        <template v-else>
-            <figcaption>EUR · retry the entry, append the correction</figcaption>
-            <div class="history-grid">
+            <div v-else class="history-grid">
                 <div class="surface">
                     <div class="card-heading"><span><LockKeyhole :size="16" aria-hidden="true" /> January</span><span class="badge">Closed</span></div>
                     <span class="entry-label">Original entry A</span>
@@ -118,29 +109,13 @@ defineProps<{ kind: 'books' | 'amounts' | 'transfer' | 'postings' | 'reports' | 
                 </div>
             </div>
         </template>
-    </figure>
+    </Principle>
 </template>
 
 <style scoped>
-.principle-visual {
-    margin-block: 32px;
-    padding: clamp(16px, 4vw, 28px);
-    border-radius: 18px;
-    background: var(--engine-preview-background);
+.surface, .history-grid {
     font-size: 14px;
     line-height: 1.5;
-}
-figcaption {
-    width: fit-content;
-    max-width: 100%;
-    margin: 0 auto 20px;
-    padding: 6px 14px;
-    border-radius: 24px;
-    background: #162332b3;
-    color: white;
-    font-size: 13px;
-    text-align: center;
-    text-wrap: balance;
 }
 .surface {
     padding: clamp(16px, 3vw, 24px);

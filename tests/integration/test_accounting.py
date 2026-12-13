@@ -4,11 +4,11 @@ from uuid import uuid4
 from tests import helpers
 from decimal import Decimal, localcontext
 from datetime import date
-from ezstorage import models, reports, schemas, database
+from ezstorages import models, reports, schemas, database
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.util import await_only
-from ezstorage.asyncio import Accounting
+from ezstorages.asyncio import Accounting
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 END = schemas.ReportFilter(end=date(2026, 12, 31))

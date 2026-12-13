@@ -1,6 +1,6 @@
 from typing import Concatenate
-from ezstorage import engine, database
 from functools import wraps
+from ezstorages import engine, database
 from collections.abc import Callable, Awaitable
 from sqlalchemy.ext.asyncio import AsyncSession
 

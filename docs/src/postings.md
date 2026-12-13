@@ -1,8 +1,4 @@
-<ChapterIntro>
-
 # Balanced postings
-
-</ChapterIntro>
 
 A **posting** assigns a signed amount to one account. A **journal entry** groups the postings for one transaction with its date and purpose. In double-entry accounting, debits must equal credits. EZstorages checks that the signed [minor units](./amounts#major-and-minor-units) sum to zero in the base currency.
 
@@ -24,7 +20,7 @@ Run this script once beside `books.db`. It records both transactions.
 
 ```python
 from datetime import date
-from ezstorage import Accounting, database, schemas
+from ezstorages import Accounting, database, schemas
 from sqlalchemy.orm import Session
 
 

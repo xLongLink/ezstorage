@@ -4,7 +4,136 @@
     --engine-preview-background: radial-gradient(ellipse at top right, #bdf5e6, transparent 62%), linear-gradient(155deg, #6ecdc6, #135477);
 }
 .vp-doc p:not(.custom-block *) { color: var(--vp-c-text-2) }
-.section-intro { margin-bottom: 32px }
-.section-intro::after { content: ""; width: 48px; height: 1px; background: var(--vp-c-text-3) }
-.overview .install-command { width: min(100%, 320px) }
-.intro-copy p { font-size: clamp(17px, 2vw, 20px) }
+.overview .VPContent {
+    position: relative;
+    isolation: isolate;
+    overflow: clip;
+    background: radial-gradient(ellipse at 75% 30%, #13c8a323, transparent 50%),
+        radial-gradient(ellipse at 8% 80%, #0da79d18, transparent 45%);
+}
+.overview .VPNavBar.top { --vp-nav-bg-color: transparent }
+.overview .VPPage > div { position: static !important }
+.overview .vp-doc { padding-block: clamp(32px, 7vh, 84px) }
+.overview .intro { display: block; padding-block: clamp(12px, 5vh, 52px); margin-bottom: clamp(36px, 6vh, 72px) }
+.overview .intro h1 {
+    font-size: min(5.85vw, 72px);
+    letter-spacing: -.055em;
+    text-transform: none;
+}
+.overview .intro h1 span {
+    background: linear-gradient(110deg, var(--vp-c-brand-1), light-dark(#007b90, #75dcf4), var(--vp-c-brand-1));
+    background-size: 200% 100%;
+    background-clip: text;
+    color: transparent;
+}
+@media (prefers-reduced-motion: no-preference) {
+    .overview .intro h1 span { animation: engine-gradient 6s ease-in-out infinite alternate }
+}
+@keyframes engine-gradient { to { background-position: 100% 0 } }
+.overview .intro-copy p { margin-top: 16px; font-size: clamp(17px, 2vw, 20px); text-wrap: balance }
+.overview .install-command { position: relative; width: min(100%, 336px) }
+.install-command .prompt {
+    position: absolute;
+    inset: 18px auto auto 14px;
+    z-index: 2;
+    color: var(--vp-c-brand-1);
+}
+.install-command div.language-sh {
+    background: light-dark(#ffffffab, #0d1415);
+    border: 1px solid var(--vp-c-divider);
+    box-shadow: inset 0 1px #ffffff0a, 0 6px 20px #0029200a;
+}
+.overview .install-command .language-sh code { padding-left: 40px }
+.overview .install-command button.copy {
+    outline: none;
+    --vp-code-copy-code-bg: transparent;
+    --vp-code-copy-code-hover-bg: transparent;
+    --vp-code-copy-code-border-color: transparent;
+    --vp-code-copy-code-hover-border-color: transparent;
+}
+.overview .install-command button.copy:focus-visible { filter: drop-shadow(0 0 3px var(--vp-c-brand-1)) }
+.overview .install-command .language-sh > button.copy.copied::before { content: none }
+
+.ledger-background {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    z-index: -1;
+    pointer-events: none;
+    color: var(--vp-c-brand-1);
+    mask-image: radial-gradient(ellipse 30% 29% at 31% 30%, #0001, black);
+}
+.right-journal { transform: translateX(round(down, 100% - 202px, 96px)) }
+@media (max-width: 1560px) {
+    .ledger-background use[href="#journal"] { opacity: .12 }
+}
+.journal-entries { font: 13px var(--vp-font-family-mono); font-variant-numeric: tabular-nums }
+.signal { stroke-dasharray: 5 95; filter: drop-shadow(0 0 4px currentColor) }
+@media (prefers-reduced-motion: no-preference) {
+    .signal { animation: transmit 15s linear infinite }
+}
+@keyframes transmit { to { stroke-dashoffset: -100 } }
+
+.overview .core-links { gap: 20px }
+.overview .vp-doc .core-links a {
+    --accent: var(--vp-c-brand-1);
+    --tint: color-mix(in srgb, var(--accent) 10%, transparent);
+    position: relative;
+    border-color: light-dark(#15464022, #c4fff21c);
+    border-radius: 18px;
+    background: linear-gradient(145deg, #17cba50d, transparent 58%), light-dark(#ffffffed, #0c1011);
+    box-shadow: inset 0 1px #ffffff08, 0 6px 20px #00292008;
+    transition: border-color .2s, box-shadow .2s, transform .2s;
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+    .core-links a::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        border-radius: inherit;
+        pointer-events: none;
+        background: radial-gradient(220px circle at var(--spot, center), var(--tint), transparent);
+        opacity: 0;
+        transition: opacity .25s;
+    }
+    .core-links a:hover::before { opacity: 1 }
+}
+.overview .core-link-content { gap: 8px }
+.overview .core-link-content strong { gap: 16px; font-size: 18px; font-weight: 600; letter-spacing: -.025em }
+.overview .core-link-content svg {
+    width: 40px;
+    height: 40px;
+    padding: 9px;
+    border-radius: 11px;
+    color: var(--accent);
+    background: linear-gradient(140deg, var(--tint), transparent), var(--tint);
+    box-shadow: inset 0 0 0 1px var(--tint);
+}
+.card-arrow {
+    position: absolute;
+    top: 24px;
+    right: 24px;
+    color: var(--vp-c-text-3);
+    transition: color .2s, transform .2s;
+}
+.overview .vp-doc .core-links a:is(:hover, :focus-visible) {
+    border-color: color-mix(in srgb, var(--accent) 55%, var(--vp-c-divider));
+    box-shadow: 0 8px 28px var(--tint);
+    & .card-arrow { color: var(--accent) }
+    @media (prefers-reduced-motion: no-preference) {
+        transform: translateY(-3px);
+        & .card-arrow { transform: translate(2px, -2px) }
+    }
+}
+@media (max-width: 640px) {
+    .overview .intro h1 { font-size: min(10vw, 48px) }
+    .overview .intro { padding-block: 12px }
+    .overview .core-links { gap: 14px }
+    .ledger-background { opacity: .5 }
+    .ledger-background use[href="#journal"] { display: none }
+}
+@media (max-width: 350px) {
+    .install-command .prompt { display: none }
+    .overview .install-command .language-sh code { padding-inline: 12px 48px }
+}

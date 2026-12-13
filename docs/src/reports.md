@@ -1,8 +1,4 @@
-<ChapterIntro>
-
 # Balances and reports
-
-</ChapterIntro>
 
 Run both read-only scripts beside `books.db` after [balanced postings](./postings) and before [reversing the settlement](./history).
 
@@ -18,7 +14,7 @@ Set `start` and `end` for movement over an inclusive date range. Set only `end` 
 
 ```python
 from datetime import date
-from ezstorage import Accounting, database, reports, schemas
+from ezstorages import Accounting, database, reports, schemas
 from sqlalchemy.orm import Session
 
 
@@ -88,7 +84,7 @@ By default, income and expense counterparts are operating, assets investing, and
 
 ```python
 from datetime import date
-from ezstorage import Accounting, database, reports
+from ezstorages import Accounting, database, reports
 from sqlalchemy.orm import Session
 
 

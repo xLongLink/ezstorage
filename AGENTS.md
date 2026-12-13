@@ -10,7 +10,7 @@ keeps those books.
 - DO keep common operations easy to read at the call site.
 - DO use typed inputs, immutable results, and actionable errors.
 - DO share one posting path for simple transfers and compound journals.
-- DO expose the synchronous API through `ezstorage` and host sessions through `ezstorage.asyncio`.
+- DO expose the synchronous API through `ezstorages` and host sessions through `ezstorages.asyncio`.
 - DO keep calculation and persistence independent.
 - DON'T build abstractions for hypothetical extensions.
 - DON'T put industry workflows or a LongLink dependency in the engine.
@@ -84,6 +84,6 @@ and [TigerBeetle](https://github.com/tigerbeetle/tigerbeetle) for transaction gu
 ## Verification
 
 Run `uv sync --locked`, `uv run ruff format --check .`, `uv run ruff check .`,
-`uv run ty check`, `uv run python -m pytest`, and `uv build`. Set `DATABASE_URL`
-to a disposable PostgreSQL database for the full suite. Run `npm ci` and
+`uv run ty check`, `uv run python -m pytest`, and `uv build`. Start Docker
+for the PostgreSQL tests managed by Testcontainers. Run `npm ci` and
 `npm run build` from `docs/` for VitePress changes.

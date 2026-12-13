@@ -23,7 +23,7 @@ jobs:
           version: "0.13.4"
           python-version: "3.12"
       - run: test "$GITHUB_REF_NAME" = "v$(uv version --short)"
-      - run: touch src/ezstorage/py.typed
+      - run: touch src/ezstorages/py.typed
       - run: uv build
       - run: uv run --isolated --no-project --with dist/*.whl python docs/examples/deposit.py
       - run: uv publish --trusted-publishing always

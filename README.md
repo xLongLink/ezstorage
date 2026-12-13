@@ -1,59 +1,94 @@
-# EZstorages
+<div align="center">
 
-EZstorages is a double-entry accounting engine for Python. One database
-holds one set of books. A standalone application or LongLink Solution decides
-what it accounts for: a company, restaurant, building, project or another entity.
+<img src="https://raw.githubusercontent.com/xLongLink/ezstorage/main/docs/src/public/hero-mark.svg" alt="" width="120" />
+
+<h1>EZstorages</h1>
+
+<h3>Double-entry accounting for Python applications</h3>
+
+Record balanced entries and generate reports in SQLite or PostgreSQL.<br />
+Use a synchronous script or your application's existing async session.
+
+[![Validation](https://github.com/xLongLink/ezstorage/actions/workflows/validation.yml/badge.svg)](https://github.com/xLongLink/ezstorage/actions/workflows/validation.yml)
+[![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](https://github.com/xLongLink/ezstorage/blob/main/LICENSE)
+[![Python versions](https://img.shields.io/pypi/pyversions/ezstorages)](https://pypi.org/project/ezstorages/)
+[![PyPI version](https://img.shields.io/pypi/v/ezstorages)](https://pypi.org/project/ezstorages/)
 
 [Documentation](https://xlonglink.github.io/ezstorage/)
 
+</div>
+
+<br />
+
+## What it does
+
+- 📒 **Accounts**: Define your own chart of accounts, with one database per set of books.
+- ⚖️ **Balanced entries**: Record simple transfers or split an entry across several accounts.
+- 💱 **Exact amounts**: Preserve the original currency and amount of each posting while balancing entries in the base currency.
+- 🔁 **Retries and corrections**: Retry a request without duplicating it. Reverse mistakes while keeping the original entry.
+- 🔒 **Period locks**: Close a date range to prevent new postings after review.
+- 📊 **Reports**: Check balances, inspect journal entries and prepare a trial balance by date or cost center.
+
+<br />
+
 ## Getting started
 
-Requires Python 3.12+.
+Requires Python 3.12 or later.
 
-```sh
-python -m pip install "ezstorages>=0.1.1"
+```bash
+pip install ezstorages
 ```
 
-[Books and accounts](docs/src/books.md) ·
-[First entry](docs/src/books.md#record-a-first-entry) ·
-[Host integration](docs/src/integration.md)
+Follow the [first entry example](https://xlonglink.github.io/ezstorage/books.html#record-a-first-entry)
+to create a SQLite database, add two accounts and check the bank balance.
 
-## Using EZstorages
+<br />
 
-The host authorizes access, selects the database, defines accounts and maps
-events to postings. EZstorages checks and records balanced entries, preserves
-history, handles retries and period locks, and calculates reports.
+## How it works
 
-For a [synchronous script](docs/src/books.md#record-a-first-entry), use
-`from ezstorage import Accounting, database`. Bind `Accounting(session, actor="owner")`
-to a SQLAlchemy `Session` and call methods without `await`.
+Suppose you receive a refundable deposit of EUR 75. Your bank balance increases,
+but you owe the money back. Debit Bank and credit a liability account called Deposits.
 
-For an [async session](docs/src/api.md#async-application), use `from ezstorage.asyncio import Accounting, database`.
-Bind `Accounting(session, actor="owner")` to an `AsyncSession` for the authorized database.
-In both APIs, the host creates the schema and owns transactions and session cleanup.
-Call `initialize(currency="EUR")` once per new database to start with an empty chart. Reopen the same
-database to continue working with its accounts and entries.
+```text
+Account     Debit     Credit    Signed amount (EUR)
+Bank        75.00                        +75.00
+Deposits               75.00             -75.00
+Total       75.00      75.00               0.00
+```
 
-Positive amounts are debits; negative amounts are credits.
-Use two-decimal currencies. Foreign postings retain the original amount and
-currency; all entries balance in the ledger's base currency.
+EZstorages represents debits as positive amounts and credits as negative amounts.
+The entry balances because the signed amounts sum to zero. The deposit increases
+both cash and liabilities without increasing income.
 
-See [database setup](docs/src/api.md#database-setup) for connections and migrations, and
-[reopen a ledger](docs/src/api.md#reopen-a-ledger) for reading saved entries.
+<br />
 
-## Errors
+## Where it can be used
 
-Invalid accounting input, state and conflicting retries raise Python's
-`ValueError`. Schema failures raise Pydantic's `ValidationError`.
-Database errors pass through unchanged.
+- 🐍 **Standalone scripts**: Use `ezstorages.Accounting` with a SQLAlchemy `Session` to [reopen a ledger](https://xlonglink.github.io/ezstorage/api.html#reopen-a-ledger) and read balances.
+- 🔄 **Async applications**: Use `ezstorages.asyncio.Accounting` with a SQLAlchemy or SQLModel `AsyncSession` to [record business data and entries together](https://xlonglink.github.io/ezstorage/integration.html#record-business-data-atomically).
+- 🧩 **[LongLink](https://github.com/xLongLink/longlink) Solutions**: Map events in your Solution to entries in the database selected for the authorized user.
 
-Cancellation during a database query can invalidate the connection. Roll back
-the entire transaction before retrying. Retry the complete operation with
-the same keys and actor.
+<br />
 
-## Operations
+## Why EZstorages
 
-```sh
+Your application decides what a payment means. A refundable deposit creates a
+liability, while payment for a completed sale may settle an outstanding invoice.
+EZstorages applies the same balance, retry and period rules to both.
+
+Your application controls access, schema migrations and transactions. You can
+save a payment and its accounting entry in one transaction, so both succeed
+or both roll back.
+
+<br />
+
+## Contribute to EZstorages
+
+Install [`uv`](https://docs.astral.sh/uv/) and run these commands from the repository root.
+With Docker running, Testcontainers starts PostgreSQL automatically. Without
+Docker, pytest skips the PostgreSQL tests.
+
+```bash
 uv sync --locked
 uv run ruff format --check .
 uv run ruff check .
@@ -62,5 +97,16 @@ uv run python -m pytest
 uv build
 ```
 
-SQLite tests run locally. Set `DATABASE_URL` to a disposable PostgreSQL database
-to run the full suite. License: [Apache-2.0](LICENSE).
+<br />
+
+---
+
+<div align="center">
+
+EZstorages 2026
+
+[License](https://github.com/xLongLink/ezstorage/blob/main/LICENSE) &nbsp; - &nbsp; [Documentation](https://xlonglink.github.io/ezstorage/) &nbsp; - &nbsp; [Issues](https://github.com/xLongLink/ezstorage/issues)
+
+</div>
+
+---

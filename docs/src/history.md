@@ -1,8 +1,4 @@
-<ChapterIntro>
-
 # Retries and corrections
-
-</ChapterIntro>
 
 If you lose confirmation, retry the request. If the recorded entry was wrong, reverse it.
 
@@ -30,7 +26,7 @@ Run this script beside `books.db` after [balances and reports](./reports). You c
 
 ```python
 from datetime import date
-from ezstorage import Accounting, database, schemas
+from ezstorages import Accounting, database, schemas
 from sqlalchemy.orm import Session
 
 

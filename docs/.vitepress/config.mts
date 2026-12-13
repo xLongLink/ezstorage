@@ -1,13 +1,6 @@
 import { defineConfig } from 'vitepress';
-import preset from 'vitetheme/config';
+import preset, { sidebarLink } from 'vitetheme/config';
 import { sections } from './sections';
-import { h } from 'vue';
-import { renderToString } from 'vue/server-renderer';
-
-async function sidebarLink({ text, link, icon }: typeof sections[number]['items'][number]) {
-    const svg = await renderToString(h(icon, { size: 16, strokeWidth: 1.75, 'aria-hidden': 'true' }));
-    return { text: svg + text, link, docFooterText: text };
-}
 
 export default defineConfig({
     extends: preset,

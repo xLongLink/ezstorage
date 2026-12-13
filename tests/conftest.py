@@ -1,12 +1,17 @@
 import os
+import docker
 import pytest
+import secrets
 from uuid import uuid4
 from pathlib import Path
-from ezstorage import models, database
-from contextlib import AsyncExitStack, asynccontextmanager
-from collections.abc import AsyncIterator, AsyncGenerator
+from contextlib import AsyncExitStack, closing, asynccontextmanager
+from ezstorages import models, database
+from docker.errors import DockerException
+from collections.abc import Iterator, AsyncIterator, AsyncGenerator
+from docker.constants import DEFAULT_DOCKER_API_VERSION
 from sqlalchemy.schema import DropSchema, CreateSchema
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine
+from testcontainers.community.postgres import PostgresContainer
 
 
 @pytest.fixture
@@ -22,17 +27,27 @@ async def session(engine: AsyncEngine) -> AsyncIterator[AsyncSession]:
 
 
 @pytest.fixture(scope="session")
-def postgres_url() -> str:
-    """Skip PostgreSQL tests unless a disposable database is configured.
+def postgres_url() -> Iterator[str]:
+    """Share one disposable PostgreSQL server across the test session.
 
-    Returns:
-        The async connection URL supplied by the test runner.
+    Yields:
+        The container's asyncpg connection URL.
+
+    Raises:
+        DockerException: The Docker client fails in CI.
+        OSError: CI cannot reach the Docker daemon.
 
     """
-    url = os.environ.get("DATABASE_URL")
-    if not url:
-        pytest.skip("Set DATABASE_URL to run PostgreSQL tests")
-    return url
+    try:
+        with closing(docker.from_env(version=DEFAULT_DOCKER_API_VERSION)) as client:
+            client.ping()
+    except (DockerException, OSError) as exc:
+        if os.getenv("CI"):
+            raise
+        pytest.skip(f"Docker daemon is not available: {exc}")
+
+    with PostgresContainer("postgres:17.7-alpine", password=secrets.token_urlsafe(24), driver="asyncpg") as postgres:
+        yield postgres.get_connection_url()
 
 
 @asynccontextmanager

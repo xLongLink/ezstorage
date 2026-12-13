@@ -1,9 +1,9 @@
 from uuid import UUID
 from decimal import Decimal
-from ezstorage import money, schemas
 from fractions import Fraction
+from ezstorages import money, schemas
 from dataclasses import dataclass
-from ezstorage.money import DecimalInput
+from ezstorages.money import DecimalInput
 
 
 def _rate_fraction(rate: DecimalInput) -> Fraction:

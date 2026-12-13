@@ -1,8 +1,4 @@
-<ChapterIntro>
-
 # Python API
-
-</ChapterIntro>
 
 ## Synchronous script
 
@@ -10,10 +6,10 @@ For a new database, follow [Record a first entry](./books#record-a-first-entry).
 
 ## Reopen a ledger
 
-Run this read-only script beside `books.db` after the first deposit. Bind `ezstorage.Accounting` to a SQLAlchemy `Session` and look up accounts by code. Calling `initialize()` again raises `IntegrityError`.
+Run this read-only script beside `books.db` after the first deposit. Bind `ezstorages.Accounting` to a SQLAlchemy `Session` and look up accounts by code. Calling `initialize()` again raises `IntegrityError`.
 
 ```python
-from ezstorage import Accounting, database
+from ezstorages import Accounting, database
 from sqlalchemy.orm import Session
 
 
@@ -31,7 +27,7 @@ The negative sign marks a credit balance. You owe EUR 75.
 
 ## Async application
 
-Bind `ezstorage.asyncio.Accounting` to a SQLAlchemy or SQLModel `AsyncSession` and `await` each method. See [host integration](./integration#own-the-transaction) for a runnable example.
+Bind `ezstorages.asyncio.Accounting` to a SQLAlchemy or SQLModel `AsyncSession` and `await` each method. See [host integration](./integration#own-the-transaction) for a runnable example.
 
 ## Ledger operations
 
@@ -67,7 +63,7 @@ Use `database.create_engine()` for synchronous sessions and `database.create_asy
 
 SQLite allows one writer at a time. The engine helpers enable [foreign key checks](./integration#schema-and-connection-setup).
 
-PostgreSQL locks the settings row to serialize accounting operations, including period closes and retries. For synchronous access, install the driver with `python -m pip install "psycopg[binary]>=3,<4"`.
+PostgreSQL locks the settings row to serialize accounting operations, including period closes and retries. For synchronous access, install the driver with `pip install "psycopg[binary]>=3,<4"`.
 
 For new tables, use `models.Base.metadata.create_all(engine)` or, with an async connection, `await connection.run_sync(models.Base.metadata.create_all)`. To upgrade existing tables, use [application migrations](./integration#schema-and-connection-setup).
 

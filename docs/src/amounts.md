@@ -1,8 +1,4 @@
-<ChapterIntro>
-
 # Exact amounts
-
-</ChapterIntro>
 
 Use decimal strings, integers or `Decimal`. EZstorages rejects floats because binary floating-point cannot represent many decimal fractions exactly.
 
@@ -15,7 +11,7 @@ EZstorages supports two-decimal currencies. For euros, the **major unit** is the
 `money.decimal()` parses an exact number without rounding. `money.units()` converts it to integer minor units and rejects fractional minor units. `money.amount()` converts minor units back to a decimal amount.
 
 ```python
-from ezstorage import money
+from ezstorages import money
 
 amount = money.decimal("75.25")
 print(money.units(amount))
@@ -32,7 +28,7 @@ Calculation helpers round half up to the nearest minor unit, regardless of the h
 - **Depreciation:** An asset costs EUR 110 and will retain EUR 10 in value. Spread `110 − 10 = 100` over three periods. Each receives EUR 33.33, with one cent left over.
 
 ```python
-from ezstorage import calculations
+from ezstorages import calculations
 
 split = calculations.calculate_tax("120.00", "0.20", inclusive=True)
 print(split.net, split.tax, split.gross)
@@ -51,7 +47,7 @@ With EUR as the base currency and a rate of EUR 1.085 per USD, USD 100 converts 
 
 ```python
 from uuid import uuid4
-from ezstorage import calculations
+from ezstorages import calculations
 
 posting = calculations.foreign_posting(
     account_id=uuid4(),

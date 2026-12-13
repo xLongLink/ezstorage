@@ -1,7 +1,7 @@
 import pytest
 from uuid import uuid4
 from decimal import Decimal, localcontext
-from ezstorage import money, calculations
+from ezstorages import money, calculations
 
 
 @pytest.mark.parametrize(

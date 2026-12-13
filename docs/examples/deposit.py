@@ -1,7 +1,7 @@
 import asyncio
 from datetime import date
-from ezstorage import models
-from ezstorage.asyncio import Accounting, database
+from ezstorages import models
+from ezstorages.asyncio import Accounting, database
 from sqlalchemy.ext.asyncio import AsyncSession
 
 

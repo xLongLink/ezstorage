@@ -2,7 +2,7 @@ import pytest
 from uuid import UUID
 from decimal import Decimal, localcontext
 from datetime import UTC, date, datetime
-from ezstorage import reports, schemas
+from ezstorages import reports, schemas
 
 SOURCE_ID = UUID(int=1)
 PERIOD = schemas.ReportFilter(start=date(2026, 1, 1), end=date(2026, 1, 31))

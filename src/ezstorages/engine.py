@@ -2,8 +2,8 @@ from uuid import UUID, uuid4
 from decimal import Decimal
 from datetime import UTC, date, datetime
 from pydantic import TypeAdapter
-from ezstorage import money, models, schemas, database
 from contextlib import contextmanager
+from ezstorages import money, models, schemas, database
 from sqlalchemy import Select, ColumnElement, func, exists, select
 from sqlalchemy.orm import Session, SessionTransaction, joinedload
 from collections.abc import Generator
