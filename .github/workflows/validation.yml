@@ -45,6 +45,7 @@ jobs:
         run: |
           mkdir -p artifacts
           uv run pytest --basetemp=artifacts/pytest --junitxml=artifacts/results.xml
+      - run: touch src/ezstorage/py.typed
       - run: uv build
       - name: Import installed wheel
         run: |
