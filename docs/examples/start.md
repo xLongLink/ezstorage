@@ -1,1 +1,1 @@
-To follow along, [open a temporary ledger](./api#open-a-temporary-ledger) in a notebook. Expand and run the Python examples in order.
+In the [Swiss SME practice script](./swiss#practice-script), keep the shop’s [opening deposit](./assets#post-your-first-journal). Use the following blocks as the exercise below it.

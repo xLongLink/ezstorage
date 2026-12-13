@@ -5,7 +5,7 @@ import importlib
 from uuid import uuid4
 from decimal import Decimal, localcontext
 from datetime import UTC, date, datetime
-from ezstorages import console, schemas
+from ezstorage import console, schemas
 from rich.console import Console
 from collections.abc import Callable
 
@@ -141,12 +141,12 @@ def test_fractional_minor_units_are_not_silently_rounded() -> None:
     assert not stream.getvalue()
 
 
-def test_core_import_does_not_require_rich(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Keep the accounting engine usable when the console extra is absent."""
+def test_core_import_does_not_load_rich(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep terminal rendering separate from the accounting engine."""
     for name in tuple(sys.modules):
-        if name.partition(".")[0] in {"ezstorages", "rich"}:
+        if name.partition(".")[0] in {"ezstorage", "rich"}:
             monkeypatch.delitem(sys.modules, name)
     monkeypatch.setitem(sys.modules, "rich", None)
-    core = importlib.import_module("ezstorages")
+    core = importlib.import_module("ezstorage")
     assert core.Accounting
     assert core.schemas

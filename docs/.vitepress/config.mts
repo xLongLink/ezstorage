@@ -1,6 +1,6 @@
 import { defineConfig } from 'vitepress';
 import { createRequire } from 'node:module';
-import { CodeXml, House, type LucideIcon } from '@lucide/vue';
+import { BookOpen, CodeXml, House, Plug, type LucideIcon } from '@lucide/vue';
 import { sectors } from './accounts';
 import { h } from 'vue';
 import { renderToString } from 'vue/server-renderer';
@@ -16,7 +16,7 @@ const items = await Promise.all(sectors.map(({ text, link, icon }) => sidebarLin
 
 export default defineConfig({
     title: 'EZstorages',
-    description: 'Record payments and track balances in Python.',
+    description: 'A double-entry accounting engine for Python applications.',
     srcDir: 'src',
     lastUpdated: true,
     base: '/ezstorage/',
@@ -28,6 +28,11 @@ export default defineConfig({
     },
     themeConfig: {
         logo: '/mark.svg',
+        nav: [
+            { text: 'API', link: '/api' },
+            { text: 'Integration', link: '/integration' },
+            { text: 'Swiss SME lessons', link: '/swiss' }
+        ],
         editLink: {
             pattern: 'https://github.com/xLongLink/ezstorage/edit/main/docs/src/:path',
             text: 'Edit this page on GitHub'
@@ -39,8 +44,11 @@ export default defineConfig({
         sidebarMenuLabel: 'Browse docs',
         sidebar: [
             await sidebarLink('Overview', '/', House),
-            { text: 'Accounting', items },
-            { text: 'Developer guide', items: [await sidebarLink('API', '/api', CodeXml)] }
+            { text: 'Accounting engine', items: [
+                await sidebarLink('Python API', '/api', CodeXml),
+                await sidebarLink('Host integration', '/integration', Plug)
+            ] },
+            { text: 'Swiss SME lessons', items: [await sidebarLink('Practice script', '/swiss', BookOpen), ...items] }
         ],
         socialLinks: [{ icon: 'github', link: 'https://github.com/xLongLink/ezstorage' }],
         search: {

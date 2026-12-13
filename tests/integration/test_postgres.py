@@ -3,9 +3,11 @@ import asyncio
 from uuid import UUID, uuid4
 from tests import helpers, conftest
 from decimal import Decimal
-from ezstorages import Accounting, models, schemas, exceptions
+from ezstorage import models, schemas, exceptions
 from sqlalchemy import Uuid, Table, Column, Integer, MetaData, func, text, select
 from sqlalchemy.exc import IntegrityError, PendingRollbackError
+from ezstorage.asyncio import Accounting
+from sqlmodel.ext.asyncio import session as sqlmodel
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine
 
 
@@ -77,20 +79,23 @@ async def test_business_and_accounting_rollback_together(engine: AsyncEngine) ->
     request = helpers.sale(accounts, "rollback")
 
     async def fail_host_transaction() -> None:
-        async with AsyncSession(engine) as session, session.begin():
-            await session.execute(business.insert().values(id=operation_id, amount=1001))
+        async with sqlmodel.AsyncSession(engine) as session:
+            assert await session.scalar(select(business.c.id)) is None
+            await session.exec(business.insert().values(id=operation_id, amount=1001))
             accounting = Accounting(session, actor="postgres:accountant")
             await accounting.post(request)
+            assert session.in_transaction()
             msg = "business failure"
             raise RuntimeError(msg)
 
     with pytest.raises(RuntimeError, match="business failure"):
         await fail_host_transaction()
-    async with AsyncSession(engine) as session, session.begin():
+    async with sqlmodel.AsyncSession(engine) as session, session.begin():
         assert await session.scalar(select(func.count()).select_from(business)) == 0
         accounting = Accounting(session, actor="postgres:accountant")
         assert not await accounting.journal()
-        await session.execute(business.insert().values(id=operation_id, amount=1001))
+        await session.exec(business.insert().values(id=operation_id, amount=1001))
+        assert await accounting.chart()
         recovered = await accounting.post(request)
     async with AsyncSession(engine) as session, session.begin():
         assert await session.scalar(select(func.count()).select_from(business)) == 1

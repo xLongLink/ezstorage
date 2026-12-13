@@ -26,7 +26,7 @@ Before the electricity bill arrives, the shop has CHF 1,000 of capital less CHF 
 ```python
 from ezstorage import reports
 
-sheet = reports.balance_sheet(await accounting.trial_balance())
+sheet = reports.balance_sheet(accounting.trial_balance())
 print(sheet.total_assets - sheet.total_liabilities)  # 880.00
 print(sheet.total_equity)  # 880.00
 ```
@@ -42,9 +42,11 @@ With no income, January’s expenses equal its loss. Equity falls to CHF 860, bu
 <Equation :terms="[['Rent', '120'], ['Electricity', '20'], ['Expenses', '140']]" operators="+=" />
 
 ```python
-balances = await accounting.trial_balance()
+from ezstorage import reports
+
+balances = accounting.trial_balance()
 print(reports.income_statement(balances).net_income)  # -140.00
-print(await accounting.balance(bank))  # 880.00
+print(accounting.balance(bank))  # 880.00
 ```
 
 **February payment.** Debit Payable and credit Bank. This settles the bill without recording a second expense.
@@ -54,7 +56,9 @@ print(await accounting.balance(bank))  # 880.00
 ::: details Python: Settle the January bill
 
 ```python
-await accounting.transfer(
+from datetime import date
+
+accounting.transfer(
     debit=payable,
     credit=bank,
     amount="20.00",
@@ -62,8 +66,8 @@ await accounting.transfer(
     key="payment:power:jan",
     description="Pay January electricity bill",
 )
-print(await accounting.balance(payable))  # 0.00
-print(await accounting.balance(bank))  # 860.00
+print(accounting.balance(payable))  # 0.00
+print(accounting.balance(bank))  # 860.00
 ```
 :::
 
@@ -114,8 +118,11 @@ Split debt by maturity. If CHF 50 of CHF 200 falls due next month and the rest i
 ::: details Python: Record the loan and check equity
 
 ```python
-loan = await accounting.create_account(code="loan", kind="liability")
-await accounting.transfer(
+from datetime import date
+from ezstorage import reports
+
+loan = accounting.create_account(code="loan", kind="liability")
+accounting.transfer(
     debit=bank,
     credit=loan,
     amount="200",
@@ -123,7 +130,7 @@ await accounting.transfer(
     key="loan:draw",
     description="Receive a long-term loan",
 )
-sheet = reports.balance_sheet(await accounting.trial_balance())
+sheet = reports.balance_sheet(accounting.trial_balance())
 print(
     sheet.total_assets, sheet.total_liabilities, sheet.total_equity
 )  # 1060.00 200.00 860.00
@@ -151,8 +158,10 @@ Equity can also be checked from the owner’s contribution and the shop’s resu
 Negate the credit balance to display contributed capital as positive, then add the signed result.
 
 ```python
-contributed = -await accounting.balance(capital)
-result = reports.income_statement(await accounting.trial_balance()).net_income
+from ezstorage import reports
+
+contributed = -accounting.balance(capital)
+result = reports.income_statement(accounting.trial_balance()).net_income
 print(contributed, result, contributed + result)  # 1000.00 -140.00 860.00
 ```
 
@@ -169,5 +178,3 @@ A reserve is a component of equity, not a separate cash deposit.
 - **2965 Own capital shares as negative items** — Deduct the company’s own shares from equity.
 - **2970 Profit carried forward or loss carried forward as negative item** — Prior results, less accumulated losses.
 - **2979 Annual profit or loss as negative items** — The [year’s result](./accounts#income-statement) increases equity for profit and reduces it for loss.
-
-<!--@include: ../examples/end.md-->

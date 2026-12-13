@@ -29,39 +29,44 @@ Paying CHF 120 increases Rent (debit) and decreases Bank (credit). The diagram s
   </g>
 </svg>
 
-```python
-rent_debit = 120
-bank_credit = -120
-print(rent_debit + bank_credit)  # 0
-```
-
-The **chart of accounts** lists available accounts. Use `cash` for [Bank](./assets#cash-and-cash-equivalents) so payments appear in the cash flow statement.
-
 <!--@include: ../examples/start.md-->
 
-::: details Python: Create Bank and Rent
+```python
+from ezstorage import money
+
+rent_debit = money.decimal("120.00")
+bank_credit = money.decimal("-120.00")
+print(rent_debit + bank_credit)  # 0.00
+```
+
+The **chart of accounts** lists the shop’s accounts. [Bank](./assets#cash-and-cash-equivalents) already has the kind `cash`, so payments appear in the cash flow statement.
+
+::: details Python: Add Rent to the chart
 
 ```python
 from ezstorage import schemas
 
-bank = await accounting.create_account(code="bank", name="Bank", kind="cash")
-rent_config = schemas.AccountConfig(code="rent", name="Rent", kind="expense")
-rent = await accounting.create_account(rent_config)
-for account in await accounting.chart():
-    print(account.name)  # Bank, then Rent
+rent: schemas.Account = accounting.create_account(
+    code="rent", name="Rent", kind="expense"
+)
+for account in accounting.chart():
+    print(account.name)  # Bank, Capital, Rent
 ```
 :::
 
-`create_account()` accepts fields or a reusable `AccountConfig`. Both return an account in this ledger. Codes must be unique and 1–255 characters long.
+The shop chose `rent` as its code. Each code must be unique within the books and contain 1–255 characters.
 
-<strong id="cost-centers">Cost centers</strong> track costs within the same [set of books](./assets). Both wings of Building A share one Rent account. Tag this payment `east` to see the east wing’s share.
+<strong id="cost-centers">Cost centers</strong> track costs within the same [set of books](./assets). Both wings of the shop share one Rent account. Tag this payment `east` to see the east wing’s share.
 
-<Equation :terms="[['Ledger', 'Building A'], ['Account', 'Rent'], ['East wing', 'CHF 120']]" operators="→→" />
+<Equation :terms="[['Account', 'Rent'], ['Cost center', 'east'], ['Amount', 'CHF 120']]" operators="→→" />
 
 ::: details Python: Post and filter the east wing’s rent
 
 ```python
-await accounting.transfer(
+from datetime import date
+from ezstorage import schemas
+
+accounting.transfer(
     debit=rent,
     credit=bank,
     amount="120.00",
@@ -71,7 +76,7 @@ await accounting.transfer(
     description="January rent",
 )
 east = schemas.ReportFilter(cost_center="east")
-print(await accounting.balance(rent, east))  # 120.00
+print(accounting.balance(rent, east))  # 120.00
 ```
 :::
 
@@ -94,10 +99,11 @@ The filtered balance counts only `east` postings. `journal(east)` returns each m
 <Equation :terms="[['Earned', '8'], ['Incurred', '5'], ['Net interest', '3']]" operators="−=" />
 
 ```python
-interest_earned, interest_incurred = 8, 5
-print(interest_earned - interest_incurred)  # 3
+from ezstorage import money
+
+interest_earned = money.decimal("8.00")
+interest_incurred = money.decimal("5.00")
+print(interest_earned - interest_incurred)  # 3.00
 ```
 
 Use positive interest amounts in francs. Repaying principal does not affect profit.
-
-<!--@include: ../examples/end.md-->

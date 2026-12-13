@@ -1,7 +1,8 @@
 # EZstorages
 
-Record payments and track balances in Python. Each database holds one set
-of books for a company or independently accounted project.
+EZstorages is a double-entry accounting engine for Python. One database
+holds one set of books. A standalone application or LongLink Solution decides
+what it accounts for: a company, restaurant, building, project or another entity.
 
 [Documentation](https://xlonglink.github.io/ezstorage/)
 
@@ -13,10 +14,15 @@ Requires Python 3.12+.
 python -m pip install "ezstorages>=0.1.1"
 ```
 
-[Accounting fundamentals](https://xlonglink.github.io/ezstorage/assets.html#accounting-fundamentals) ·
-[API](https://xlonglink.github.io/ezstorage/api.html)
+[First entry](docs/src/api.md#synchronous-script) ·
+[Host integration](docs/src/integration.md) ·
+[Optional Swiss SME lessons](docs/src/swiss.md)
 
 ## Using EZstorages
+
+The host authorizes access, selects the database, defines accounts and maps
+events to postings. EZstorages checks and records balanced entries, preserves
+history, handles retries and period locks, and calculates reports.
 
 For a [synchronous script](docs/src/api.md#synchronous-script), use
 `from ezstorage import Accounting, run`. Pass a regular function to
@@ -24,15 +30,12 @@ For a [synchronous script](docs/src/api.md#synchronous-script), use
 
 For an [async session](docs/src/api.md#async-application), use `from ezstorage.asyncio import Accounting, database`.
 Bind `Accounting(session, actor="owner")` to the authorized database.
-Call `initialize(currency="CHF")` once per new database. Reopen the same
+Call `initialize(currency="EUR")` once per new database to start with an empty chart. Reopen the same
 database to continue working with its accounts and entries.
 
 Positive amounts are debits; negative amounts are credits.
-Check user permissions before opening the database.
 Use two-decimal currencies. Foreign postings retain the original amount and
-currency; all entries balance in the ledger's base currency. See
-[invoices](docs/examples/invoices.md#vat-and-sales-tax), [adjustments](docs/src/liabilities-and-equity.md#adjusting-entries),
-[periods and corrections](docs/src/accounts.md#closing-periods), and [financial reports](docs/src/accounts.md#financial-statements).
+currency; all entries balance in the ledger's base currency.
 
 See [database setup](docs/src/api.md#database-setup) for connections and migrations, and
 [reopen a ledger](docs/src/api.md#reopen-a-ledger) for reading saved entries.
@@ -51,6 +54,7 @@ the same keys and actor.
 ## Operations
 
 ```sh
+uv sync --locked
 uv run ruff format --check .
 uv run ruff check .
 uv run ty check

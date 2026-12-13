@@ -2,7 +2,8 @@ import pytest
 from uuid import uuid4
 from decimal import Decimal
 from datetime import date
-from ezstorages import Accounting, console, reports, schemas, exceptions, calculations
+from ezstorage import console, reports, schemas, exceptions, calculations
+from ezstorage.asyncio import Accounting
 from sqlalchemy.ext.asyncio import AsyncSession
 
 JAN = date(2026, 1, 1)
@@ -11,21 +12,22 @@ FEB = date(2026, 2, 1)
 
 async def test_taxable_sale_to_financial_statements(session: AsyncSession, capsys: pytest.CaptureFixture[str]) -> None:
     """Reconcile a tax-inclusive receipt without counting tax as revenue."""
-    books = Accounting(session, actor="owner")
-    await books.initialize(currency="CHF")
-    bank = await books.create_account(code="1000", kind="cash")
-    vat = await books.create_account(code="2200", kind="liability")
-    sales = await books.create_account(code="4000", kind="income")
-    invoice = calculations.taxable_journal(
+    books = Accounting(session, actor="checkout:7")
+    await books.initialize(currency="EUR")
+    assert await books.chart() == ()
+    bank = await books.create_account(code="till", kind="cash")
+    vat = await books.create_account(code="tax-due", kind="liability")
+    sales = await books.create_account(code="meals", kind="income")
+    split = calculations.calculate_tax("108.10", "0.081", inclusive=True)
+    invoice = schemas.Journal(
         date=JAN,
         key="invoice",
         description="Cash sale",
-        amount="108.10",
-        rate="0.081",
-        inclusive=True,
-        control_account_id=bank.id,
-        net_account_id=sales.id,
-        tax_account_id=vat.id,
+        postings=(
+            schemas.Posting(account_id=bank.id, amount=split.gross),
+            schemas.Posting(account_id=sales.id, amount=split.net.copy_negate()),
+            schemas.Posting(account_id=vat.id, amount=split.tax.copy_negate()),
+        ),
     )
     await books.post(invoice)
     entries = await books.journal()

@@ -23,10 +23,11 @@ In a separate January exercise, the shop pays CHF 80 after a rare flood. Unlike 
 ::: details Python: Record the cleanup and calculate the loss
 
 ```python
+from datetime import date
 from ezstorage import reports
 
-cleanup = await accounting.create_account(code="flood-cleanup", kind="expense")
-await accounting.transfer(
+cleanup = accounting.create_account(code="flood-cleanup", kind="expense")
+accounting.transfer(
     debit=cleanup,
     credit=bank,
     amount="80",
@@ -34,8 +35,8 @@ await accounting.transfer(
     key="flood:cleanup",
     description="One-off flood cleanup",
 )
-result = reports.income_statement(await accounting.trial_balance())
-print(await accounting.balance(cleanup))  # 80.00
+result = reports.income_statement(accounting.trial_balance())
+print(accounting.balance(cleanup))  # 80.00
 print(result.total_expenses)  # 200.00
 print(result.net_income)  # -200.00
 ```
@@ -46,7 +47,9 @@ With no income, the loss is CHF 200. The separate account identifies the CHF 80 
 - **8510 Extraordinary, non-recurring or prior-period income** — What if an insurer accepted a CHF 50 claim that month? Show compensation separately from cleanup costs.
 
 ```python
-compensation = 50
+from ezstorage import money
+
+compensation = money.decimal("50.00")
 print(result.net_income + compensation)  # -150.00
 ```
 
@@ -55,5 +58,3 @@ This comparison reduces the loss to CHF 150 without posting anything to the unin
 - **8900 Direct taxes** — Assume a corporate tax charge of CHF 300. Until paid, it is also a [liability](./liabilities-and-equity#other-current-liabilites).
 
 <Equation :terms="[['Pre-tax', '2,000'], ['Tax', '300'], ['After tax', '1,700']]" operators="−=" />
-
-<!--@include: ../examples/end.md-->

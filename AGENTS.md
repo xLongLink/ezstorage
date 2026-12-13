@@ -1,15 +1,16 @@
 # EZstorages
 
 EZstorages is a double-entry accounting library for Python 3.12+.
-One database holds one ledger for one accounting entity, such as a company
-or an independently accounted project. A [LongLink Solution](https://longlink.dev)
-or another host supplies the entity's database.
+One database holds one set of books. A [LongLink Solution](https://longlink.dev)
+or standalone host decides which company, restaurant, building or project
+keeps those books.
 
 ## Design
 
 - DO keep common operations easy to read at the call site.
 - DO use typed inputs, immutable results, and actionable errors.
 - DO share one posting path for simple transfers and compound journals.
+- DO expose the synchronous API through `ezstorage` and host sessions through `ezstorage.asyncio`.
 - DO keep calculation, persistence, and terminal rendering independent.
 - DON'T build abstractions for hypothetical extensions.
 - DON'T put industry workflows or a LongLink dependency in the engine.
@@ -19,6 +20,8 @@ or another host supplies the entity's database.
 - DO support SQLite/aiosqlite and PostgreSQL/asyncpg equally.
 - DO accept host-owned SQLAlchemy and SQLModel async sessions.
 - DO leave authorization and database selection to the host.
+- DO let the host choose the chart and map business events to postings.
+- DON'T seed accounts, infer account kinds from codes or impose tax rules.
 - DO let the host own transactions, schema creation, and Alembic revisions.
 - DO check [the SDK](https://github.com/xLongLink/longlink/tree/main/sdk) or `../longlink/sdk` before changing integration contracts.
 - DON'T commit, close, or roll back a caller's outer transaction.
@@ -55,7 +58,8 @@ and [TigerBeetle](https://github.com/tigerbeetle/tigerbeetle) for transaction gu
 
 ## Presentation and documentation
 
-- DO keep Rich optional and support plain terminals.
+- DO isolate Rich imports in the console module and support plain terminals.
+- DO teach the generic API independently of the optional Swiss SME lessons.
 - DO show expected results alongside runnable Python examples.
 - DO explain each new concept in `docs/src` with a practical example, a formula, and a diagram where useful.
 - DON'T print implicitly or require console dependencies to use reports.

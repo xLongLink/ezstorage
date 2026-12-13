@@ -1,10 +1,9 @@
 from uuid import UUID
-from typing import Unpack
 from decimal import Decimal
+from ezstorage import money, schemas
 from fractions import Fraction
-from ezstorages import money, schemas
 from dataclasses import dataclass
-from ezstorages.exceptions import AccountingError
+from ezstorage.exceptions import AccountingError
 
 type DecimalInput = Decimal | str | int
 
@@ -46,47 +45,6 @@ def calculate_tax(amount: DecimalInput, rate: DecimalInput, *, inclusive: bool =
         tax = _rounded_units(units * fraction)
         net, gross = units, units + tax
     return TaxAmounts(gross=money.posting_amount(gross), net=money.amount(net), tax=money.amount(tax))
-
-
-class _TaxSale(schemas.JournalHeader):
-    amount: DecimalInput
-    rate: DecimalInput
-
-
-def taxable_journal(
-    *,
-    control_account_id: UUID,
-    net_account_id: UUID,
-    tax_account_id: UUID,
-    inclusive: bool = False,
-    **sale: Unpack[_TaxSale],
-) -> schemas.Journal:
-    """Debit gross to control and credit net and tax, reversing signs for refunds.
-
-    Returns:
-        A balanced journal without zero-value lines.
-
-    Raises:
-        AccountingError: Accounts overlap, gross is zero, or the tax split is invalid.
-        TypeError: The sale lacks an amount or rate, or supplies its own postings.
-
-    """
-    accounts = (control_account_id, net_account_id, tax_account_id)
-    if len(set(accounts)) != len(accounts):
-        msg = "Tax journal requires three distinct accounts"
-        raise AccountingError(msg)
-    match sale:
-        case {"amount": amount, "rate": rate, **header} if "postings" not in header:
-            split = calculate_tax(amount, rate, inclusive=inclusive)
-        case _:
-            msg = "Supply amount and rate without explicit postings"
-            raise TypeError(msg)
-    if not split.gross:
-        msg = "Tax journal requires a nonzero amount"
-        raise AccountingError(msg)
-    lines = ((control_account_id, split.gross), (net_account_id, split.net.copy_negate()), (tax_account_id, split.tax.copy_negate()))
-    postings = tuple(schemas.Posting(account_id=account_id, amount=value) for account_id, value in lines if value)
-    return schemas.Journal.model_validate({**header, "postings": postings})
 
 
 def straight_line_depreciation(cost: DecimalInput, salvage: DecimalInput, periods: int) -> tuple[Decimal, ...]:

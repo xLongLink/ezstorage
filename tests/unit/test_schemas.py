@@ -1,7 +1,8 @@
 import pytest
 from datetime import date
 from pydantic import ValidationError
-from ezstorages import Accounting, schemas
+from ezstorage import schemas
+from ezstorage.asyncio import Accounting
 from sqlalchemy.ext.asyncio import AsyncSession
 
 

@@ -23,16 +23,16 @@ The shop buys three chairs for CHF 30 each and sells two for CHF 100 in total. I
 
 <!--@include: ../examples/start.md-->
 
-<!--@include: ../examples/opening.md-->
-
 ::: details Python: Buy three chairs and sell two
 
 ```python
-inventory = await accounting.create_account(code="inventory", kind="asset")
-sales = await accounting.create_account(code="sales", kind="income")
-cost = await accounting.create_account(code="cost-of-sales", kind="expense")
+from datetime import date
 
-await accounting.transfer(
+inventory = accounting.create_account(code="inventory", kind="asset")
+sales = accounting.create_account(code="sales", kind="income")
+cost = accounting.create_account(code="cost-of-sales", kind="expense")
+
+accounting.transfer(
     debit=inventory,
     credit=bank,
     amount="90",
@@ -40,7 +40,7 @@ await accounting.transfer(
     key="chairs:purchase",
     description="Buy three chairs",
 )
-await accounting.transfer(
+accounting.transfer(
     debit=bank,
     credit=sales,
     amount="100",
@@ -56,7 +56,9 @@ Recording the sale leaves Inventory at CHF 90. To release the two chairs’ cost
 ::: details Python: Release their cost and check gross profit
 
 ```python
-await accounting.transfer(
+from datetime import date
+
+accounting.transfer(
     debit=cost,
     credit=inventory,
     amount="60",
@@ -64,9 +66,9 @@ await accounting.transfer(
     key="chairs:cost",
     description="Release the cost of two chairs",
 )
-net_sales = -await accounting.balance(sales)
-print(net_sales - await accounting.balance(cost))  # 40.00
-print(await accounting.balance(inventory))  # 30.00
+net_sales = -accounting.balance(sales)
+print(net_sales - accounting.balance(cost))  # 40.00
+print(accounting.balance(inventory))  # 30.00
 ```
 :::
 
@@ -78,5 +80,3 @@ Negating the sales credit displays revenue as positive. The CHF 40 is before [st
 
 - <strong id="purchased-services">4400 Cost of purchased services</strong> — A CHF 100 order less CHF 40 of materials and CHF 25 of outsourced upholstery leaves CHF 35 before other costs.
 - **4500 Energy costs for the production** — Machines use 80 kWh × CHF 0.25 = CHF 20. Showroom lighting belongs to [operating expenses](./operating-expenses#energy-and-disposal).
-
-<!--@include: ../examples/end.md-->

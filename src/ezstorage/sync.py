@@ -1,5 +1,5 @@
 import asyncer
-from ezstorages import engine, models, database
+from ezstorage import engine, models, database
 from collections.abc import Callable
 from sqlalchemy.engine import URL
 from sqlalchemy.ext.asyncio import AsyncSession

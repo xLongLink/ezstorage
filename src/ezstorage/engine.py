@@ -1,13 +1,11 @@
-import operator
 from uuid import UUID, uuid4
-from typing import Unpack
 from decimal import Decimal
 from datetime import UTC, date, datetime
 from pydantic import TypeAdapter
-from itertools import groupby
+from ezstorage import money, models, schemas, database, exceptions
 from contextlib import asynccontextmanager
-from ezstorages import money, models, schemas, database, exceptions
 from sqlalchemy import Select, ColumnElement, func, select
+from sqlalchemy.orm import joinedload
 from collections.abc import AsyncGenerator
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -73,29 +71,27 @@ class Accounting:
 
     async def _entries(self, condition: ColumnElement[bool], source_id: UUID) -> tuple[schemas.Entry, ...]:
         query = (
-            select(models.Entry, models.Line)
-            .join(models.Line, models.Line.entry_id == models.Entry.id)
+            select(models.Entry)
+            .options(joinedload(models.Entry.lines))
             .where(condition)
-            .order_by(models.Entry.date, models.Entry.recorded_at, models.Entry.id, models.Line.position)
+            .order_by(models.Entry.date, models.Entry.recorded_at, models.Entry.id)
             .execution_options(populate_existing=True)
         )
-        result = await self._session.execute(query)
-        entries = []
-        for entry, rows in groupby(result, key=operator.itemgetter(0)):
-            entries.append(
-                schemas.Entry(
-                    id=entry.id,
-                    source_id=source_id,
-                    date=entry.date,
-                    key=entry.key,
-                    description=entry.description,
-                    recorded_at=entry.recorded_at,
-                    actor=entry.actor,
-                    reversal_of=entry.reversal_of,
-                    postings=tuple(_posting(line) for _, line in rows),
-                ),
+        result = await self._session.stream_scalars(query)
+        return tuple(
+            schemas.Entry(
+                id=entry.id,
+                source_id=source_id,
+                date=entry.date,
+                key=entry.key,
+                description=entry.description,
+                recorded_at=entry.recorded_at,
+                actor=entry.actor,
+                reversal_of=entry.reversal_of,
+                postings=tuple(_posting(line) for line in entry.lines),
             )
-        return tuple(entries)
+            for entry in await result.unique().all()
+        )
 
     async def initialize(self, *, currency: str | None = None) -> None:
         """Set up the database's only set of books once."""
@@ -106,34 +102,29 @@ class Accounting:
 
     async def create_account(
         self,
-        config: schemas.AccountConfig | None = None,
         *,
-        code: str | None = None,
+        code: str,
         name: str | None = None,
         kind: schemas.AccountKind = "unclassified",
+        account_id: UUID | None = None,
     ) -> schemas.Account:
-        """Add an account with a fixed code.
+        """Add a host-defined account to the existing books.
 
         Returns:
             The account ready for posting.
 
-        Raises:
-            AccountingError: The code is missing or individual fields accompany a config.
-
         """
-        if config is None:
-            if code is None:
-                msg = "Specify an account code"
-                raise exceptions.AccountingError(msg)
-            config = schemas.AccountConfig(code=code, name=name, kind=kind)
-        elif code is not None or name is not None or kind != "unclassified":
-            msg = "Supply either AccountConfig or account fields"
-            raise exceptions.AccountingError(msg)
         async with self._operation():
             settings = await self._settings()
-            fields = config.model_dump()
-            self._session.add(models.Account(**fields))
-            return schemas.Account(source_id=settings.source_id, **fields)
+            account = schemas.Account(
+                source_id=settings.source_id,
+                id=uuid4() if account_id is None else account_id,
+                code=code,
+                name=name,
+                kind=kind,
+            )
+            self._session.add(models.Account(**account.model_dump(exclude={"source_id"})))
+            return account
 
     async def chart(self) -> tuple[schemas.Account, ...]:
         """Read the ledger's chart of accounts.
@@ -144,8 +135,8 @@ class Accounting:
         """
         settings = await self._settings()
         query = select(models.Account.__table__).order_by(models.Account.code)
-        accounts = await self._session.execute(query)
-        return tuple(schemas.Account(source_id=settings.source_id, **row) for row in accounts.mappings())
+        accounts = await self._session.stream(query)
+        return tuple(schemas.Account(source_id=settings.source_id, **row) for row in await accounts.mappings().all())
 
     async def _require_accounts(self, requested: set[UUID]) -> None:
         count = await self._session.scalar(
@@ -194,17 +185,19 @@ class Accounting:
         """
         await self._settings()
         period = models.ClosedPeriod
-        records = await self._session.scalars(select(period).order_by(period.start))
-        return tuple(schemas.ClosedPeriod.model_validate(record) for record in records)
+        records = await self._session.stream_scalars(select(period).order_by(period.start))
+        return tuple(schemas.ClosedPeriod.model_validate(record) for record in await records.all())
 
-    async def transfer(
+    async def transfer(  # ruff: ignore[too-many-arguments]
         self,
         *,
         debit: schemas.Account,
         credit: schemas.Account,
         amount: Decimal | str | int,
+        date: date,
+        key: str,
+        description: str,
         cost_center: str | None = None,
-        **header: Unpack[schemas.JournalHeader],
     ) -> schemas.Entry:
         """Transfer funds using the supplied date, key and description.
 
@@ -221,7 +214,9 @@ class Accounting:
             raise exceptions.AccountingError(msg)
         return await self._post(
             schemas.Journal(
-                **header,
+                date=date,
+                key=key,
+                description=description,
                 postings=(
                     schemas.Posting(account_id=debit.id, amount=value, cost_center=cost_center),
                     schemas.Posting(account_id=credit.id, amount=value.copy_negate(), cost_center=cost_center),

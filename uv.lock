@@ -147,12 +147,8 @@ dependencies = [
     { name = "asyncer" },
     { name = "asyncpg" },
     { name = "pydantic" },
-    { name = "sqlalchemy", extra = ["asyncio"] },
-]
-
-[package.optional-dependencies]
-console = [
     { name = "rich" },
+    { name = "sqlalchemy", extra = ["asyncio"] },
 ]
 
 [package.dev-dependencies]
@@ -161,8 +157,8 @@ dev = [
     { name = "hypothesis" },
     { name = "pytest" },
     { name = "pytest-asyncio" },
-    { name = "rich" },
     { name = "ruff" },
+    { name = "sqlmodel" },
     { name = "ty" },
 ]
 
@@ -172,10 +168,9 @@ requires-dist = [
     { name = "asyncer", specifier = ">=0.0.20,<1" },
     { name = "asyncpg", specifier = ">=0.31,<1" },
     { name = "pydantic", specifier = ">=2.12,<3" },
-    { name = "rich", marker = "extra == 'console'", specifier = ">=14,<16" },
+    { name = "rich", specifier = ">=14,<16" },
     { name = "sqlalchemy", extras = ["asyncio"], specifier = ">=2.0.44,<2.1" },
 ]
-provides-extras = ["console"]
 
 [package.metadata.requires-dev]
 dev = [
@@ -183,8 +178,8 @@ dev = [
     { name = "hypothesis", specifier = ">=6.148,<7" },
     { name = "pytest", specifier = ">=9,<10" },
     { name = "pytest-asyncio", specifier = ">=1.3,<2" },
-    { name = "rich", specifier = ">=14,<16" },
     { name = "ruff", specifier = ">=0.14,<1" },
+    { name = "sqlmodel", specifier = ">=0.0.45" },
     { name = "ty", specifier = ">=0.0.1" },
 ]
 
@@ -780,6 +775,20 @@ wheels = [
 [package.optional-dependencies]
 asyncio = [
     { name = "greenlet" },
+]
+
+[[package]]
+name = "sqlmodel"
+version = "0.0.50"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "pydantic" },
+    { name = "sqlalchemy" },
+    { name = "typing-extensions" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/04/6b/56dac6d06bd15f046f76edfa14eca057dc20c8781cde3df7864f744295d8/sqlmodel-0.0.50.tar.gz", hash = "sha256:8828720c5b6c397df72cdd055286846a352b614da80c1ba05ab7a57b2bb90821", size = 99272, upload-time = "2026-11-13T17:00:38.387Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/5c/ad/f3f627bd500cd88f20db43693a20f7316490bfa193e1c05761a32344737f/sqlmodel-0.0.50-py3-none-any.whl", hash = "sha256:df518bc74287e1da0b0d7833cd00f55e77cb1cdc8c27bc29f77eea27acb51c1a", size = 31430, upload-time = "2026-11-13T17:00:37.146Z" },
 ]
 
 [[package]]

@@ -16,6 +16,7 @@ dependencies = [
     "asyncpg>=0.31,<1",
     "aiosqlite>=0.22,<1",
     "asyncer>=0.0.20,<1",
+    "rich>=14,<16",
 ]
 classifiers = [
   "Development Status :: 3 - Alpha",
@@ -30,9 +31,6 @@ classifiers = [
 Documentation = "https://xlonglink.github.io/ezstorage/"
 Repository = "https://github.com/xLongLink/ezstorage"
 
-[project.optional-dependencies]
-console = ["rich>=14,<16"]
-
 [dependency-groups]
 dev = [
   "alembic>=1.17,<2",
@@ -40,15 +38,15 @@ dev = [
   "pytest>=9,<10",
   "pytest-asyncio>=1.3,<2",
   "ruff>=0.14,<1",
+  "sqlmodel>=0.0.45",
   "ty>=0.0.1",
-  "rich>=14,<16",
 ]
 
 [tool.hatch.build.targets.sdist]
-include = ["/src/ezstorage", "/src/ezstorages", "/tests"]
+include = ["/src/ezstorage", "/tests"]
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/ezstorage", "src/ezstorages"]
+packages = ["src/ezstorage"]
 
 # BEGIN openconfig:ruff
 [tool.ruff]

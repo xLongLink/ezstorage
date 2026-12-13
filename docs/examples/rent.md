@@ -3,8 +3,10 @@
 Debit Rent and credit Bank. Capital stays unchanged.
 
 ```python
-rent = await accounting.create_account(code="rent", name="Rent", kind="expense")
-payment = await accounting.transfer(
+from datetime import date
+
+rent = accounting.create_account(code="rent", name="Rent", kind="expense")
+payment = accounting.transfer(
     debit=rent,
     credit=bank,
     amount="120.00",
@@ -12,6 +14,6 @@ payment = await accounting.transfer(
     key="rent",
     description="January rent",
 )
-print(await accounting.balance(bank))  # 880.00
+print(accounting.balance(bank))  # 880.00
 ```
 :::

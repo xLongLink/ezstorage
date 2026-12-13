@@ -18,27 +18,30 @@ The price already includes VAT. With `inclusive=True`, the calculation divides C
 ::: details Python: Post the tax-inclusive invoice
 
 ```python
-receivable = await accounting.create_account(
+from datetime import date
+from ezstorage import calculations, schemas
+
+receivable = accounting.create_account(
     code="receivable", name="Receivable", kind="asset"
 )
 
-journal = calculations.taxable_journal(
+split = calculations.calculate_tax("120.00", "0.20", inclusive=True)
+journal = schemas.Journal(
     date=date(2026, 1, 15),
     key="invoice:1042",
     description="Invoice 1042",
-    amount="120.00",
-    rate="0.20",
-    inclusive=True,
-    control_account_id=receivable.id,
-    net_account_id=revenue.id,
-    tax_account_id=vat.id,
+    postings=(
+        schemas.Posting(account_id=receivable.id, amount=split.gross),
+        schemas.Posting(account_id=revenue.id, amount=split.net.copy_negate()),
+        schemas.Posting(account_id=vat.id, amount=split.tax.copy_negate()),
+    ),
 )
-await accounting.post(journal)
-print(await accounting.balance(receivable))  # 120.00
+accounting.post(journal)
+print(accounting.balance(receivable))  # 120.00
 ```
 :::
 
-For a return, a **credit note** reduces the amount due. Pass a negative amount to reverse the corresponding revenue and tax.
+The shop chooses the tax rate and accounts. Omit any zero tax line. For a return, a **credit note** reduces the amount due. Calculate the split on a negative amount to offset the corresponding revenue and tax.
 
 ### Foreign currency
 
@@ -47,6 +50,8 @@ A second customer owes EUR 100. Keep the original amount, but balance the entry 
 <Equation :terms="[['EUR', '100'], ['CHF per EUR', '1.085'], ['CHF', '108.50']]" operators="×=" />
 
 ```python
+from ezstorage import calculations
+
 print(calculations.convert_currency("100.00", "1.085"))  # 108.50
 ```
 
@@ -55,6 +60,9 @@ print(calculations.convert_currency("100.00", "1.085"))  # 108.50
 ::: details Python: Post the euro invoice
 
 ```python
+from datetime import date
+from ezstorage import calculations, schemas
+
 foreign = calculations.foreign_posting(
     account_id=receivable.id, foreign_amount="100.00", currency="EUR", rate="1.085"
 )
@@ -67,8 +75,8 @@ journal = schemas.Journal(
         schemas.Posting(account_id=revenue.id, amount=foreign.amount.copy_negate()),
     ),
 )
-await accounting.post(journal)
-print(await accounting.balance(receivable))  # 228.50
+accounting.post(journal)
+print(accounting.balance(receivable))  # 228.50
 ```
 :::
 

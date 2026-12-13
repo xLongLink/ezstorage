@@ -24,10 +24,10 @@ For the room exercise, debit Bank and credit rental income. Tag both the receipt
 ::: details Python: Record the room rent
 
 ```python
-from ezstorage import reports, schemas
+from datetime import date
 
-rental = await accounting.create_account(code="room-rent", kind="income")
-await accounting.transfer(
+rental = accounting.create_account(code="room-rent", kind="income")
+accounting.transfer(
     debit=bank,
     credit=rental,
     amount="200",
@@ -36,7 +36,7 @@ await accounting.transfer(
     key="room:rent",
     description="Collect room rent",
 )
-print(await accounting.balance(rental))  # -200.00
+print(accounting.balance(rental))  # -200.00
 ```
 :::
 
@@ -49,8 +49,11 @@ The credit is rent earned, before expenses.
 ::: details Python: Compare the room with the whole shop
 
 ```python
-cleaning = await accounting.create_account(code="room-cleaning", kind="expense")
-await accounting.transfer(
+from datetime import date
+from ezstorage import reports, schemas
+
+cleaning = accounting.create_account(code="room-cleaning", kind="expense")
+accounting.transfer(
     debit=cleaning,
     credit=bank,
     amount="50",
@@ -61,8 +64,8 @@ await accounting.transfer(
 )
 
 room = schemas.ReportFilter(cost_center="room")
-activity = await accounting.trial_balance(room)
-whole_shop = await accounting.trial_balance()
+activity = accounting.trial_balance(room)
+whole_shop = accounting.trial_balance()
 print(reports.income_statement(activity).net_income)  # 150.00
 print(reports.income_statement(whole_shop).net_income)  # 30.00
 ```
@@ -71,5 +74,3 @@ print(reports.income_statement(whole_shop).net_income)  # 30.00
 The shop also rents separate premises. That payment has no `room` tag, so only the whole-shop report includes it.
 
 <Equation :terms="[['Room profit', '150'], ['Shop rent', '120'], ['Shop profit', '30']]" operators="−=" />
-
-<!--@include: ../examples/end.md-->

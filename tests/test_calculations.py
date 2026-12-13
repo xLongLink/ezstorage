@@ -1,9 +1,8 @@
 import pytest
 from uuid import uuid4
 from decimal import Decimal, localcontext
-from datetime import date
-from ezstorages import money, calculations
-from ezstorages.exceptions import AccountingError
+from ezstorage import money, calculations
+from ezstorage.exceptions import AccountingError
 
 
 @pytest.mark.parametrize(
@@ -20,25 +19,6 @@ def test_tax_split_preserves_gross(*, amount: str, inclusive: bool, expected: tu
     result = calculations.calculate_tax(amount, "0.20", inclusive=inclusive)
     assert (result.net, result.tax, result.gross) == tuple(map(Decimal, expected))
     assert money.units(result.net) + money.units(result.tax) == money.units(result.gross)
-
-
-@pytest.mark.parametrize(("amount", "rate", "expected"), [("100", "0.20", [12000, -10000, -2000]), ("-100", "0", [-10000, 10000])])
-def test_tax_journal_balances_sales_refunds_and_zero_tax(amount: str, rate: str, expected: list[int]) -> None:
-    """Post net and tax separately without zero lines, including refund direction."""
-    control, revenue, tax = uuid4(), uuid4(), uuid4()
-    journal = calculations.taxable_journal(
-        date=date(2026, 1, 1),
-        key="invoice:1",
-        description="Sale",
-        amount=amount,
-        rate=rate,
-        control_account_id=control,
-        net_account_id=revenue,
-        tax_account_id=tax,
-    )
-    assert [money.units(line.amount) for line in journal.postings] == expected
-    assert sum(money.units(line.amount) for line in journal.postings) == 0
-    assert [line.account_id for line in journal.postings] == ([control, revenue, tax] if rate != "0" else [control, revenue])
 
 
 @pytest.mark.parametrize(
@@ -110,20 +90,3 @@ def test_foreign_posting_rejects_zero_base_or_foreign_amount(amount: str, rate: 
     """Do not produce foreign journal lines that the ledger cannot post."""
     with pytest.raises(AccountingError):
         calculations.foreign_posting(account_id=uuid4(), foreign_amount=amount, currency="EUR", rate=rate)
-
-
-@pytest.mark.parametrize("duplicate_accounts", [False, True])
-def test_tax_journal_rejects_zero_amount_or_overlapping_accounts(*, duplicate_accounts: bool) -> None:
-    """Reject empty journals and ambiguous control, net, and tax account roles."""
-    control, net, tax = uuid4(), uuid4(), uuid4()
-    with pytest.raises(AccountingError):
-        calculations.taxable_journal(
-            date=date(2026, 1, 1),
-            key="invoice:invalid",
-            description="Invalid sale",
-            amount="10" if duplicate_accounts else "0",
-            rate="0.2",
-            control_account_id=control,
-            net_account_id=control if duplicate_accounts else net,
-            tax_account_id=tax,
-        )

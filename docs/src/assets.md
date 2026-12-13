@@ -1,7 +1,3 @@
-<script setup>
-import BalanceLab from '../.vitepress/theme/BalanceLab.vue'
-</script>
-
 # Assets
 
 What does a furniture shop gain when it spends cash on chairs and tools?
@@ -14,101 +10,44 @@ Both are **assets**: resources the shop controls that can provide future benefit
 
 An **account** tracks one item. A **ledger** brings together the accounts of one **accounting entity**: a business or project that keeps its own books.
 
-The Swiss SME chart assigns each account a number. The examples use short codes such as `bank` for 1020.
+This [optional Swiss SME course](./swiss) uses a numbered chart. The host chooses each code and kind. For example, `1020` and `bank` are alternative codes for the same purpose.
 
 ## 10 Current assets
 
-Include cash and resources the shop expects to collect, sell or use within a year or its normal operating cycle.
+Current assets include cash and resources the shop expects to collect, sell or use within a year or its normal operating cycle.
 
 ### 100 Cash and cash equivalents {#cash-and-cash-equivalents}
 
 - **1000 Cash on hand** — Notes and coins in the till.
-- **1020 Cash at bank (incl. Postfinance)** — Deposits and withdrawals on the bank statement.
+- **1020 Cash at bank (incl. Postfinance)** — Money held in the shop’s bank account.
 - **1045 Credit cards / debit cards** — Card receipts awaiting settlement. The later bank transfer is not a second sale.
 
-<strong id="accounting-fundamentals">Cash or profit?</strong> The owner deposits 1,000 Swiss francs (CHF) into an empty bank account. Adjust the rent to see how much cash remains.
+The owner deposits 1,000 Swiss francs (CHF) into the shop’s empty bank account. The shop gains cash, but earns no revenue. The money is the owner’s contribution to [equity](./liabilities-and-equity).
 
-<BalanceLab />
+<strong id="post-your-first-journal">Double entry</strong> records each transaction in at least two accounts. Each amount recorded in an account is a **posting**. Debits and credits must be equal in total. EZstorages records debits as positive and credits as negative, so the postings sum to zero.
 
-```python
-capital = 1000
-rent = 120
-print(capital - rent)  # 880
-```
+<Flow :steps="[['Credit Capital', '−CHF 1,000', 'wallet'], ['Debit Bank', '+CHF 1,000', 'bank']]" />
 
-At CHF 120 rent, Bank holds CHF 880. The deposit is capital contributed by the owner, not income.
-
-**Profit** is income less expenses for the period. Without sales, the shop makes a loss even though it has cash.
-
-<Equation :terms="[['Sales', '0'], ['Rent', '120'], ['Result', '−120']]" operators="−=" />
+Add this opening deposit to the [practice script](./swiss#practice-script). Each `create_account()` call adds a bookkeeping account to the same shop ledger. Bank tracks the shop’s cash at the bank. Capital tracks the owner’s investment. One `transfer()` records both sides of the deposit.
 
 ```python
-sales = 0
-print(sales - rent)  # -120
+from datetime import date
+
+bank = accounting.create_account(code="1020", name="Bank", kind="cash")
+capital = accounting.create_account(code="2800", name="Capital", kind="equity")
+
+accounting.transfer(
+    debit=bank,
+    credit=capital,
+    amount="1000.00",
+    date=date(2025, 12, 31),
+    key="capital",
+    description="Owner deposit",
+)
+print(accounting.balance(bank))  # 1000.00
 ```
 
-<strong id="post-your-first-journal">Double entry.</strong> A **posting** records an amount in one account. Every transaction affects at least two accounts, with equal totals on the debit (left) and credit (right) sides.
-
-EZstorages uses positive debits and negative credits. For the deposit, a debit increases Bank and a credit increases Capital. The signed postings sum to zero.
-
-<!--@include: ../examples/start.md-->
-
-<!--@include: ../examples/opening.md-->
-
-<!--@include: ../examples/rent.md-->
-
-<strong id="general-ledger">Which balance?</strong> A **journal** lists transactions by date. The **general ledger** groups postings by account. For Bank, distinguish the change during January from the balance on January 31.
-
-<Equation :terms="[['Dec 31', '1,000'], ['Jan rent', '120'], ['Jan 31', '880']]" operators="−=" />
-
-::: details Python: Compare January activity and closing cash
-
-```python
-from ezstorage import schemas
-
-filters = schemas.ReportFilter(start=date(2026, 1, 1), end=date(2026, 1, 31))
-closing = schemas.ReportFilter(end=filters.end)
-
-print(await accounting.balance(bank, filters))  # -120.00
-print(await accounting.balance(bank, closing))  # 880.00
-```
-:::
-
-`filters` includes both January dates and everything between them. Omitting the start date in `closing` includes December’s deposit.
-
-Read the journal in date order, then pass the full history to `general_ledger()`. It uses earlier entries to find the **opening balance** and adds each January posting to get the running balance.
-
-```python
-entries = await accounting.journal()
-for entry in entries:
-    print(entry.date, entry.description)
-```
-
-::: details Python: Calculate the running bank balance
-
-```python
-from ezstorage import reports
-
-accounts = await accounting.chart()
-ledgers = reports.general_ledger(entries, accounts, filters)
-cash = next(row for row in ledgers if row.account.id == bank.id)
-print(cash.opening)  # 1000.00
-for line in cash.lines:
-    print(line.date, line.amount, line.balance)  # 2026-01-10 -120.00 880.00
-```
-:::
-
-<strong id="print-the-journal">Printing.</strong> The optional [console tables](./api#console-tables) can show account names in place of identifiers.
-
-::: details Python: Print the journal with account names
-
-```python
-from ezstorage import console
-
-labels = {account.id: account.name or account.code for account in accounts}
-console.journal(entries, account_labels=labels)
-```
-:::
+Bank now holds CHF 1,000. The credit increases Capital by the same amount. Keep this block for every exercise. The date sets the accounting period and the key identifies [retries](./sales#idempotent-retries).
 
 ### 106 Current assets with a stock exchange price
 
@@ -127,9 +66,11 @@ A **receivable** is a right to collect money. Suppose the shop expects a CHF 10 
 <Equation :terms="[['Invoice', '100'], ['Shortfall', '10'], ['Expected', '90']]" operators="−=" />
 
 ```python
-invoice = 100
-estimated_shortfall = 10
-print(invoice - estimated_shortfall)  # 90
+from ezstorage import money
+
+invoice = money.decimal("100.00")
+estimated_shortfall = money.decimal("10.00")
+print(invoice - estimated_shortfall)  # 90.00
 ```
 
 The estimate changes the reported asset. The customer still owes CHF 100.
@@ -161,8 +102,11 @@ Count goods the shop controls and distinguish their stage of completion.
 Three chairs cost CHF 30 each. Selling two leaves one at cost.
 
 ```python
-received, sold, unit_cost = 3, 2, 30
-print((received - sold) * unit_cost)  # 30
+from ezstorage import money
+
+received, sold = 3, 2
+unit_cost = money.decimal("30.00")
+print((received - sold) * unit_cost)  # 30.00
 ```
 
 The other CHF 60 becomes [cost of sales](./cost-of-materials#calculate-gross-profit). The shop tracks quantities outside the ledger.
@@ -218,10 +162,11 @@ Each pair records an item’s cost and the cumulative reduction in its value.
 ::: details Python: Buy the tool and calculate monthly charges
 
 ```python
+from datetime import date
 from ezstorage import calculations
 
-tool = await accounting.create_account(code="tool", name="Tool", kind="asset")
-await accounting.transfer(
+tool = accounting.create_account(code="tool", name="Tool", kind="asset")
+accounting.transfer(
     debit=tool,
     credit=bank,
     amount="110.00",
@@ -254,15 +199,17 @@ Debit depreciation expense and credit **accumulated depreciation** (1519). Addin
 ::: details Python: Post the charges and check book value
 
 ```python
-expense = await accounting.create_account(
+from datetime import date
+
+expense = accounting.create_account(
     code="depreciation", name="Depreciation", kind="expense"
 )
-accumulated = await accounting.create_account(
+accumulated = accounting.create_account(
     code="accumulated-depreciation", name="Accumulated depreciation", kind="asset"
 )
 
 for month, charge in enumerate(charges, start=3):
-    await accounting.transfer(
+    accounting.transfer(
         debit=expense,
         credit=accumulated,
         amount=charge,
@@ -270,8 +217,8 @@ for month, charge in enumerate(charges, start=3):
         key=f"tool:42:2026:{month}",
         description="Monthly depreciation",
     )
-    cost = await accounting.balance(tool)
-    print(cost + await accounting.balance(accumulated))  # 76.67, 43.34, 10.00
+    cost = accounting.balance(tool)
+    print(cost + accounting.balance(accumulated))  # 76.67, 43.34, 10.00
 ```
 :::
 
@@ -298,5 +245,3 @@ A right can provide benefits without a physical object, as with a three-year des
 <Equation :terms="[['Subscribed', '10,000'], ['Paid', '8,000'], ['Unpaid', '2,000']]" operators="−=" />
 
 - **1850 Non-paid up basic, shareholder or foundation capital** — Only CHF 8,000 reached Bank. The shareholder still owes CHF 2,000.
-
-<!--@include: ../examples/end.md-->

@@ -6,27 +6,30 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 
 async def main() -> None:
-    """Record one deposit in a temporary SQLite ledger."""
+    """Record a refundable deposit in a host-owned transaction."""
     engine = database.create_engine("sqlite+aiosqlite:///:memory:")
     try:
         async with engine.begin() as connection:
             await connection.run_sync(models.Base.metadata.create_all)
 
         async with AsyncSession(engine) as session, session.begin():
-            accounting = Accounting(session, actor="owner")
-            await accounting.initialize(currency="CHF")
+            accounting = Accounting(session, actor="user:42")
+            await accounting.initialize(currency="EUR")
             bank = await accounting.create_account(code="bank", kind="cash")
-            capital = await accounting.create_account(code="capital", kind="equity")
+            deposits = await accounting.create_account(
+                code="deposits", kind="liability"
+            )
 
             await accounting.transfer(
                 debit=bank,
-                credit=capital,
-                amount="1000.00",
+                credit=deposits,
+                amount="75.00",
                 date=date(2026, 1, 1),
                 key="deposit:1",
-                description="Owner deposit",
+                description="Refundable deposit",
             )
-            print("Bank balance:", await accounting.balance(bank), "CHF")
+            balance = await accounting.balance(bank)
+        print("Bank balance:", balance, "EUR")
     finally:
         await engine.dispose()
 

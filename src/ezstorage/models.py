@@ -1,7 +1,7 @@
 from uuid import UUID, uuid4
 from datetime import date, datetime
 from sqlalchemy import Index, DateTime, MetaData, BigInteger, ForeignKey, CheckConstraint
-from sqlalchemy.orm import Mapped, DeclarativeBase, mapped_column
+from sqlalchemy.orm import Mapped, DeclarativeBase, relationship, mapped_column
 
 
 class Base(DeclarativeBase):
@@ -61,6 +61,7 @@ class Entry(Base):
     recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     actor: Mapped[str]
     reversal_of: Mapped[UUID | None] = mapped_column(ForeignKey("bh_entries.id"), unique=True)
+    lines: Mapped[list["Line"]] = relationship(order_by="Line.position", viewonly=True, lazy="raise")
 
 
 class Line(Base):

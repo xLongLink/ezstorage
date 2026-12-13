@@ -73,22 +73,16 @@
     .VPNavBar .content-body .appearance, .VPNavBar .content-body .social-links { display: flex; margin-left: 6px }
     .VPNavBar .content-body .appearance::before, .VPNavBar .content-body .social-links::before { display: none }
 }
-.overview .VPDoc { padding-top: 36px }
-.intro { position: relative; padding: 30px 42% 32px 0; min-height: 250px; display: flex; flex-direction: column; justify-content: center }
-.intro h1 { font-size: clamp(38px, 4vw, 56px); letter-spacing: -.05em; line-height: 1.1 }
-.intro p { color: var(--vp-c-text-2); font-size: 18px; line-height: 1.6; max-width: 490px }
-.intro img { position: absolute; width: 43%; right: 0; top: 50%; transform: translateY(-50%); height: auto }
-.topics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(245px, 100%), 1fr)); gap: 14px; margin-top: 80px }
+.overview .VPHero .name { color: var(--vp-c-brand-1) }
+.overview .VPHero .text { letter-spacing: -.04em }
+.overview .VPHero .image-src { max-width: 440px; width: 100%; max-height: 300px }
+.topics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(245px, 100%), 1fr)); gap: 14px; margin-top: 24px }
 .topics a { display: flex; flex-direction: column; gap: 6px; padding: 18px; border: 1px solid var(--vp-c-divider); border-radius: 10px; font-size: 16px; line-height: 1.4; color: var(--vp-c-text-1); text-decoration: none }
 .topics svg { color: var(--vp-c-brand-1); margin-bottom: 6px }
 .topics span { font-size: 14px; line-height: 1.5; font-weight: 400; color: var(--vp-c-text-2) }
-.intro div[class*="language-"] { margin: 0; max-width: 400px; border-radius: 8px }
 .topics a:is(:hover, :focus-visible) { border-color: var(--vp-c-brand-1); background: var(--vp-c-brand-soft) }
 @media (max-width: 700px) {
-    .intro { padding: 0; min-height: 0 }
-    .intro img { display: none }
-    .intro p { font-size: 16px }
-    .topics { gap: 10px; margin-top: 56px }
+    .topics { gap: 10px }
     .topics a { padding: 13px 16px }
 }
 :root { --inflow: #10ab90; --credit: #778ee2; --spend: #e9a54a; --credit-text: #445ab6 }

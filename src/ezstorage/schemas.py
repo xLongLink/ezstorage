@@ -1,11 +1,11 @@
 from __future__ import annotations
 
 from uuid import UUID, uuid4
-from typing import Literal, Annotated, TypedDict
+from typing import Literal, Annotated
 from decimal import Decimal
 from datetime import UTC, date, datetime
 from pydantic import Field, BaseModel, ConfigDict, AfterValidator, BeforeValidator, StringConstraints, model_validator
-from ezstorages import money
+from ezstorage import money
 
 Text = Annotated[str, Field(min_length=1, max_length=255)]
 Actor = Annotated[str, StringConstraints(strip_whitespace=False)]
@@ -21,19 +21,14 @@ class Schema(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid", str_strip_whitespace=True, from_attributes=True)
 
 
-class AccountConfig(Schema):
-    """Define a ledger-local account."""
+class Account(Schema):
+    """Identify a bookkeeping account and the books it belongs to."""
 
+    source_id: UUID
     id: UUID = Field(default_factory=uuid4)
     code: Text
     name: Text | None = None
     kind: AccountKind = "unclassified"
-
-
-class Account(AccountConfig):
-    """Expose account ownership."""
-
-    source_id: UUID
 
 
 class Posting(Schema):
@@ -65,14 +60,6 @@ class Posting(Schema):
                 msg = "Foreign amount must be nonzero and match the base amount sign"
                 raise ValueError(msg)
         return self
-
-
-class JournalHeader(TypedDict):
-    """Identify a journal supplied as keyword arguments."""
-
-    date: date
-    key: str
-    description: str
 
 
 class Journal(Schema):

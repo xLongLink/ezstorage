@@ -18,15 +18,14 @@ In one [compound entry](./sales#compound-journals), debit Wages for CHF 500. Cre
 
 <!--@include: ../examples/start.md-->
 
-<!--@include: ../examples/opening.md-->
-
 ::: details Python: Post the payslip
 
 ```python
+from datetime import date
 from ezstorage import schemas
 
-wages = await accounting.create_account(code="wages", kind="expense")
-fund = await accounting.create_account(code="fund-payable", kind="liability")
+wages = accounting.create_account(code="wages", kind="expense")
+fund = accounting.create_account(code="fund-payable", kind="liability")
 payslip = schemas.Journal(
     date=date(2026, 1, 31),
     key="pay:jan",
@@ -37,10 +36,10 @@ payslip = schemas.Journal(
         schemas.Posting(account_id=fund.id, amount="-40"),
     ),
 )
-await accounting.post(payslip)
-print(await accounting.balance(wages))  # 500.00
-print(await accounting.balance(bank))  # 540.00
-print(await accounting.balance(fund))  # -40.00
+accounting.post(payslip)
+print(accounting.balance(wages))  # 500.00
+print(accounting.balance(bank))  # 540.00
+print(accounting.balance(fund))  # -40.00
 ```
 :::
 
@@ -57,8 +56,10 @@ Bank falls to CHF 540. The CHF 40 credit remains due to the fund.
 ::: details Python: Add the employer contribution
 
 ```python
-contributions = await accounting.create_account(code="5700", kind="expense")
-await accounting.transfer(
+from datetime import date
+
+contributions = accounting.create_account(code="5700", kind="expense")
+accounting.transfer(
     debit=contributions,
     credit=fund,
     amount="35.00",
@@ -66,9 +67,9 @@ await accounting.transfer(
     key="employer:jan",
     description="Employer contribution",
 )
-staff_cost = await accounting.balance(wages) + await accounting.balance(contributions)
+staff_cost = accounting.balance(wages) + accounting.balance(contributions)
 print(staff_cost)  # 535.00
-print(await accounting.balance(fund))  # -75.00
+print(accounting.balance(fund))  # -75.00
 ```
 :::
 
@@ -76,5 +77,3 @@ print(await accounting.balance(fund))  # -75.00
 
 - **5800 Other staff expense** — A CHF 60 safety course is training, not wages.
 - **5900 Purchased services expense** — An agency supplies staff time directed by the shop. [Outsourced upholstery](./cost-of-materials#purchased-services) buys a finished job instead.
-
-<!--@include: ../examples/end.md-->

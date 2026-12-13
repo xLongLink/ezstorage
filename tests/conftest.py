@@ -2,8 +2,8 @@ import os
 import pytest
 from uuid import uuid4
 from pathlib import Path
+from ezstorage import models, database
 from contextlib import AsyncExitStack, asynccontextmanager
-from ezstorages import models, database
 from collections.abc import AsyncIterator, AsyncGenerator
 from sqlalchemy.schema import DropSchema, CreateSchema
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine

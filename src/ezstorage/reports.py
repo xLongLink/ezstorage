@@ -2,7 +2,7 @@ from uuid import UUID
 from typing import Unpack, Literal, TypedDict
 from decimal import Decimal
 from datetime import date
-from ezstorages import money, schemas
+from ezstorage import money, schemas
 from collections import defaultdict
 from dataclasses import field, dataclass
 from collections.abc import Mapping, Iterable, Sequence

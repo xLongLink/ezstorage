@@ -33,7 +33,9 @@ The December deposit debits Bank. January rent credits it. Read across each row 
 <!--@include: ../examples/shop.md-->
 
 ```python
-balances = await accounting.trial_balance()
+from ezstorage import schemas
+
+balances: tuple[schemas.Balance, ...] = accounting.trial_balance()
 for row in balances:
     print(row.account.name, row.debit, row.credit, row.net)
 ```
@@ -41,21 +43,27 @@ for row in balances:
 <Equation :terms="[['Debits', '1,120'], ['Credits', '1,120'], ['Difference', '0']]" operators="−=" />
 
 ```python
-debits = sum(row.debit for row in balances)
-credits = sum(row.credit for row in balances)
+from decimal import Decimal
+
+debits = sum((row.debit for row in balances), Decimal("0.00"))
+credits = sum((row.credit for row in balances), Decimal("0.00"))
 print(debits - credits)  # 0.00
 ```
 
-Zero cannot rule out omissions or a wrong account. Debiting Equipment instead of Rent would overstate assets and profit. Check the [general ledger](./assets#general-ledger) against bills.
+Zero cannot rule out omissions or a wrong account. Debiting Equipment instead of Rent would overstate assets and profit.
 
-<strong id="print-and-save-a-trial-balance">Print or save the trial balance</strong> with the optional [console tools](./api#console-tables).
+The <strong id="general-ledger">general ledger</strong> groups postings by account, while the **journal** lists transactions by date. Bank opened January with CHF 1,000. Paying CHF 120 rent left CHF 880. With no income or other expenses, January’s loss was CHF 120.
 
-::: details Python: Print and save the trial balance
+<strong id="print-and-save-a-trial-balance">Print the journal or save the trial balance</strong> with the [console tools](./api#console-tables).
+
+::: details Python: Print the journal with account names and save the trial balance
 
 ```python
 from contextlib import redirect_stdout
 from ezstorage import console
 
+labels = {row.account.id: row.account.name or row.account.code for row in balances}
+console.journal(accounting.journal(), account_labels=labels)
 console.trial_balance(balances)
 with open("report.txt", "w", encoding="utf-8") as file:
     with redirect_stdout(file):
@@ -81,16 +89,16 @@ The equipment lasts beyond January. Buying it exchanges cash for another asset, 
 ::: details Python: Record the sale and equipment purchase
 
 ```python
-sales = await accounting.create_account(code="sales", name="Sales", kind="income")
-equipment = await accounting.create_account(
-    code="equipment", name="Equipment", kind="asset"
-)
+from datetime import date
+
+sales = accounting.create_account(code="sales", name="Sales", kind="income")
+equipment = accounting.create_account(code="equipment", name="Equipment", kind="asset")
 
 for day, key, debit, credit, amount in (
     (5, "sale", bank, sales, "300"),
     (20, "equipment", equipment, bank, "200"),
 ):
-    await accounting.transfer(
+    accounting.transfer(
         debit=debit,
         credit=credit,
         amount=amount,
@@ -103,31 +111,38 @@ for day, key, debit, credit, amount in (
 
 <!--@include: ../examples/bill.md-->
 
-Use `period` for January activity and `through_end` for closing balances including the December deposit.
+Use `period` for January activity. Both dates are inclusive. Omitting the start date in `through_end` includes December’s deposit in closing balances.
 
 ::: details Python: Select January activity and closing balances
 
 ```python
-from ezstorage import reports, schemas
+from datetime import date
+from ezstorage import schemas
 
 period = schemas.ReportFilter(start=date(2026, 1, 1), end=date(2026, 1, 31))
 through_end = schemas.ReportFilter(end=period.end)
 
-entries = await accounting.journal(through_end)
-closing_balances = await accounting.trial_balance(through_end)
-movements = await accounting.trial_balance(period)
-accounts = await accounting.chart()
+entries = accounting.journal(through_end)
+closing_balances = accounting.trial_balance(through_end)
+movements = accounting.trial_balance(period)
+accounts = accounting.chart()
+print(accounting.balance(bank, period))  # -20.00
+print(accounting.balance(bank, through_end))  # 980.00
 ```
 :::
 
-The **general ledger** shows Bank falling by CHF 20. The unpaid bill affects Power and Payable only.
+Pass the full journal through January to `general_ledger()`. It uses earlier postings to calculate the opening balance, then updates it after each January posting. The unpaid bill affects Power and Payable only.
 
 ::: details Python: Check Bank in the general ledger
 
 ```python
-ledgers = reports.general_ledger(entries, accounts, period)
-cash = next(row for row in ledgers if row.account.id == bank.id)
+from ezstorage import reports
+
+account_rows = reports.general_ledger(entries, accounts, period)
+cash = next(row for row in account_rows if row.account.id == bank.id)
 print(cash.opening, cash.closing)  # 1000.00 980.00
+for line in cash.lines:
+    print(line.date, line.amount, line.balance)
 ```
 :::
 
@@ -136,6 +151,8 @@ print(cash.opening, cash.closing)  # 1000.00 980.00
 <Equation :terms="[['Sales', '300'], ['Expenses', '140'], ['Profit', '160']]" operators="−=" />
 
 ```python
+from ezstorage import reports
+
 income = reports.income_statement(movements)
 print(income.net_income)  # 160.00
 ```
@@ -158,6 +175,8 @@ If nothing else happened all year, 9200 would have a CHF 160 credit after closin
 ::: details Python: Verify the balance sheet
 
 ```python
+from ezstorage import reports
+
 sheet = reports.balance_sheet(closing_balances)
 print(sheet.total_assets)  # 1180.00
 print(sheet.total_liabilities)  # 20.00
@@ -182,6 +201,8 @@ console.statement(sheet)
 <Equation :terms="[['Operations', '180'], ['Equipment', '200'], ['Cash change', '−20']]" operators="−=" />
 
 ```python
+from ezstorage import reports
+
 cash_flow = reports.cash_flow_statement(entries, accounts, period)
 print(cash_flow.net_change)  # -20.00
 print(cash_flow.closing)  # 980.00
@@ -222,13 +243,16 @@ The bank has yet to list the equipment payment. The shop has yet to record a ban
 ::: details Python: Match bank transactions
 
 ```python
+from datetime import date
+from ezstorage import reports
+
 statement = (
     reports.StatementLine(id="1", date=date(2026, 1, 5), amount="300"),
     reports.StatementLine(id="2", date=date(2026, 1, 10), amount="-120"),
     reports.StatementLine(id="3", date=date(2026, 1, 31), amount="-5"),
 )
 reconciliation = reports.bank_reconciliation(
-    await accounting.journal(period),
+    accounting.journal(period),
     bank,
     statement,
     opening_balance="1000",
@@ -258,6 +282,8 @@ The report matches signed amounts, dates (here within two days) and any supplied
 ::: details Python: Compare rent with the budget
 
 ```python
+from ezstorage import reports
+
 rent_balance = next(row for row in movements if row.account.id == rent.id)
 budget = reports.Budget(account_id=rent.id, amount="100")
 comparison = reports.budget_vs_actual((rent_balance,), (budget,))
@@ -276,8 +302,10 @@ The statement comparison was hypothetical. No fee was posted, so Bank still hold
 <Flow :steps="[['Jan 1–31', 'Locked', 'lock'], ['Feb 1 onward', 'Open', 'date']]" />
 
 ```python
-await accounting.close_period(date(2026, 1, 1), date(2026, 1, 31))
-for closed in await accounting.closed_periods():
+from datetime import date
+
+accounting.close_period(date(2026, 1, 1), date(2026, 1, 31))
+for closed in accounting.closed_periods():
     print(closed.start, closed.end)  # 2026-01-01 2026-01-31
 ```
 
@@ -294,16 +322,17 @@ for closed in await accounting.closed_periods():
 ::: details Python: Reverse the rent in February
 
 ```python
-await accounting.reverse(
+from datetime import date
+from ezstorage import schemas
+
+accounting.reverse(
     payment.id,
     date=date(2026, 2, 1),
     key="undo:rent",
     description="Rent recorded by mistake",
 )
 through_january = schemas.ReportFilter(end=date(2026, 1, 31))
-print(await accounting.balance(bank, through_january))  # 980.00
-print(await accounting.balance(bank))  # 1100.00
+print(accounting.balance(bank, through_january))  # 980.00
+print(accounting.balance(bank))  # 1100.00
 ```
 :::
-
-<!--@include: ../examples/end.md-->

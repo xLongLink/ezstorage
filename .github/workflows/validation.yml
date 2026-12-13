@@ -51,7 +51,7 @@ jobs:
           uv export --locked --no-dev --no-emit-project --format requirements-txt > artifacts/runtime.txt
           uv venv artifacts/installed --python "${{ matrix.python }}"
           uv pip install --python artifacts/installed/bin/python -r artifacts/runtime.txt dist/*.whl
-          artifacts/installed/bin/python -c "from ezstorages import Accounting, schemas"
+          artifacts/installed/bin/python -c "from ezstorage import Accounting, run, schemas, asyncio, console"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:

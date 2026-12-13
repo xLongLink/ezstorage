@@ -4,9 +4,10 @@ from uuid import uuid4
 from tests import helpers
 from decimal import Decimal, localcontext
 from datetime import date
-from ezstorages import Accounting, models, reports, schemas, database, exceptions
+from ezstorage import models, reports, schemas, database, exceptions
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
+from ezstorage.asyncio import Accounting
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 END = schemas.ReportFilter(end=date(2026, 12, 31))
@@ -21,13 +22,13 @@ async def test_uninitialized_database_preserves_the_host_transaction(session: As
             await report(END)
         assert session.in_transaction()
     with pytest.raises(exceptions.AccountingError, match="not initialized"):
-        await missing.create_account(schemas.AccountConfig(code="Cash"))
+        await missing.create_account(code="Cash")
     assert session.in_transaction()
     with pytest.raises(exceptions.AccountingError, match="not initialized"):
         await missing.post(helpers.sale(accounts))
     assert session.in_transaction()
     await missing.initialize()
-    account = await missing.create_account(schemas.AccountConfig(code="Cash"))
+    account = await missing.create_account(code="Cash")
     assert await missing.chart() == (account,)
     assert await missing.journal(END) == ()
 
@@ -145,7 +146,7 @@ async def test_journal_balances_dates_and_corrections(session: AsyncSession) -> 
     empty_trial = await accounting.trial_balance(empty)
     assert [row.account for row in empty_trial] == [cash.account, sales.account]
     assert all(row.debit == row.credit == row.net == 0 for row in empty_trial)
-    unused = await accounting.create_account(schemas.AccountConfig(code="Bank"))
+    unused = await accounting.create_account(code="Bank")
     unused_row = next(row for row in await accounting.trial_balance(END) if row.account.id == unused.id)
     assert unused_row.debit == unused_row.credit == unused_row.net == 0
     correction = helpers.sale(accounts, key="correction", amount="-100").model_copy(
@@ -197,7 +198,7 @@ async def test_rejections_and_retries_preserve_the_transaction(session: AsyncSes
 async def test_repeated_accounts_keep_journal_order_and_gross_movements(session: AsyncSession) -> None:
     """Keep individual posting order while aggregating both signs for the same account."""
     accounting, accounts = await helpers.setup(session)
-    bank = await accounting.create_account(schemas.AccountConfig(code="Bank"))
+    bank = await accounting.create_account(code="Bank")
     request = schemas.Journal(
         key="split",
         date=date(2026, 1, 1),
@@ -234,7 +235,7 @@ async def test_database_isolation(session: AsyncSession) -> None:
             other, foreign = await helpers.setup(second)
             foreign_entry = await other.post(helpers.sale(foreign, amount="50"))
             foreign_trial = await other.trial_balance()
-            shared_id = await other.create_account(schemas.AccountConfig(id=accounts["Cash"], code="Bank"))
+            shared_id = await other.create_account(account_id=accounts["Cash"], code="Bank")
             with pytest.raises(exceptions.AccountingError, match="belong to this ledger"):
                 await accounting.transfer(
                     debit=shared_id,
@@ -255,9 +256,10 @@ async def test_database_isolation(session: AsyncSession) -> None:
                 reports.balance_sheet(before + foreign_trial)
     finally:
         await engine.dispose()
-    for duplicate in (schemas.AccountConfig(code="Cash"), schemas.AccountConfig(id=accounts["Cash"], code="Duplicate")):
-        with pytest.raises(IntegrityError):
-            await accounting.create_account(duplicate)
+    with pytest.raises(IntegrityError):
+        await accounting.create_account(code="Cash")
+    with pytest.raises(IntegrityError):
+        await accounting.create_account(code="Duplicate", account_id=accounts["Cash"])
     request = helpers.sale(accounts, key="invalid")
     for account_id in (foreign["Sales"], uuid4()):
         with pytest.raises(exceptions.AccountingError, match="belong to this ledger"):

@@ -19,29 +19,7 @@ How much of a customer’s payment has the shop earned?
 
 A **transaction** changes the accounts. Its **journal entry** records the date, purpose and amount posted to each account.
 
-Start with the owner’s CHF 1,000 deposit. `transfer()` creates equal debit and credit postings from one positive amount.
-
-<Equation :terms="[['Bank', '+1,000'], ['Capital', '−1,000'], ['Sum', '0']]" operators="+=" />
-
 <!--@include: ../examples/start.md-->
-
-::: details Python: Record the initial deposit
-
-```python
-bank = await accounting.create_account(code="bank", name="Bank", kind="cash")
-capital = await accounting.create_account(code="capital", name="Capital", kind="equity")
-
-await accounting.transfer(
-    debit=bank,
-    credit=capital,
-    amount="1000.00",
-    date=date(2026, 1, 1),
-    key="deposit:1",
-    description="Owner deposit",
-)
-print(await accounting.balance(bank))  # 1000.00
-```
-:::
 
 A payment provider reports the sale in cents. Convert to francs before posting: 100 cents make one franc.
 
@@ -69,8 +47,8 @@ Each `Posting` pairs an account ID with a signed amount. The three amounts must 
 ```python
 from ezstorage import schemas
 
-revenue = await accounting.create_account(code="revenue", name="Revenue", kind="income")
-vat = await accounting.create_account(
+revenue = accounting.create_account(code="revenue", name="Revenue", kind="income")
+vat = accounting.create_account(
     code="vat-payable", name="VAT payable", kind="liability"
 )
 
@@ -88,14 +66,17 @@ print(sum(line.amount for line in lines))  # 0.00
 ::: details Python: Post the sale
 
 ```python
+from datetime import date
+from ezstorage import schemas
+
 journal = schemas.Journal(
     date=date(2026, 1, 15),
     key="sale:1043",
     description="Cash sale including tax",
     postings=lines,
 )
-entry = await accounting.post(journal)
-print(await accounting.balance(bank))  # 1108.10
+entry = accounting.post(journal)
+print(accounting.balance(bank))  # 1108.10
 ```
 :::
 
@@ -106,9 +87,11 @@ print(await accounting.balance(bank))  # 1108.10
 <Equation :terms="[['First post', '1'], ['Retry', '0'], ['Entries', '1']]" operators="+=" />
 
 ```python
-retry = await accounting.post(journal)
+from ezstorage import schemas
+
+retry: schemas.Entry = accounting.post(journal)
 print(retry.id == entry.id)  # True
-print(await accounting.balance(bank))  # 1108.10
+print(accounting.balance(bank))  # 1108.10
 ```
 
 Changing the description or actor while reusing the key causes a conflict.
@@ -120,7 +103,7 @@ from ezstorage import exceptions
 
 changed = journal.model_copy(update={"description": "Different sale"})
 try:
-    await accounting.post(changed)
+    accounting.post(changed)
 except exceptions.IdempotencyError:
     print("This key already belongs to a different entry.")
 ```
@@ -135,14 +118,16 @@ except exceptions.IdempotencyError:
 ::: details Python: Reverse the sale
 
 ```python
-reversal = await accounting.reverse(
+from datetime import date
+
+reversal = accounting.reverse(
     entry.id,
     date=date(2026, 1, 16),
     key="sale:1043:reversal",
     description="Incorrect sale",
 )
 print(reversal.reversal_of == entry.id)  # True
-print(await accounting.balance(bank))  # 1000.00
+print(accounting.balance(bank))  # 1000.00
 ```
 :::
 
@@ -155,8 +140,10 @@ Debit Bank and credit service income. The customer paid for new work, so the ear
 ::: details Python: Record the repair fee
 
 ```python
-repairs = await accounting.create_account(code="3400", name="Repairs", kind="income")
-await accounting.transfer(
+from datetime import date
+
+repairs = accounting.create_account(code="3400", name="Repairs", kind="income")
+accounting.transfer(
     debit=bank,
     credit=repairs,
     amount="75.00",
@@ -164,7 +151,7 @@ await accounting.transfer(
     key="repair:16",
     description="Repair a customer’s chair",
 )
-print(await accounting.balance(repairs))  # -75.00
+print(accounting.balance(repairs))  # -75.00
 ```
 :::
 
@@ -183,5 +170,3 @@ The −75.00 credit means income increased by CHF 75.
 - **3900 Changes of inventories of finished goods** — Completed chairs at cost: CHF 200 → 260. The CHF 60 increase offsets production costs, not customer sales.
 - **3901 Changes of inventories of unfinished goods** — Work in progress: CHF 90 → 30. The CHF 60 decrease can represent chairs transferred to finished goods.
 - **3940 Changes of inventories of non-invoiced services** — If all CHF 80 of opening work is billed and none remains, the −CHF 80 change prevents double counting.
-
-<!--@include: ../examples/end.md-->

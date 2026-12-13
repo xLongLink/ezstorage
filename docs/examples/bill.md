@@ -5,11 +5,11 @@
 ::: details Python: Record January electricity
 
 ```python
-power = await accounting.create_account(code="power", name="Power", kind="expense")
-payable = await accounting.create_account(
-    code="payable", name="Payable", kind="liability"
-)
-await accounting.transfer(
+from datetime import date
+
+power = accounting.create_account(code="power", name="Power", kind="expense")
+payable = accounting.create_account(code="payable", name="Payable", kind="liability")
+accounting.transfer(
     debit=power,
     credit=payable,
     amount="20.00",
@@ -17,6 +17,6 @@ await accounting.transfer(
     key="power:jan",
     description="January electricity",
 )
-print(await accounting.balance(payable))  # -20.00
+print(accounting.balance(payable))  # -20.00
 ```
 :::
