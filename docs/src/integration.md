@@ -27,17 +27,15 @@ async def main() -> None:
         async with AsyncSession(engine) as session, session.begin():
             accounting = Accounting(session, actor="user:42")
             await accounting.initialize(currency="EUR")
-            bank = await accounting.create_account(code="bank")
-            deposits = await accounting.create_account(code="deposits")
             await accounting.transfer(
-                debit=bank,
-                credit=deposits,
+                debit="bank",
+                credit="deposits",
                 amount="75.00",
                 date=date(2026, 1, 1),
                 key="deposit:1",
                 description="Refundable deposit",
             )
-            balance = await accounting.balance(bank)
+            balance = await accounting.balance("bank")
         print("Bank balance:", balance, "EUR")
     finally:
         await engine.dispose()
@@ -46,7 +44,7 @@ async def main() -> None:
 asyncio.run(main())
 ```
 
-After commit, the script prints `Bank balance: 75.00 EUR`. In an application, create the schema, settings and accounts once. Concurrent tasks can share the engine but need separate sessions.
+After commit, the script prints `Bank balance: 75.00 EUR`. Create the schema and initialize the ledger once. Concurrent tasks can share the engine but need separate sessions.
 
 ## Record business data atomically
 
@@ -75,17 +73,14 @@ async def main() -> None:
         async with AsyncSession(engine) as session, session.begin():
             books = Accounting(session, actor="service:payments")
             await books.initialize(currency="EUR")
-            await books.create_account(code="bank")
-            await books.create_account(code="deposits")
 
         async def record(event_id: str, *, fail: bool = False) -> None:
             async with AsyncSession(engine) as session, session.begin():
                 await session.execute(events.insert().values(id=event_id))
                 books = Accounting(session, actor="service:payments")
-                accounts = {account.code: account for account in await books.chart()}
                 await books.transfer(
-                    debit=accounts["bank"],
-                    credit=accounts["deposits"],
+                    debit="bank",
+                    credit="deposits",
                     amount="75.00",
                     date=date(2026, 1, 1),
                     key=f"receipt:{event_id}",
@@ -123,7 +118,7 @@ Neither the failed event nor its journal survives. The accepted event and its jo
 
 ## Schema and connection setup
 
-Importing `ezstorages` registers `accounts`, `entries`, `lines`, `closed_periods` and `ledger_settings` in the same `SQLModel.metadata` as the SDK. Import all host models before creating tables. The host controls schema creation. Use a fresh database for this schema: `create_all()` does not rename old tables or transfer entries.
+Importing `ezstorages` registers `entries`, `lines`, `closed_periods` and `ledger_settings` in the same `SQLModel.metadata` as the SDK. Import all host models before creating tables. The host controls schema creation. Use a fresh database for this schema: `create_all()` does not change existing columns or transfer entries.
 
 For SQLite, enable `PRAGMA foreign_keys=ON` on every connection before writes begin. The [library engine helper](./api#database-setup) configures this. A host engine must configure it too: SQLite cannot enable foreign keys after a write transaction starts, and accounting rejects writes in that state.
 

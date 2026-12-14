@@ -2,7 +2,7 @@
 
 ## Synchronous script
 
-For a new database, follow [Record a first entry](./books#record-a-first-entry). The script creates the tables, initializes the ledger and adds Bank and Deposits.
+For a new database, follow [Record a first entry](./books#record-a-first-entry). The script creates the tables, initializes the ledger and records a deposit.
 
 ## Reopen a ledger
 
@@ -17,13 +17,12 @@ engine = database.create_engine("sqlite:///./books.db")
 try:
     with Session(engine) as session, session.begin():
         books = Accounting(session, actor="user:42")
-        for account in books.chart():
-            print(account.code, books.balance(account))
+        print(books.balance("deposits"))
 finally:
     engine.dispose()
 ```
 
-The negative sign marks a credit balance. You owe EUR 75.
+The script prints `-75.00`. The negative sign marks a credit balance. You owe EUR 75.
 
 ## Async application
 
@@ -36,13 +35,11 @@ Use `Accounting` inside the caller’s transaction. Both APIs accept [exact amou
 | Method | Purpose |
 | --- | --- |
 | `initialize(currency="EUR")` | Set up the ledger once. Foreign postings require a base currency. |
-| `create_account(code=...)` | Add an [account](./books#start-with-an-empty-chart). Optional fields are `name` and `account_id` (UUID). |
-| `chart()` | List all accounts in code order, including unused accounts. |
-| `transfer(...)` | Transfer a positive amount between two distinct accounts. |
+| `transfer(...)` | Transfer a positive amount between two distinct [account codes](./books#choose-account-codes). |
 | `post(journal)` | Record a `schemas.Journal` with 2–10,000 postings. |
-| `balance(account, start=..., end=...)` | Return debits minus credits for one account. |
+| `balance(account, start=..., end=...)` | Return debits minus credits for one code, or zero if no postings match. |
 | `journal(start=..., end=...)` | Read complete entries in date order. |
-| `trial_balance(start=..., end=...)` | Return each account’s debits, credits and net movement. |
+| `trial_balance(start=..., end=...)` | Return debits, credits and net movement for codes with postings in the period. |
 | `reverse(entry_id, date=..., key=..., description=...)` | Offset an entry once while preserving the original. |
 | `close_period(start, end)` | Block new postings in an inclusive date range. |
 | `closed_periods()` | List closed periods and the actors who closed them. |

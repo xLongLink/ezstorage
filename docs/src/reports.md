@@ -19,14 +19,12 @@ from sqlalchemy.orm import Session
 
 
 def inspect(books: Accounting) -> None:
-    accounts = books.chart()
-    bank = next(account for account in accounts if account.code == "bank")
     start = date(2026, 1, 2)
     end = date(2026, 1, 3)
-    print(books.balance(bank, start=start, end=end), books.balance(bank, end=end))
+    print(books.balance("bank", start=start, end=end), books.balance("bank", end=end))
 
     for row in books.trial_balance(end=end):
-        print(row.account.code, row.debit, row.credit, row.net)
+        print(row.account, row.debit, row.credit, row.net)
 
 
 engine = database.create_engine("sqlite:///./books.db")
@@ -40,10 +38,10 @@ finally:
 
 ## Read the trial balance
 
-The **trial balance** lists each account’s gross debits, gross credits and net movement. Equal totals detect imbalance, not omissions or incorrect classification.
+The **trial balance** lists gross debits, gross credits and net movement for codes with postings in the selected dates. Deposits appears even though its net is zero: both the receipt and settlement are included. A code without postings in the period has no row, and `balance()` returns zero for it.
 
 The first line prints `-70.00 5.00`. The Bank row shows `bank 75.00 70.00 5.00` because the cutoff includes the initial deposit. Use `books.journal(start=start, end=end)` to inspect the entries behind the January 2–3 movement.
 
 ## Preserve provenance
 
-Detached accounts and entries retain a `source_id`. Check this value before combining results outside the database. It identifies the source; it neither selects a database nor grants access.
+Trial balance rows and journal entries retain a `source_id`. Check this value before combining results outside the database. It identifies the source; it neither selects a database nor grants access.

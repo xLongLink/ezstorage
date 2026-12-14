@@ -1,5 +1,4 @@
 import pytest
-from uuid import uuid4
 from tests import helpers
 from datetime import date
 from pydantic import ValidationError
@@ -24,7 +23,7 @@ async def test_inverted_dates_fail_before_database_access() -> None:
 async def test_unbalanced_journal_fails_before_database_access() -> None:
     """Reject an unbalanced request before opening a savepoint or locking the ledger."""
     books = Accounting(AsyncSession(), actor="owner")
-    request = helpers.sale({"Cash": uuid4(), "Sales": uuid4()})
+    request = helpers.sale()
     unbalanced = request.model_copy(update={"postings": request.postings[:1] * 2})
     with pytest.raises(ValueError, match="sum exactly to zero"):
         await books.post(unbalanced)

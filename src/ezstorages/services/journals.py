@@ -4,7 +4,7 @@ from sqlmodel import col
 from ezstorages import money, models, schemas
 from sqlalchemy import Select, ColumnElement, exists, insert, select
 from sqlalchemy.orm import Session
-from ezstorages.services import periods, accounts
+from ezstorages.services import periods
 
 _CENT = money.amount(1)
 
@@ -28,7 +28,7 @@ def amounts(journal: schemas.Journal) -> tuple[int, ...]:
 
 def _posting(line: models.Line) -> schemas.Posting:
     return schemas.Posting(
-        account_id=line.account_id,
+        account=line.account,
         amount=money.amount(line.units),
         currency=line.currency,
         foreign_amount=money.amount(line.foreign_units) if line.foreign_units is not None else None,
@@ -71,8 +71,8 @@ def read(session: Session, source_id: UUID, dates: list[ColumnElement[bool]]) ->
 
 def transfer(  # ruff: ignore[too-many-arguments]
     *,
-    debit: schemas.Account,
-    credit: schemas.Account,
+    debit: str,
+    credit: str,
     amount: money.DecimalInput,
     date: date,
     key: str,
@@ -88,17 +88,16 @@ def transfer(  # ruff: ignore[too-many-arguments]
 
     """
     value = money.decimal(amount)
-    if value <= 0 or debit.id == credit.id:
+    debit_line = schemas.Posting(account=debit, amount=value)
+    credit_line = schemas.Posting(account=credit, amount=value.copy_negate())
+    if value <= 0 or debit_line.account == credit_line.account:
         msg = "Transfer requires a positive amount and distinct accounts"
         raise ValueError(msg)
     return schemas.Journal(
         date=date,
         key=key,
         description=description,
-        postings=(
-            schemas.Posting(account_id=debit.id, amount=value),
-            schemas.Posting(account_id=credit.id, amount=value.copy_negate()),
-        ),
+        postings=(debit_line, credit_line),
     )
 
 
@@ -178,14 +177,11 @@ def post(  # ruff: ignore[too-many-arguments]
         msg = "Entry already reversed"
         raise ValueError(msg)
     postings = []
-    account_ids = set()
     for line, units in zip(journal.postings, units_by_line, strict=True):
         if line.currency and (not settings.currency or settings.currency == line.currency):
             msg = "Foreign postings require a distinct ledger currency"
             raise ValueError(msg)
-        account_ids.add(line.account_id)
         postings.append(line if line.amount.same_quantum(_CENT) else line.model_copy(update={"amount": money.amount(units)}))
-    accounts.require_accounts(session, account_ids)
     entry = schemas.Entry(
         date=journal.date,
         key=journal.key,
@@ -208,7 +204,7 @@ def _insert(session: Session, entry: schemas.Entry, units_by_line: tuple[int, ..
         {
             "entry_id": entry.id,
             "position": position,
-            "account_id": posting.account_id,
+            "account": posting.account,
             "units": value,
             "currency": posting.currency,
             "foreign_units": money.units(posting.foreign_amount) if posting.foreign_amount is not None else None,

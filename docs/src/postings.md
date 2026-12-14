@@ -25,34 +25,28 @@ from sqlalchemy.orm import Session
 
 
 def record(books: Accounting) -> None:
-    accounts = {account.code: account for account in books.chart()}
-    bank = accounts["bank"]
-    deposits = accounts["deposits"]
-    reserve = books.create_account(code="reserve")
-    income = books.create_account(code="fees")
-
     books.transfer(
-        debit=reserve,
-        credit=bank,
+        debit="reserve",
+        credit="bank",
         amount="10.00",
         date=date(2026, 1, 2),
         key="reserve:1",
         description="Move cash to reserve",
     )
-    print(books.balance(bank), books.balance(reserve))
+    print(books.balance("bank"), books.balance("reserve"))
 
     settlement = schemas.Journal(
         date=date(2026, 1, 3),
         key="settlement:1",
         description="Refund deposit less earned fee",
         postings=(
-            schemas.Posting(account_id=deposits.id, amount="75.00"),
-            schemas.Posting(account_id=bank.id, amount="-60.00"),
-            schemas.Posting(account_id=income.id, amount="-15.00"),
+            schemas.Posting(account="deposits", amount="75.00"),
+            schemas.Posting(account="bank", amount="-60.00"),
+            schemas.Posting(account="fees", amount="-15.00"),
         ),
     )
     books.post(settlement)
-    print(books.balance(bank), books.balance(deposits), books.balance(income))
+    print(books.balance("bank"), books.balance("deposits"), books.balance("fees"))
 
 
 engine = database.create_engine("sqlite:///./books.db")

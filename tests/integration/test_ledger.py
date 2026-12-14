@@ -14,26 +14,26 @@ async def test_taxable_sale_trial_balance(session: AsyncSession) -> None:
     """Reconcile a tax-inclusive receipt without counting tax as revenue."""
     books = Accounting(session, actor="checkout:7")
     await books.initialize(currency="EUR")
-    assert await books.chart() == ()
-    bank = await books.create_account(code="till")
-    vat = await books.create_account(code="tax-due")
-    sales = await books.create_account(code="meals")
+    assert await books.trial_balance() == ()
+    bank = "till"
+    vat = "tax-due"
+    sales = "meals"
     invoice = schemas.Journal(
         date=JAN,
         key="invoice",
         description="Cash sale",
         postings=(
-            schemas.Posting(account_id=bank.id, amount="108.10"),
-            schemas.Posting(account_id=sales.id, amount="-100.00"),
-            schemas.Posting(account_id=vat.id, amount="-8.10"),
+            schemas.Posting(account=bank, amount="108.10"),
+            schemas.Posting(account=sales, amount="-100.00"),
+            schemas.Posting(account=vat, amount="-8.10"),
         ),
     )
     await books.post(invoice)
     balances = await books.trial_balance()
-    assert {row.account.id: row.net for row in balances} == {
-        bank.id: Decimal("108.10"),
-        sales.id: Decimal("-100.00"),
-        vat.id: Decimal("-8.10"),
+    assert {row.account: row.net for row in balances} == {
+        bank: Decimal("108.10"),
+        sales: Decimal("-100.00"),
+        vat: Decimal("-8.10"),
     }
 
 
@@ -41,9 +41,8 @@ async def test_close_retry_and_correct(session: AsyncSession) -> None:
     """Preserve the closed month and offset an error in the next one."""
     books = Accounting(session, actor="owner")
     await books.initialize(currency="CHF")
-    rent = await books.create_account(code="6000", name="Rent")
-    bank = await books.create_account(code="1000", name="Bank")
-    assert await books.chart() == (bank, rent)
+    rent = "6000"
+    bank = "1000"
     original = await books.transfer(date=JAN, key="rent", debit=rent, credit=bank, amount="150.01", description="January rent")
     close = await books.close_period(JAN, date(2026, 1, 31))
     assert await books.closed_periods() == (close,)
@@ -67,16 +66,16 @@ async def test_foreign_reversal(session: AsyncSession) -> None:
     """Offset source and base amounts without changing the original journal."""
     books = Accounting(session, actor="owner")
     await books.initialize(currency="CHF")
-    expense = await books.create_account(code="6100")
-    bank = await books.create_account(code="1000")
+    expense = "6100"
+    bank = "1000"
     request = schemas.Journal(
         date=JAN,
         key="invoice",
         description="Shared expense",
         postings=(
-            schemas.Posting(account_id=expense.id, amount="90", currency="EUR", foreign_amount="100"),
-            schemas.Posting(account_id=expense.id, amount="45", currency="EUR", foreign_amount="50"),
-            schemas.Posting(account_id=bank.id, amount="-135"),
+            schemas.Posting(account=expense, amount="90", currency="EUR", foreign_amount="100"),
+            schemas.Posting(account=expense, amount="45", currency="EUR", foreign_amount="50"),
+            schemas.Posting(account=bank, amount="-135"),
         ),
     )
     entry = await books.post(request)
@@ -98,8 +97,12 @@ async def test_invalid_transfers(session: AsyncSession) -> None:
     """Reject inconsistent currencies or ambiguous transfers without posting."""
     books = Accounting(session, actor="owner")
     await books.initialize(currency="CHF")
-    cash = await books.create_account(code="1000")
-    rent = await books.create_account(code="6000")
+    cash = "1000"
+    rent = "6000"
+    with pytest.raises(ValueError, match="distinct"):
+        await books.transfer(date=JAN, key="same", debit=" 1000 ", credit=cash, amount="20", description="Same code")
+    with pytest.raises(ValueError, match="account"):
+        await books.transfer(date=JAN, key="blank", debit="  ", credit=cash, amount="20", description="Blank code")
     with pytest.raises(ValueError, match="positive"):
         await books.transfer(date=JAN, key="rent", debit=rent, credit=cash, amount="-20", description="Rent")
     with pytest.raises(ValueError, match="distinct ledger currency"):
@@ -109,8 +112,8 @@ async def test_invalid_transfers(session: AsyncSession) -> None:
                 key="rent",
                 description="Rent",
                 postings=(
-                    schemas.Posting(account_id=rent.id, amount=20, currency="CHF", foreign_amount=30),
-                    schemas.Posting(account_id=cash.id, amount=-20),
+                    schemas.Posting(account=rent, amount=20, currency="CHF", foreign_amount=30),
+                    schemas.Posting(account=cash, amount=-20),
                 ),
             ),
         )

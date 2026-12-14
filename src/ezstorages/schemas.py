@@ -4,7 +4,7 @@ from decimal import Decimal
 from datetime import date
 from pydantic import Field, BaseModel, ConfigDict, model_validator
 from ezstorages import money
-from ezstorages.types import Text, Actor, Amount, Currency, RecordedAt
+from ezstorages.types import Text, Actor, Amount, Currency, RecordedAt, AccountCode
 
 
 class Schema(BaseModel):
@@ -13,19 +13,10 @@ class Schema(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid", str_strip_whitespace=True, from_attributes=True)
 
 
-class Account(Schema):
-    """Identify a bookkeeping account and the books it belongs to."""
-
-    source_id: UUID
-    id: UUID
-    code: Text
-    name: Text | None = None
-
-
 class Posting(Schema):
     """Describe one debit-positive or credit-negative journal line."""
 
-    account_id: UUID
+    account: AccountCode
     amount: Amount
     currency: Currency | None = None
     foreign_amount: Amount | None = None
@@ -83,7 +74,8 @@ class ClosedPeriod(Schema):
 class Balance(Schema):
     """Report gross movements and debit-minus-credit net."""
 
-    account: Account
+    source_id: UUID
+    account: AccountCode
     debit: Decimal
     credit: Decimal
     net: Decimal

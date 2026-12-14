@@ -11,16 +11,10 @@ from sqlmodel.ext.asyncio import session as sqlmodel
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine
 
 
-async def seeded(engine: AsyncEngine) -> dict[str, UUID]:
-    """Commit a ledger for use by concurrent sessions.
-
-    Returns:
-        Account IDs keyed by code.
-
-    """
+async def seeded(engine: AsyncEngine) -> None:
+    """Commit a ledger for concurrent sessions."""
     async with AsyncSession(engine) as session, session.begin():
-        _, accounts = await helpers.setup(session)
-        return accounts
+        await helpers.setup(session)
 
 
 async def test_concurrent_initialization(engine: AsyncEngine) -> None:
@@ -46,12 +40,12 @@ async def test_concurrent_initialization(engine: AsyncEngine) -> None:
 
 async def test_concurrent_posting_and_idempotency(engine: AsyncEngine) -> None:
     """Serialize concurrent retries without duplicating entries or losing independent writes."""
-    accounts = await seeded(engine)
+    await seeded(engine)
 
     async def post(key: str) -> UUID:
         async with AsyncSession(engine) as session, session.begin():
             accounting = Accounting(session, actor="postgres:accountant")
-            return (await accounting.post(helpers.sale(accounts, key))).id
+            return (await accounting.post(helpers.sale(key))).id
 
     workers = 8
     repeated = await asyncio.wait_for(asyncio.gather(*(post("same") for _ in range(workers))), timeout=20)
@@ -65,18 +59,18 @@ async def test_concurrent_posting_and_idempotency(engine: AsyncEngine) -> None:
         assert trial[0].credit == trial[1].debit == 0
         assert len(await accounting.journal()) == workers + 1
         with pytest.raises(ValueError, match="Idempotency key"):
-            await accounting.post(helpers.sale(accounts, "same").model_copy(update={"description": "Changed"}))
+            await accounting.post(helpers.sale("same").model_copy(update={"description": "Changed"}))
 
 
 async def test_business_and_accounting_rollback_together(engine: AsyncEngine) -> None:
     """Commit or roll back host business records and accounting entries together."""
-    accounts = await seeded(engine)
+    await seeded(engine)
     metadata = MetaData()
     business = Table("host_operations", metadata, Column("id", Uuid, primary_key=True), Column("amount", Integer))
     async with engine.begin() as connection:
         await connection.run_sync(metadata.create_all)
     operation_id = uuid4()
-    request = helpers.sale(accounts, "rollback")
+    request = helpers.sale("rollback")
 
     async def fail_host_transaction() -> None:
         async with sqlmodel.AsyncSession(engine) as session:
@@ -95,7 +89,6 @@ async def test_business_and_accounting_rollback_together(engine: AsyncEngine) ->
         accounting = Accounting(session, actor="postgres:accountant")
         assert not await accounting.journal()
         await session.exec(business.insert().values(id=operation_id, amount=1001))
-        assert await accounting.chart()
         recovered = await accounting.post(request)
     async with AsyncSession(engine) as session, session.begin():
         assert await session.scalar(select(func.count()).select_from(business)) == 1
@@ -108,17 +101,17 @@ async def test_business_and_accounting_rollback_together(engine: AsyncEngine) ->
 
 async def test_host_savepoint_rollback_preserves_outer_work(engine: AsyncEngine) -> None:
     """Roll back host and accounting work together inside a host-owned savepoint."""
-    accounts = await seeded(engine)
+    await seeded(engine)
     metadata = MetaData()
     business = Table("host_savepoint_operations", metadata, Column("id", Uuid, primary_key=True))
     async with engine.begin() as connection:
         await connection.run_sync(metadata.create_all)
     earlier_id, retried_id = uuid4(), uuid4()
-    request = helpers.sale(accounts, "nested")
+    request = helpers.sale("nested")
     async with AsyncSession(engine) as session, session.begin():
         accounting = Accounting(session, actor="postgres:accountant")
         await session.execute(business.insert().values(id=earlier_id))
-        original = await accounting.post(helpers.sale(accounts, "earlier"))
+        original = await accounting.post(helpers.sale("earlier"))
 
         async def fail_host_savepoint() -> None:
             async with session.begin_nested():
@@ -145,10 +138,10 @@ async def test_host_savepoint_rollback_preserves_outer_work(engine: AsyncEngine)
 @pytest.mark.parametrize("backend", ["postgresql"], indirect=True)
 async def test_cancelled_ledger_lock_wait_requires_host_rollback(engine: AsyncEngine) -> None:
     """Recover from query cancellation by rolling back the host transaction before retry."""
-    accounts = await seeded(engine)
-    request = helpers.sale(accounts)
+    await seeded(engine)
+    request = helpers.sale()
     async with AsyncSession(engine) as session, session.begin():
-        await session.execute(models.Account.__table__.insert().values(id=uuid4(), code="Pending"))
+        await session.execute(text("CREATE TABLE pending_work (id INTEGER)"))
         accounting = Accounting(session, actor="postgres:accountant")
         waiter_pid = await session.scalar(text("SELECT pg_backend_pid()"))
         async with AsyncSession(engine) as blocker, blocker.begin():
@@ -171,7 +164,7 @@ async def test_cancelled_ledger_lock_wait_requires_host_rollback(engine: AsyncEn
             await accounting.journal()
         await session.rollback()
     async with AsyncSession(engine) as session, session.begin():
-        assert await session.scalar(select(models.Account.id).where(models.Account.code == "Pending")) is None
+        assert await session.scalar(text("SELECT to_regclass('pending_work')")) is None
         accounting = Accounting(session, actor="postgres:accountant")
         assert await accounting.journal() == ()
         recovered = await accounting.post(request)
@@ -181,36 +174,11 @@ async def test_cancelled_ledger_lock_wait_requires_host_rollback(engine: AsyncEn
         assert await accounting.post(request) == recovered
 
 
-async def test_concurrent_duplicate_accounts_allow_loser_recovery(engine: AsyncEngine) -> None:
-    """Keep one account per code and let the rejected transaction continue."""
-    await seeded(engine)
-    ready = asyncio.Barrier(2)
-
-    async def create_account() -> schemas.Account:
-        async with AsyncSession(engine) as session, session.begin():
-            accounting = Accounting(session, actor="postgres:accountant")
-            await ready.wait()
-            try:
-                return await accounting.create_account(code="Bank")
-            except IntegrityError:
-                assert session.in_transaction()
-                return await accounting.create_account(code="Recovered")
-
-    accounts = await asyncio.wait_for(asyncio.gather(create_account(), create_account()), timeout=20)
-    assert {account.code for account in accounts} == {"Bank", "Recovered"}
-    async with AsyncSession(engine) as session, session.begin():
-        accounting = Accounting(session, actor="postgres:accountant")
-        by_code = {account.code: account.id for account in await accounting.chart()}
-        assert set(by_code) == {"Cash", "Sales", "Bank", "Recovered"}
-        for account in accounts:
-            assert by_code[account.code] == account.id
-
-
 async def test_concurrent_conflicting_payloads_have_one_winner(engine: AsyncEngine) -> None:
     """Commit one payload and reject the competing payload without extra rows."""
-    accounts = await seeded(engine)
+    await seeded(engine)
     ready = asyncio.Barrier(2)
-    requests = (helpers.sale(accounts, amount="10.01"), helpers.sale(accounts, amount="20.02"))
+    requests = (helpers.sale(amount="10.01"), helpers.sale(amount="20.02"))
 
     async def post(request: schemas.Journal) -> schemas.Entry:
         async with AsyncSession(engine) as session, session.begin():
@@ -238,16 +206,16 @@ async def test_concurrent_conflicting_payloads_have_one_winner(engine: AsyncEngi
 @pytest.mark.parametrize("backend", ["postgresql"], indirect=True)
 async def test_failed_line_insert_preserves_outer_transaction(engine: AsyncEngine) -> None:
     """Remove partially inserted journals before recovery."""
-    accounts = await seeded(engine)
+    await seeded(engine)
     async with engine.begin() as connection:
         await connection.execute(text("ALTER TABLE lines ADD CONSTRAINT reject_test_units CHECK (units != 13)"))
     async with AsyncSession(engine) as session, session.begin():
         accounting = Accounting(session, actor="postgres:accountant")
-        entry = await accounting.post(helpers.sale(accounts, "valid"))
+        entry = await accounting.post(helpers.sale("valid"))
         with pytest.raises(IntegrityError):
-            await accounting.post(helpers.sale(accounts, "rejected", amount="0.13"))
+            await accounting.post(helpers.sale("rejected", amount="0.13"))
         assert await accounting.journal() == (entry,)
-        recovered = await accounting.post(helpers.sale(accounts, "rejected"))
+        recovered = await accounting.post(helpers.sale("rejected"))
     async with AsyncSession(engine) as session, session.begin():
         accounting = Accounting(session, actor="postgres:accountant")
         assert {item.id for item in await accounting.journal()} == {entry.id, recovered.id}

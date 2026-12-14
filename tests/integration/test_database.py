@@ -14,8 +14,8 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engin
 async def test_accounting_only_rollback(engine: AsyncEngine) -> None:
     """Never let a released accounting savepoint commit the host transaction."""
     async with AsyncSession(engine) as session, session.begin():
-        accounting, accounts = await helpers.setup(session)
-        await accounting.post(helpers.sale(accounts))
+        accounting = await helpers.setup(session)
+        await accounting.post(helpers.sale())
         await session.rollback()
     async with AsyncSession(engine) as session, session.begin():
         assert await session.scalar(select(models.Settings.singleton)) is None
@@ -26,18 +26,18 @@ async def test_accounting_only_rollback(engine: AsyncEngine) -> None:
 async def test_sqlite_reader_does_not_reserve_writer(engine: AsyncEngine) -> None:
     """Allow a writer beside a reader without exposing uncommitted entries."""
     async with AsyncSession(engine) as session, session.begin():
-        _, accounts = await helpers.setup(session)
+        await helpers.setup(session)
     async with AsyncSession(engine) as reader, reader.begin():
         books = Accounting(reader, actor="reader")
         assert not await books.journal()
         async with AsyncSession(engine) as writer, writer.begin():
             other = Accounting(writer, actor="writer")
-            await other.post(helpers.sale(accounts))
+            await other.post(helpers.sale())
             assert not await books.journal()
             await writer.rollback()
     async with AsyncSession(engine) as session, session.begin():
         books = Accounting(session, actor="writer")
-        entry = await books.post(helpers.sale(accounts, amount="20"))
+        entry = await books.post(helpers.sale(amount="20"))
         assert await books.journal() == (entry,)
 
 
@@ -48,8 +48,8 @@ async def test_unconfigured_sqlite_outer_rollback(tmp_path: Path) -> None:
         async with engine.begin() as connection:
             await connection.run_sync(SQLModel.metadata.create_all)
         async with AsyncSession(engine) as session, session.begin():
-            accounting, accounts = await helpers.setup(session)
-            await accounting.post(helpers.sale(accounts))
+            accounting = await helpers.setup(session)
+            await accounting.post(helpers.sale())
             await session.rollback()
         async with AsyncSession(engine) as session, session.begin():
             assert await session.scalar(select(models.Settings.singleton)) is None
@@ -70,16 +70,16 @@ async def test_unconfigured_sqlite_outer_rollback(tmp_path: Path) -> None:
 async def test_utc_round_trip_and_line_constraints(engine: AsyncEngine) -> None:
     """Restore UTC after reconnect and reject invalid direct line writes."""
     async with AsyncSession(engine) as session, session.begin():
-        accounting, accounts = await helpers.setup(session)
-        original = await accounting.post(helpers.sale(accounts))
+        accounting = await helpers.setup(session)
+        original = await accounting.post(helpers.sale())
     async with AsyncSession(engine) as session, session.begin():
         accounting = Accounting(session, actor="test:accountant")
         restored = (await accounting.journal())[0]
         assert restored == original
         assert restored.recorded_at.tzinfo is UTC
-        cash = accounts["Cash"]
-        for entry_id, account_id, position, units in (
-            (original.id, uuid4(), 99, 100),
+        cash = "Cash"
+        for entry_id, account, position, units in (
+            (original.id, "", 99, 100),
             (uuid4(), cash, 99, 100),
             (original.id, cash, -1, 100),
             (original.id, cash, 99, 0),
@@ -92,7 +92,7 @@ async def test_utc_round_trip_and_line_constraints(engine: AsyncEngine) -> None:
                         models.Line.__table__.insert().values(
                             entry_id=entry_id,
                             position=position,
-                            account_id=account_id,
+                            account=account,
                             units=units,
                         ),
                     )
@@ -102,9 +102,9 @@ async def test_utc_round_trip_and_line_constraints(engine: AsyncEngine) -> None:
 async def test_foreign_line_constraints(engine: AsyncEngine) -> None:
     """Reject incomplete or inconsistent source amounts even outside the posting API."""
     async with AsyncSession(engine) as session, session.begin():
-        accounting, accounts = await helpers.setup(session)
-        original = await accounting.post(helpers.sale(accounts))
-        line = models.Line.__table__.insert().values(entry_id=original.id, position=2, account_id=accounts["Cash"])
+        accounting = await helpers.setup(session)
+        original = await accounting.post(helpers.sale())
+        line = models.Line.__table__.insert().values(entry_id=original.id, position=2, account="Cash")
         for units, currency, foreign in (
             (100, None, 50),
             (100, "EUR", None),

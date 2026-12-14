@@ -24,8 +24,6 @@ class Accounting:
         self._accounting = engine.Accounting(session.sync_session, actor=actor)
 
     initialize = _async(engine.Accounting.initialize)
-    create_account = _async(engine.Accounting.create_account)
-    chart = _async(engine.Accounting.chart)
     close_period = _async(engine.Accounting.close_period)
     closed_periods = _async(engine.Accounting.closed_periods)
     transfer = _async(engine.Accounting.transfer)

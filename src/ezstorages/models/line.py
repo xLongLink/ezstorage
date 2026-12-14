@@ -18,6 +18,7 @@ class Line(SQLModel, table=True):
         _amount("units"),
         _amount("foreign_units"),
         CheckConstraint("position >= 0"),
+        CheckConstraint("length(account) BETWEEN 1 AND 255 AND account = trim(account)"),
         CheckConstraint("(currency IS NULL) = (foreign_units IS NULL)"),
         CheckConstraint("(units > 0) = (foreign_units > 0)"),
         CheckConstraint(
@@ -30,7 +31,7 @@ class Line(SQLModel, table=True):
 
     entry_id: UUID = Field(foreign_key="entries.id", primary_key=True)
     position: int = Field(primary_key=True)
-    account_id: UUID = Field(foreign_key="accounts.id", index=True)
+    account: str = Field(index=True)
     units: int = Field(sa_type=BigInteger)
     currency: str | None = None
     foreign_units: int | None = Field(default=None, sa_type=BigInteger)

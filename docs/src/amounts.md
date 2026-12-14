@@ -27,11 +27,10 @@ The **base currency** is the currency in which entries balance. A foreign postin
 With EUR as the base currency and a rate of EUR 1.085 per USD, USD 100 converts to `100 × 1.085 = 108.50` euros.
 
 ```python
-from uuid import uuid4
 from ezstorages import schemas
 
 posting = schemas.Posting(
-    account_id=uuid4(),
+    account="bank",
     amount="108.50",
     foreign_amount="100.00",
     currency="USD",
@@ -39,6 +38,6 @@ posting = schemas.Posting(
 print(posting.foreign_amount, posting.currency, posting.amount)
 ```
 
-This prints `100.00 USD 108.50`. The host calculates the base amount before posting. To record the posting, replace the placeholder UUID with an account ID from the selected database.
+This prints `100.00 USD 108.50`. The host calculates the base amount before posting.
 
 The source currency must differ from the configured base currency. Both amounts must be nonzero, use two decimals and have the same sign.

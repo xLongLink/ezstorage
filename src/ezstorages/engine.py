@@ -8,10 +8,11 @@ from ezstorages import money, models, schemas, database
 from sqlalchemy import ColumnElement, select
 from sqlalchemy.orm import Session, SessionTransaction
 from collections.abc import Generator
-from ezstorages.services import periods, accounts, balances, journals
+from ezstorages.services import periods, balances, journals
 
 _CURRENCY = TypeAdapter(schemas.Currency)
 _ACTOR = TypeAdapter(schemas.Actor)
+_ACCOUNT = TypeAdapter(schemas.AccountCode)
 _DATE = TypeAdapter(date)
 
 
@@ -69,32 +70,6 @@ class Accounting:
                 currency = _CURRENCY.validate_python(currency)
             self._session.add(models.Settings(currency=currency))
 
-    def create_account(
-        self,
-        *,
-        code: str,
-        name: str | None = None,
-        account_id: UUID | None = None,
-    ) -> schemas.Account:
-        """Add a host-defined account to the existing books.
-
-        Returns:
-            The account ready for posting.
-
-        """
-        with self._operation() as settings:
-            return accounts.create(self._session, settings.source_id, code=code, name=name, account_id=account_id)
-
-    def chart(self) -> tuple[schemas.Account, ...]:
-        """Read the ledger's chart of accounts.
-
-        Returns:
-            All accounts in code order, including unused accounts.
-
-        """
-        settings = self._lock_settings()
-        return accounts.chart(self._session, settings.source_id)
-
     def close_period(self, start: date, end: date) -> schemas.ClosedPeriod:
         """Lock an inclusive fiscal period against further postings.
 
@@ -124,8 +99,8 @@ class Accounting:
     def transfer(  # ruff: ignore[too-many-arguments]
         self,
         *,
-        debit: schemas.Account,
-        credit: schemas.Account,
+        debit: str,
+        credit: str,
         amount: money.DecimalInput,
         date: date,
         key: str,
@@ -138,10 +113,7 @@ class Accounting:
 
         """
         journal = journals.transfer(debit=debit, credit=credit, amount=amount, date=date, key=key, description=description)
-        amounts = journals.amounts(journal)
-        with self._operation() as settings:
-            accounts.require_source(settings.source_id, debit, credit)
-            return journals.post(self._session, settings, self._actor, journal, amounts)
+        return self.post(journal)
 
     def reverse(self, entry_id: UUID, *, date: date, key: str, description: str) -> schemas.Entry:
         """Offset an existing entry once, on or after its original date.
@@ -165,19 +137,17 @@ class Accounting:
         with self._operation() as settings:
             return journals.post(self._session, settings, self._actor, journal, amounts)
 
-    def balance(self, account: schemas.Account, *, start: date | None = None, end: date = date.max) -> Decimal:
-        """Calculate movement for an account in this database.
-
-        An unknown account or one from another database raises ValueError.
+    def balance(self, account: str, *, start: date | None = None, end: date = date.max) -> Decimal:
+        """Calculate movement for a code, returning zero when no lines match.
 
         Returns:
             Debits minus credits within the selected date range.
 
         """
         dates = _dates(start, end)
-        settings = self._lock_settings()
-        accounts.require_source(settings.source_id, account)
-        return balances.balance(self._session, account.id, dates)
+        code = _ACCOUNT.validate_python(account)
+        self._lock_settings()
+        return balances.balance(self._session, code, dates)
 
     def journal(self, *, start: date | None = None, end: date = date.max) -> tuple[schemas.Entry, ...]:
         """Read journals within the inclusive date range.
@@ -198,4 +168,5 @@ class Accounting:
 
         """
         dates = _dates(start, end)
-        return balances.trial_balance(self._session, self.chart(), dates)
+        settings = self._lock_settings()
+        return balances.trial_balance(self._session, settings.source_id, dates)

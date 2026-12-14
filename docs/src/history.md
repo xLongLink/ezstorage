@@ -8,7 +8,7 @@ If you lose confirmation, retry the request. If the recorded entry was wrong, re
 
 **Idempotency** means repeating an identical request returns the original entry. Keys are unique across the database. Retry with the same key, actor, date, description and ordered postings. Different content or a different actor raises `ValueError`.
 
-This protection applies to journal entries, not to initialization, account creation or the host’s own business records.
+This protection applies to journal entries, not to initialization or the host’s own business records.
 
 ## Lock reviewed dates
 
@@ -53,9 +53,8 @@ def correct(books: Accounting) -> None:
         description="Settlement recorded in error",
     )
     print("Linked:", reversal.reversal_of == original.id)
-    bank = next(account for account in books.chart() if account.code == "bank")
-    print("Bank at January end:", books.balance(bank, end=date(2026, 1, 31)))
-    print("Bank after reversal:", books.balance(bank))
+    print("Bank at January end:", books.balance("bank", end=date(2026, 1, 31)))
+    print("Bank after reversal:", books.balance("bank"))
 
 
 engine = database.create_engine("sqlite:///./books.db")

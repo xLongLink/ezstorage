@@ -11,23 +11,23 @@ async def test_posting_sequences_preserve_identities_and_corrections(engine: Asy
     """Preserve accounting identities and retries across sales and corrections."""
     async with AsyncSession(engine) as session:
         await session.begin()
-        accounting, accounts = await helpers.setup(session)
+        accounting = await helpers.setup(session)
         expected = Decimal(0)
         originals = []
         for value in values:
             amount = Decimal(value) / 100
-            journal = helpers.sale(accounts, key=f"sale:{len(originals)}", amount=amount)
+            journal = helpers.sale(key=f"sale:{len(originals)}", amount=amount)
             entry = await accounting.post(journal)
             originals.append(entry)
             assert (await accounting.post(journal)).id == entry.id
             expected += amount
             trial = await accounting.trial_balance()
             assert sum(row.debit for row in trial) == sum(row.credit for row in trial) == expected
-            assert next(row.net for row in trial if row.account.id == accounts["Cash"]) == expected
+            assert next(row.net for row in trial if row.account == "Cash") == expected
         for entry in originals:
             await accounting.reverse(entry.id, key=f"correct:{entry.key}", date=date(2026, 1, 2), description="Correct sale")
         entries = await accounting.journal()
-        reconstructed = sum(posting.amount for entry in entries for posting in entry.postings if posting.account_id == accounts["Cash"])
+        reconstructed = sum(posting.amount for entry in entries for posting in entry.postings if posting.account == "Cash")
         assert reconstructed == 0
         assert all(row.net == 0 for row in await accounting.trial_balance())
         assert len(entries) == len(values) * 2

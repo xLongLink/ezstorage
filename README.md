@@ -22,7 +22,7 @@ Use a synchronous script or your application's existing async session.
 
 ## What it does
 
-- 📒 **Accounts**: Define your own chart of accounts, with one database per set of books.
+- 📒 **Account codes**: Use codes from your application’s chart of accounts directly in postings.
 - ⚖️ **Balanced entries**: Record simple transfers or split an entry across several accounts.
 - 💱 **Exact amounts**: Preserve the original currency and amount of each posting while balancing entries in the base currency.
 - 🔁 **Retries and corrections**: Retry a request without duplicating it. Reverse mistakes while keeping the original entry.
@@ -42,7 +42,7 @@ pip install ezstorages
 Synchronous SQLite needs no extra driver. For async SQLite, install `ezstorages[aiosqlite]`. For async PostgreSQL, install `ezstorages[asyncpg]`.
 
 Follow the [first entry example](https://xlonglink.github.io/ezstorage/books.html#record-a-first-entry)
-to create a SQLite database, add two accounts and check the bank balance.
+to create a SQLite database, record a deposit and check the bank balance.
 
 <br />
 

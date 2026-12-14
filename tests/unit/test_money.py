@@ -1,5 +1,4 @@
 import pytest
-from uuid import uuid4
 from decimal import Decimal, localcontext
 from pydantic import ValidationError
 from ezstorages import money, schemas
@@ -9,7 +8,7 @@ from ezstorages import money, schemas
 def test_invalid_numeric_inputs(value: object) -> None:
     """Reject floating-point, non-finite, and malformed monetary inputs."""
     with pytest.raises(ValidationError):
-        schemas.Posting(account_id=uuid4(), amount=value)
+        schemas.Posting(account="Cash", amount=value)
 
 
 def test_money_conversion_ignores_ambient_context() -> None:
