@@ -14,7 +14,7 @@ import { features } from '../.vitepress/sections'
   <template #background><LedgerBackground /></template>
   <template #title>Accounting <span>Engine</span></template>
 
-Record business events and balanced journal entries in the same Python database transaction.
+Record what your business owns, owes and earns in Python.
 
 <template #install>
 

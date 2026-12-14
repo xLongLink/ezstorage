@@ -24,7 +24,7 @@ Start in memory or use your application's synchronous or asynchronous session.
 
 - 📒 **Account codes**: Use codes from your application’s chart of accounts directly in postings.
 - ⚖️ **Balanced entries**: Record simple transfers or split an entry across several accounts.
-- 💱 **Exact amounts**: Post and report signed integer minor units. For EUR 75, pass `7500` cents.
+- 💱 **Amounts**: For €75, pass `75.00` as a float or `7500` as integer cents. The ledger stores integer amounts.
 - 🔁 **Retries and corrections**: Retry a request without duplicating it. Reverse mistakes while keeping the original entry.
 - 🔒 **Period locks**: Close a date range to prevent new postings after review.
 - 📊 **Balances**: Check balances, inspect journal entries and prepare a trial balance by date.
@@ -43,13 +43,20 @@ pip install ezstorages
 from ezstorages import Ledger
 
 ledger = Ledger()
+cash = ledger["cash"]
+repairs = ledger["repairs"]
+ledger += repairs >> cash(80.00)
+entry = ledger.record(cash >> ledger["electricity"](30.00), description="Electricity bill")
+print(cash.balance())  # 50.00
+ledger.close()
 ```
+
+`>>` credits the left side and debits the right. The €80 receipt less the €30 bill leaves €50 in cash. Use `+=` for a standalone entry or `record()` to supply a description and get the entry back.
 
 `Ledger()` stores entries in memory. Use `Ledger("sqlite:///books.db")` to keep them between runs. To use your own session, import `Ledger` from `ezstorages.sync` or `ezstorages.asyncio`.
 
-Run the [standalone quickstart](https://xlonglink.github.io/ezstorage/start.html) or
+Run the [first example](https://xlonglink.github.io/ezstorage/books.html#ledger) or
 [integrate EZstorages into your application](https://xlonglink.github.io/ezstorage/integration.html).
-For existing ledgers, review the [table migration](https://xlonglink.github.io/ezstorage/databases.html#migrations) before upgrading.
 
 <br />
 

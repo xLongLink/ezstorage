@@ -1,5 +1,6 @@
 import pytest
 from uuid import uuid4
+from decimal import Decimal
 from datetime import date
 from ezstorages.asyncio import Ledger
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -15,7 +16,7 @@ async def test_taxable_sale_trial_balance(session: AsyncSession) -> None:
     bank = "till"
     vat = "tax-due"
     sales = "meals"
-    await ledger.post(
+    sale = await ledger.post(
         date=JAN,
         id=uuid4(),
         description="Cash sale",
@@ -25,6 +26,9 @@ async def test_taxable_sale_trial_balance(session: AsyncSession) -> None:
             (vat, -810),
         ),
     )
+    transaction = (ledger[sales](10_000) + ledger[vat](810)) >> ledger[bank](10_810)
+    retry = await ledger.record(transaction @ JAN, id=sale.id, description="Cash sale")
+    assert retry.id == sale.id
     balances = await ledger.trial_balance()
     assert {row.account: row.net for row in balances} == {
         bank: 10_810,
@@ -41,13 +45,14 @@ async def test_close_retry_and_correct(session: AsyncSession) -> None:
     amount = 15_001
     rent_id, undo_id = uuid4(), uuid4()
     assert await ledger.entry(rent_id) is None
-    original = await ledger.transfer(date=JAN, id=rent_id, debit=rent, credit=bank, amount=amount, description="January rent")
+    payment = ledger[bank] >> ledger[rent](amount)
+    original = await ledger.record(payment, date=JAN, id=rent_id, description="January rent")
     close = await ledger.close_period(JAN, date(2026, 1, 31))
     assert await ledger.closed_periods() == (close,)
     assert await ledger.close_period(close.start, close.end) == close
     with pytest.raises(ValueError, match="overlap"):
         await ledger.close_period(close.end, FEB)
-    assert await ledger.transfer(date=JAN, id=rent_id, debit=rent, credit=bank, amount=amount, description="January rent") == original
+    assert await ledger.record(payment, date=JAN, id=rent_id, description="January rent") == original
     with pytest.raises(ValueError, match="closed"):
         await ledger.reverse(original.id, date=close.end, id=undo_id, description="Duplicate invoice")
     reversal = await ledger.reverse(original.id, date=FEB, id=undo_id, description="Duplicate invoice")
@@ -59,7 +64,7 @@ async def test_close_retry_and_correct(session: AsyncSession) -> None:
     with pytest.raises(ValueError, match="already reversed"):
         await ledger.reverse(original.id, date=FEB, id=uuid4(), description="Duplicate invoice")
     assert await ledger.journal() == (original, reversal)
-    assert await ledger.balance(bank, end=close.end) == -amount
+    assert await ledger.balance(bank, end=close.end) == Decimal("-150.01")
     assert await ledger.balance(bank) == 0
 
 
@@ -79,7 +84,7 @@ async def test_compound_reversal(session: AsyncSession) -> None:
         ),
     )
     expense_total = 13_500
-    assert await ledger.balance(expense) == expense_total
+    assert await ledger.balance(expense) == Decimal("135.00")
     with pytest.raises(ValueError, match="not found"):
         await ledger.reverse(uuid4(), date=FEB, id=uuid4(), description="Unknown entry")
     await ledger.reverse(entry.id, date=FEB, id=uuid4(), description="Returned")
@@ -92,12 +97,11 @@ async def test_compound_reversal(session: AsyncSession) -> None:
 async def test_invalid_transfers(session: AsyncSession) -> None:
     """Reject invalid transfers without posting."""
     ledger = Ledger(session)
-    cash = "1000"
-    rent = "6000"
+    cash = ledger["1000"]
     with pytest.raises(ValueError, match="distinct"):
-        await ledger.transfer(date=JAN, id=uuid4(), debit=" 1000 ", credit=cash, amount=2_000, description="Same code")
-    with pytest.raises(ValueError, match="account"):
-        await ledger.transfer(date=JAN, id=uuid4(), debit="  ", credit=cash, amount=2_000, description="Blank code")
+        await ledger.record(cash >> ledger[" 1000 "](2_000), date=JAN, id=uuid4())
+    with pytest.raises(ValueError, match="at least 1 character"):
+        await ledger.record(cash >> ledger["  "](2_000), date=JAN, id=uuid4())
     with pytest.raises(ValueError, match="positive"):
-        await ledger.transfer(date=JAN, id=uuid4(), debit=rent, credit=cash, amount=-2_000, description="Rent")
+        await ledger.record(cash >> ledger["6000"](-2_000), date=JAN, id=uuid4())
     assert not await ledger.journal()

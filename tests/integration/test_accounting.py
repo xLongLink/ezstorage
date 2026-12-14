@@ -2,6 +2,7 @@ import pytest
 import asyncio
 from uuid import uuid4
 from tests import helpers
+from decimal import Decimal
 from datetime import date
 from sqlmodel import SQLModel
 from ezstorages import models, sqlite
@@ -90,11 +91,11 @@ async def test_journal_balances_dates_and_corrections(session: AsyncSession) -> 
     cash, sales = trial
     assert (cash.debit, cash.credit, cash.net) == (2500, 0, 2500)
     assert (sales.debit, sales.credit, sales.net) == (0, 2500, -2500)
-    assert await ledger.balance(cash.account, start=later.date) == cash.net
+    assert await ledger.balance(cash.account, start=later.date) == Decimal("25.00")
     before = date(2025, 12, 31)
     assert await ledger.journal(end=before) == ()
     assert await ledger.trial_balance(end=before) == ()
-    assert await ledger.balance("Bank") == 0
+    assert str(await ledger.balance("Bank")) == "0.00"
     correction = helpers.sale(amount=-10_000)
     correction.update(date=date(2026, 3, 1), description="Correct sale")
     corrected = await ledger.post(**correction)
@@ -171,8 +172,8 @@ async def test_database_isolation(session: AsyncSession) -> None:
             foreign_entry = await other.post(**helpers.sale(original.id, amount=foreign_amount))
             foreign_trial = await other.trial_balance()
             await other.close_period(original.date, original.date)
-            assert await other.balance("Cash") == foreign_amount
-            assert await ledger.balance("Cash") == original.postings[0].amount
+            assert await other.balance("Cash") == Decimal("50.00")
+            assert await ledger.balance("Cash") == Decimal("10.01")
             assert await other.entry(original.id) == foreign_entry
             assert await ledger.entry(original.id) == original
             assert foreign_trial[0].net == foreign_amount
@@ -196,7 +197,7 @@ async def test_balances_across_batches(session: AsyncSession) -> None:
     await ledger.post(**sale)
     cash, sales = await ledger.trial_balance()
     assert cash.debit == sales.credit == count
-    assert await ledger.balance(cash.account) == count
+    assert await ledger.balance(cash.account) == Decimal("12.50")
 
 
 async def test_large_aggregate_reports_and_corrections_exceed_storage_range(session: AsyncSession) -> None:
@@ -209,7 +210,7 @@ async def test_large_aggregate_reports_and_corrections_exceed_storage_range(sess
     second = await ledger.post(**helpers.sale(amount=limit))
     trial = await ledger.trial_balance(end=END)
     assert trial[0].debit == trial[1].credit == total
-    assert await ledger.balance(trial[0].account) == total
+    assert await ledger.balance(trial[0].account) == Decimal("180000000000000000.00")
     assert trial[0].credit == trial[1].debit == 0
     assert {row.net for row in trial} == {total, -total}
     for entry in (first, second):

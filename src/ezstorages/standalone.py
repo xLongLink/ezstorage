@@ -1,54 +1,44 @@
 from uuid import UUID, uuid4
+from typing import Self
+from decimal import Decimal
 from datetime import date
 from pydantic import TypeAdapter
 from sqlmodel import SQLModel
 from threading import Lock
 from contextlib import contextmanager
-from ezstorages import sync, models, sqlite, schemas
+from ezstorages import sync, models, sqlite, schemas, expressions
 from sqlalchemy import inspect, create_engine
 from dataclasses import dataclass
 from sqlalchemy.orm import Session
 from collections.abc import Sequence, Generator
 from sqlalchemy.pool import StaticPool
-from ezstorages.types import Money, AccountCode
+from ezstorages.types import DateInput, AccountCode, AmountInput
 from sqlalchemy.engine import make_url
 
 
 @dataclass(frozen=True, slots=True)
-class Account:
+class Account(expressions.Account["Ledger"]):
     """Reference one account in a standalone ledger."""
 
-    ledger: "Ledger"
-    code: AccountCode
-
-    def debit(self, *, credit: str, amount: Money, description: str, date: date | None = None, id: UUID | None = None) -> models.Entry:  # ruff: ignore[builtin-argument-shadowing]
-        """Debit this account.
+    def __str__(self) -> str:
+        """Read the balance when displaying the account.
 
         Returns:
-            The entry crediting the named counterpart.
+            The account code and current balance in major units.
 
         """
-        return self.ledger.transfer(debit=self.code, credit=credit, amount=amount, description=description, date=date, id=id)
+        return f"Account(code={self.code!r}, balance={self.balance()})"
 
-    def credit(self, *, debit: str, amount: Money, description: str, date: date | None = None, id: UUID | None = None) -> models.Entry:  # ruff: ignore[builtin-argument-shadowing]
-        """Credit this account.
-
-        Returns:
-            The entry debiting the named counterpart.
-
-        """
-        return self.ledger.transfer(debit=debit, credit=self.code, amount=amount, description=description, date=date, id=id)
-
-    def balance(self, *, start: date | None = None, end: date = date.max) -> int:
+    def balance(self, *, start: DateInput | None = None, end: DateInput = date.max) -> Decimal:
         """Calculate movement over the inclusive date range.
 
         Returns:
-            Debits minus credits in minor units.
+            Debits minus credits in major units with two decimal places.
 
         """
         return self.ledger.balance(self.code, start=start, end=end)
 
-    def journal(self, *, start: date | None = None, end: date = date.max) -> tuple[models.Entry, ...]:
+    def journal(self, *, start: DateInput | None = None, end: DateInput = date.max) -> tuple[models.Entry, ...]:
         """Read this account's journal.
 
         Returns:
@@ -102,27 +92,40 @@ class Ledger:
         """
         return Account(self, _ACCOUNT.validate_python(account))
 
-    def transfer(  # ruff: ignore[too-many-arguments]
+    def __iadd__(self, transaction: expressions.Transaction) -> Self:
+        """Record an expression.
+
+        Returns:
+            This ledger for subsequent operations.
+
+        """
+        self.record(transaction)
+        return self
+
+    def record(
         self,
+        transaction: expressions.Transaction,
         *,
-        debit: str,
-        credit: str,
-        amount: Money,
-        description: str,
-        date: date | None = None,
+        description: str = "",
+        date: DateInput | None = None,
         id: UUID | None = None,  # ruff: ignore[builtin-argument-shadowing]
     ) -> models.Entry:
-        """Transfer a positive amount between two accounts.
+        """Record a transaction expression.
 
         Returns:
             The entry with the supplied or generated event ID.
 
         """
-        event_id = uuid4() if id is None else id
-        with self._transaction() as ledger:
-            return ledger.transfer(debit=debit, credit=credit, amount=amount, description=description, date=date, id=event_id)
+        return self.post(id=id, date=transaction.date_for(self, date), description=description, postings=transaction.postings)
 
-    def post(self, *, date: date, description: str, postings: Sequence[tuple[str, Money]], id: UUID | None = None) -> models.Entry:  # ruff: ignore[builtin-argument-shadowing]
+    def post(
+        self,
+        *,
+        date: DateInput,
+        description: str,
+        postings: Sequence[tuple[str, AmountInput]],
+        id: UUID | None = None,  # ruff: ignore[builtin-argument-shadowing]
+    ) -> models.Entry:
         """Post signed amounts in the supplied order.
 
         Returns:
@@ -132,7 +135,7 @@ class Ledger:
         with self._transaction() as ledger:
             return ledger.post(date=date, description=description, postings=postings, id=uuid4() if id is None else id)
 
-    def reverse(self, entry_id: UUID, *, date: date, description: str, id: UUID | None = None) -> models.Entry:  # ruff: ignore[builtin-argument-shadowing]
+    def reverse(self, entry_id: UUID, *, date: DateInput, description: str, id: UUID | None = None) -> models.Entry:  # ruff: ignore[builtin-argument-shadowing]
         """Reverse an existing entry.
 
         Returns:
@@ -142,7 +145,7 @@ class Ledger:
         with self._transaction() as ledger:
             return ledger.reverse(entry_id, date=date, description=description, id=uuid4() if id is None else id)
 
-    def close_period(self, start: date, end: date) -> models.ClosedPeriod:
+    def close_period(self, start: DateInput, end: DateInput) -> models.ClosedPeriod:
         """Block new entries in the inclusive date range.
 
         Returns:
@@ -162,11 +165,11 @@ class Ledger:
         with self._transaction() as ledger:
             return ledger.closed_periods()
 
-    def balance(self, account: str, *, start: date | None = None, end: date = date.max) -> int:
+    def balance(self, account: str, *, start: DateInput | None = None, end: DateInput = date.max) -> Decimal:
         """Calculate account movement.
 
         Returns:
-            Debits minus credits in minor units.
+            Debits minus credits in major units with two decimal places.
 
         """
         with self._transaction() as ledger:
@@ -182,7 +185,7 @@ class Ledger:
         with self._transaction() as ledger:
             return ledger.entry(entry_id)
 
-    def journal(self, *, account: str | None = None, start: date | None = None, end: date = date.max) -> tuple[models.Entry, ...]:
+    def journal(self, *, account: str | None = None, start: DateInput | None = None, end: DateInput = date.max) -> tuple[models.Entry, ...]:
         """Read entries by date and optional account.
 
         Returns:
@@ -192,7 +195,7 @@ class Ledger:
         with self._transaction() as ledger:
             return ledger.journal(account=account, start=start, end=end)
 
-    def trial_balance(self, *, start: date | None = None, end: date = date.max) -> tuple[schemas.Balance, ...]:
+    def trial_balance(self, *, start: DateInput | None = None, end: DateInput = date.max) -> tuple[schemas.Balance, ...]:
         """Aggregate postings by account.
 
         Returns:

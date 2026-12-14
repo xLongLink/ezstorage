@@ -14,6 +14,7 @@ dependencies = [
     "sqlalchemy[asyncio]>=2.0.44,<2.1",
     "pydantic>=2.12,<3",
     "sqlmodel>=0.0.45",
+    "python-dateutil>=2.9,<3",
 ]
 classifiers = [
   "Development Status :: 3 - Alpha",
@@ -27,6 +28,7 @@ classifiers = [
 [project.optional-dependencies]
 aiosqlite = ["aiosqlite>=0.22,<1"]
 asyncpg = ["asyncpg>=0.31,<1"]
+psycopg = ["psycopg[binary]>=3,<4"]
 
 [project.urls]
 Documentation = "https://xlonglink.github.io/ezstorage/"
@@ -42,6 +44,7 @@ dev = [
   "ruff>=0.14,<1",
   "testcontainers>=4.15,<5",
   "ty>=0.0.1",
+  "types-python-dateutil>=2.9.0.20261122",
 ]
 
 [tool.hatch.build.targets.sdist]

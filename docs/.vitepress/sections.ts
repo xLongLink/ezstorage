@@ -1,33 +1,29 @@
-import { ArrowLeftRight, BookOpen, Compass, Database, FileChartColumn, FilePlus, Layers, Plug, Terminal } from '@lucide/vue';
+import { ArrowLeftRight, BookOpen, Compass, Database, GitBranch, Layers, Notebook, Plug, Terminal } from '@lucide/vue';
 
 export const sections = [
     {
-        text: 'Getting Started',
+        text: 'Getting started',
         icon: Terminal,
-        description: 'Install EZstorages, record a sale and check the cash balance.',
-        items: [
-            { text: 'Introduction', link: '/introduction', icon: Compass },
-            { text: 'Quickstart', link: '/start', icon: Terminal }
-        ]
+        description: 'Learn what a ledger does and why your application might need one.',
+        items: [{ text: 'Introduction', link: '/introduction', icon: Compass }]
     },
     {
-        text: 'Accounting principles',
+        text: 'Accounting fundamentals',
         icon: BookOpen,
-        description: 'Follow debits and credits from a journal entry to a trial balance.',
+        description: 'Record payments and expenses, correct mistakes and check balances.',
         items: [
-            { text: 'Books and accounts', link: '/books', icon: BookOpen },
+            { text: 'Ledger and accounts', link: '/books', icon: BookOpen },
             { text: 'Journal entries', link: '/postings', icon: ArrowLeftRight },
-            { text: 'Balances and reports', link: '/reports', icon: FileChartColumn }
+            { text: 'Balances and periods', link: '/ledger', icon: Notebook }
         ]
     },
     {
-        text: 'Using EZstorages',
+        text: 'Application development',
         icon: Layers,
-        description: 'Save payments with their entries, handle retries and extend records.',
+        description: 'Save payments and ledger entries together in SQLite or PostgreSQL.',
         items: [
             { text: 'Application integration', link: '/integration', icon: Plug },
-            { text: 'Extend records', link: '/extensions', icon: FilePlus },
-            { text: 'Architecture', link: '/architecture', icon: Layers },
+            { text: 'Sync vs Async', link: '/sync-vs-async', icon: GitBranch },
             { text: 'Databases', link: '/databases', icon: Database }
         ]
     }

@@ -1,52 +1,57 @@
 # Application integration
 
-Save the business record and its journal entry in the same transaction. Pass your application's session to `Ledger`. If an exception leaves `session.begin()`, both writes roll back.
+Pass your application’s database session to `Ledger` to save a payment and its ledger entry together.
 
-## Record a payment
+## Set up the database
 
-A customer pays EUR 40 toward an invoice. Debit Bank by 4,000 cents and credit Receivables. The invoice already recorded the income.
+The `Payment` table stores who paid and how much. This example uses SQLite in memory.
 
 ```python
-from datetime import date
 from uuid import UUID, uuid4
+from ezstorages import sqlite
 from ezstorages.sync import Ledger
-from sqlmodel import Field, SQLModel, Session
+from sqlmodel import Field, SQLModel, Session, create_engine
+
 
 class Payment(SQLModel, table=True):
     id: UUID = Field(primary_key=True)
-    received: date
+    customer: str
     amount: int
 
+
+engine = create_engine("sqlite://")
+sqlite.configure(engine)
 SQLModel.metadata.create_all(engine)
-
-payment_id = uuid4()
-received = date(2026, 1, 8)
-amount = 4_000
-
-with Session(engine) as session, session.begin():
-    payment = session.get(Payment, payment_id)
-    if payment is None:
-        payment = Payment(id=payment_id, received=received, amount=amount)
-        session.add(payment)
-    elif (payment.received, payment.amount) != (received, amount):
-        raise ValueError("Conflicting payment details")
-
-    ledger = Ledger(session)
-    ledger.transfer(
-        id=payment.id,
-        date=payment.received,
-        description="Invoice payment",
-        debit="bank",
-        credit="receivables",
-        amount=payment.amount,
-    )
-    print(ledger.balance("bank"))  # 4000
 ```
 
-## Retry a payment
+## Record a payment
 
-Repeat only the `with` block. `session.get()` finds the payment, and `transfer()` returns the existing entry. Bank stays at 4,000 cents.
+Sam leaves a €50 [refundable deposit](./postings#find-the-original-payment). The shop receives 5,000 cents in cash and owes Sam the same amount.
 
-Use one stable UUID per payment. Two payments on the same invoice need different UUIDs. For external payments, enforce uniqueness on the provider and payment reference together.
+```python
+payment_id = uuid4()
+payment = Payment(id=payment_id, customer="Sam", amount=5_000)
 
-If concurrent requests race to insert the same payment, roll back the losing transaction and retry with the same UUID.
+with Session(engine) as session, session.begin():
+    session.add(payment)
+    ledger = Ledger(session)
+    deposits = ledger["deposits"]
+    cash = ledger["cash"]
+    ledger.record(deposits >> cash(payment.amount), id=payment_id)
+```
+
+## Find a payment
+
+Use the shared ID to look up the customer and the accounts affected.
+
+```python
+with Session(engine) as session, session.begin():
+    payment = session.get(Payment, payment_id)
+    entry = Ledger(session).entry(payment_id)
+
+    print(payment.customer)  # Sam
+    for line in entry.postings:
+        print(line.account, line.amount)
+    # cash 5000
+    # deposits -5000
+```

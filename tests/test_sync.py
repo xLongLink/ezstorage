@@ -1,5 +1,6 @@
 import pytest
 from uuid import uuid4
+from decimal import Decimal
 from pathlib import Path
 from datetime import date
 from sqlmodel import Session, SQLModel, create_engine
@@ -11,15 +12,15 @@ def _deposit(ledger: Ledger) -> models.Entry:
     bank = "bank"
     capital = "capital"
     amount = 100_000
-    entry = ledger.transfer(
-        debit=bank,
-        credit=capital,
-        amount=amount,
+    entry = ledger.post(
+        postings=[(bank, amount), (capital, -amount)],
         date=date(2026, 1, 1),
         id=uuid4(),
         description="Owner deposit",
     )
-    assert ledger.balance(bank) == amount
+    retry = ledger.record(ledger[capital] >> ledger[bank](amount), date=entry.date, id=entry.id, description="Owner deposit")
+    assert retry.id == entry.id
+    assert ledger.balance(bank) == Decimal("1000.00")
     return entry
 
 

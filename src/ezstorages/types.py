@@ -1,7 +1,18 @@
 from typing import Annotated
-from pydantic import Field, StringConstraints
+from datetime import date
+from dateutil import parser
+from pydantic import Field, BeforeValidator, StringConstraints
+
+
+def _date(value: object) -> object:
+    return parser.parse(value).date() if isinstance(value, str) else value
+
+
+type DateInput = date | str
+type AccountingDate = Annotated[date, BeforeValidator(_date)]
 
 MAX_UNITS = 9_000_000_000_000_000_000
 
 type AccountCode = Annotated[str, StringConstraints(strict=True, strip_whitespace=True, min_length=1, max_length=255)]
 type Money = Annotated[int, Field(strict=True, ge=-MAX_UNITS, le=MAX_UNITS)]
+type AmountInput = Money | float

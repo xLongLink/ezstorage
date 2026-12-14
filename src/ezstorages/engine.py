@@ -1,21 +1,22 @@
-import datetime as dt
 from uuid import UUID
+from decimal import Decimal
 from datetime import date
 from pydantic import TypeAdapter
 from sqlmodel import col
+from itertools import starmap
 from contextlib import contextmanager
-from ezstorages import models, schemas
+from ezstorages import models, schemas, expressions
 from sqlalchemy import ColumnElement, exists
 from sqlalchemy.orm import Session
 from collections.abc import Sequence, Generator
-from ezstorages.types import Money, AccountCode
+from ezstorages.types import DateInput, AccountCode, AmountInput, AccountingDate
 from ezstorages.services import periods, balances, journals
 
 _ACCOUNT = TypeAdapter(AccountCode)
-_DATE = TypeAdapter(date)
+_DATE = TypeAdapter(AccountingDate)
 
 
-def _dates(start: date | None, end: date) -> list[ColumnElement[bool]]:
+def _dates(start: DateInput | None, end: DateInput) -> list[ColumnElement[bool]]:
     end = _DATE.validate_python(end)
     conditions = []
     if end != date.max:
@@ -35,6 +36,31 @@ class Ledger:
     def __init__(self, session: Session) -> None:
         """Bind a caller-owned session."""
         self._session = session
+
+    def __getitem__(self, account: str) -> expressions.Account["Ledger"]:
+        """Select an account by code.
+
+        Returns:
+            An account reference without accessing the database.
+
+        """
+        return expressions.Account(self, _ACCOUNT.validate_python(account))
+
+    def record(
+        self,
+        transaction: expressions.Transaction,
+        *,
+        id: UUID,  # ruff: ignore[builtin-argument-shadowing]
+        description: str = "",
+        date: DateInput | None = None,
+    ) -> models.Entry:
+        """Record a transaction expression in the caller's session.
+
+        Returns:
+            The posted entry or the original entry on an identical retry.
+
+        """
+        return self.post(id=id, date=transaction.date_for(self, date), description=description, postings=transaction.postings)
 
     def _require_transaction(self) -> None:
         if not self._session.in_transaction():
@@ -62,7 +88,7 @@ class Ledger:
                 self._session.connection().exec_driver_sql("LOCK TABLE accounting_closed_periods IN SHARE ROW EXCLUSIVE MODE")
             yield
 
-    def close_period(self, start: date, end: date) -> models.ClosedPeriod:
+    def close_period(self, start: DateInput, end: DateInput) -> models.ClosedPeriod:
         """Lock an inclusive fiscal period against further postings.
 
         Returns:
@@ -72,6 +98,8 @@ class Ledger:
             ValueError: The range is inverted or overlaps a different lock.
 
         """
+        start = _DATE.validate_python(start)
+        end = _DATE.validate_python(end)
         if start > end:
             msg = "Period start must not exceed end"
             raise ValueError(msg)
@@ -88,61 +116,34 @@ class Ledger:
         self._require_transaction()
         return periods.closed(self._session)
 
-    def transfer(  # ruff: ignore[too-many-arguments]
-        self,
-        *,
-        debit: str,
-        credit: str,
-        amount: Money,
-        id: UUID,  # ruff: ignore[builtin-argument-shadowing]
-        description: str,
-        date: date | None = None,
-    ) -> models.Entry:
-        """Transfer a positive number of minor units between distinct accounts.
-
-        Returns:
-            The posted entry with the debit first.
-
-        Raises:
-            ValueError: The amount is not positive or the accounts coincide.
-
-        """
-        debit_line = schemas.Posting(account=debit, amount=amount)
-        if debit_line.amount < 0:
-            msg = "Transfer amount must be positive"
-            raise ValueError(msg)
-        credit_line = schemas.Posting(account=credit, amount=-debit_line.amount)
-        if debit_line.account == credit_line.account:
-            msg = "Transfer requires distinct accounts"
-            raise ValueError(msg)
-        if date is None:
-            date = dt.date.today()  # ruff: ignore[call-date-today]
-        journal = schemas.Journal(id=id, date=date, description=description, postings=(debit_line, credit_line))
-        return self._post(journal)
-
-    def reverse(self, entry_id: UUID, *, date: date, id: UUID, description: str) -> models.Entry:  # ruff: ignore[builtin-argument-shadowing]
+    def reverse(self, entry_id: UUID, *, date: DateInput, id: UUID, description: str) -> models.Entry:  # ruff: ignore[builtin-argument-shadowing]
         """Offset an existing entry once, on or after its original date.
 
         Returns:
             A linked entry with opposite amounts.
 
         """
+        date = _DATE.validate_python(date)
         with self._operation():
             journal = journals.reversal(self._session, entry_id, date=date, reversal_id=id, description=description)
             return journals.post(self._session, journal, reversal_of=entry_id)
 
-    def post(self, *, id: UUID, date: date, description: str, postings: Sequence[tuple[str, Money]]) -> models.Entry:  # ruff: ignore[builtin-argument-shadowing]
+    def post(
+        self,
+        *,
+        id: UUID,  # ruff: ignore[builtin-argument-shadowing]
+        date: DateInput,
+        description: str,
+        postings: Sequence[tuple[str, AmountInput]],
+    ) -> models.Entry:
         """Append a balanced journal to this ledger.
 
         Returns:
             The posted entry or the original entry on an identical retry.
 
         """
-        lines = tuple(schemas.Posting(account=account, amount=amount) for account, amount in postings)
+        lines = tuple(starmap(schemas.Posting.from_amount, postings))
         journal = schemas.Journal(id=id, date=date, description=description, postings=lines)
-        return self._post(journal)
-
-    def _post(self, journal: schemas.Journal) -> models.Entry:
         with self._operation():
             return journals.post(self._session, journal)
 
@@ -156,19 +157,20 @@ class Ledger:
         self._require_transaction()
         return journals.find(self._session, entry_id)
 
-    def balance(self, account: str, *, start: date | None = None, end: date = date.max) -> int:
+    def balance(self, account: str, *, start: DateInput | None = None, end: DateInput = date.max) -> Decimal:
         """Calculate movement for a code, returning zero when no postings match.
 
         Returns:
-            Debits minus credits in minor units within the selected date range.
+            Debits minus credits in major units with two decimal places.
 
         """
         dates = _dates(start, end)
         code = _ACCOUNT.validate_python(account)
         self._require_transaction()
-        return balances.balance(self._session, code, dates)
+        units = balances.balance(self._session, code, dates)
+        return Decimal(f"{units}e-2")
 
-    def journal(self, *, account: str | None = None, start: date | None = None, end: date = date.max) -> tuple[models.Entry, ...]:
+    def journal(self, *, account: str | None = None, start: DateInput | None = None, end: DateInput = date.max) -> tuple[models.Entry, ...]:
         """Read journals within the inclusive date range.
 
         Returns:
@@ -182,7 +184,7 @@ class Ledger:
         self._require_transaction()
         return journals.read(self._session, dates)
 
-    def trial_balance(self, *, start: date | None = None, end: date = date.max) -> tuple[schemas.Balance, ...]:
+    def trial_balance(self, *, start: DateInput | None = None, end: DateInput = date.max) -> tuple[schemas.Balance, ...]:
         """Aggregate movements in exact minor units.
 
         Returns:
