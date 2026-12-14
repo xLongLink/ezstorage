@@ -219,7 +219,7 @@ async def test_concurrent_conflicting_payloads_have_one_winner(engine: AsyncEngi
 async def test_failed_line_insert_preserves_outer_transaction(engine: AsyncEngine) -> None:
     """Remove partially inserted journals before recovery."""
     async with engine.begin() as connection:
-        await connection.execute(text("ALTER TABLE postings ADD CONSTRAINT reject_test_units CHECK (units != 13)"))
+        await connection.execute(text("ALTER TABLE accounting_postings ADD CONSTRAINT reject_test_units CHECK (units != 13)"))
     async with AsyncSession(engine) as session, session.begin():
         accounting = Accounting(session)
         rejected_id = uuid4()

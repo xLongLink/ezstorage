@@ -16,13 +16,14 @@ Bank fell by EUR 70, but only the EUR 60 refund left the business.
 
 ## Read the trial balance
 
-A **trial balance** checks that total debit balances equal total credit balances. Subtract the smaller side of each account from the larger and show the difference on the larger side.
+A **trial balance** checks that total debits equal total credits. [`trial_balance()`](./api#reports) adds each side separately and calculates `net = debit − credit`. Through 3 January, in cents:
 
-| Account at 3 January (EUR) | Debit balance | Credit balance |
-| --- | ---: | ---: |
-| Bank | 5 | — |
-| Reserve | 10 | — |
-| Fees | — | 15 |
-| **Total** | **15** | **15** |
+| `account` | `debit` | `credit` | `net` |
+| --- | ---: | ---: | ---: |
+| `bank` | 7500 | 7000 | 500 |
+| `deposits` | 7500 | 7500 | 0 |
+| `fees` | 0 | 1500 | −1500 |
+| `reserve` | 1000 | 0 | 1000 |
+| **Total** | **16000** | **16000** | **0** |
 
-Deposits has no remaining balance: the EUR 75 debit settled the original EUR 75 credit. Equal totals alone cannot reveal a [balanced entry recorded in error](./history).
+Bank has a debit balance of EUR 5. Deposits has a zero balance because the settlement cleared the liability. Equal totals cannot reveal a [balanced entry recorded in error](./history).

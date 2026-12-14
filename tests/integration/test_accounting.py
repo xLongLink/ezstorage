@@ -4,7 +4,7 @@ from uuid import uuid4
 from tests import helpers
 from datetime import date
 from sqlmodel import SQLModel
-from ezstorages import models
+from ezstorages import models, sqlite
 from sqlalchemy import Insert, func, event, select
 from sqlalchemy.util import await_only
 from ezstorages.asyncio import Accounting
@@ -161,7 +161,7 @@ async def test_database_isolation(session: AsyncSession) -> None:
     original = await accounting.post(**helpers.sale())
     before = await accounting.trial_balance(end=END)
     engine = create_async_engine("sqlite+aiosqlite:///:memory:")
-    helpers.configure_sqlite(engine.sync_engine)
+    sqlite.configure(engine)
     try:
         async with engine.begin() as connection:
             await connection.run_sync(SQLModel.metadata.create_all)

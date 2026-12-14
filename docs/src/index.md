@@ -14,7 +14,7 @@ import { features } from '../.vitepress/sections'
   <template #background><LedgerBackground /></template>
   <template #title>Accounting <span>Engine</span></template>
 
-Record double-entry journals and check account balances in SQLite or PostgreSQL.
+Record business events and balanced journal entries in the same Python database transaction.
 
 <template #install>
 

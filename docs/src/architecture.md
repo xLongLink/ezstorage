@@ -1,70 +1,50 @@
-# How the engine works
+# Architecture
 
-Use the [public API](./api). Internal services assume `Accounting` has checked the transaction and acquired the required locks. The async API runs the same operations through `AsyncSession.run_sync()`.
+`Accounting` uses the application's session. The async API runs the same operations through `AsyncSession.run_sync()`.
 
 ## Database design
 
-The host selects one database per [ledger](./books) before opening a session. Rows have no ledger ID, so account prefixes cannot isolate books.
+Each database holds one ledger. Balances are calculated from postings.
 
 ```mermaid
 erDiagram
-    entries ||--|{ postings : contains
-    entries {
+    accounting_entries ||--|{ accounting_postings : contains
+    accounting_entries {
         uuid id PK
         date date
         string description
         datetime recorded_at
         uuid reversal_of FK,UK
     }
-    postings {
+    accounting_postings {
         uuid entry_id PK,FK
         int position PK
         string account
         bigint units
     }
-    closed_periods {
+    accounting_closed_periods {
         date start PK
         date end
         datetime recorded_at
     }
 ```
 
-A **primary key** (PK) identifies a row. A **foreign key** (FK) references another row. A **unique key** (UK) prevents duplicate values.
+The primary key (PK) identifies a row. A foreign key (FK) references another row. The unique key (UK) on `reversal_of` permits one direct reversal per entry.
 
-- `entries.date` sets the accounting period; `recorded_at` records the UTC write time. `entries.id` is the host event UUID. Unique `reversal_of` permits one direct reversal per original entry.
-- `postings` requires nonnegative positions, trimmed account codes of 1–255 characters and nonzero [integer units](./amounts) within range. Zero-based positions preserve order even for repeated accounts.
-- `closed_periods` requires `start <= end` (inclusive). The engine rejects overlapping periods and new entries on closed dates.
+| Model | Storage |
+| --- | --- |
+| `models.Entry` | `id` is the event UUID. `date` determines the accounting period. `recorded_at` is the UTC write time. |
+| `models.Posting` | `position` preserves line order. `amount` maps to the signed `units` column. |
+| `models.ClosedPeriod` | `start` and `end` are inclusive. |
 
-For the [EUR 12 sale](./start#run-a-standalone-project), the input **schema** supplies `account` and `amount`. The stored **model** maps `amount` to `units` and adds the entry UUID (`S`) and position:
-
-| entry_id | position | account | units (cents) |
-| --- | ---: | --- | ---: |
-| S | 0 | cash | 1200 |
-| S | 1 | service-income | −1200 |
-
-Balances come from postings, not a separate table. Direct inserts bypass the engine’s zero-total and period checks.
+Use the [API](./api) for writes. Direct inserts bypass balance and period checks.
 
 ## Transaction lifecycle
 
-`transfer()` and `post()` use the same validation and storage rules for a [journal entry](./postings#a-journal-can-have-more-than-two-sides).
+The engine validates the postings and coordinates writers so a period cannot close between the date check and insertion.
 
-```mermaid
-flowchart TD
-    A["Validate nonzero amounts and zero total"] --> B["Serialize writes in the host transaction"]
-    B --> C{"Event ID already used?"}
-    C -->|Yes| D{"Same request?"}
-    D -->|Yes| E["Return original entry"]
-    D -->|No| F["Reject request"]
-    C -->|No| G{"Date open?"}
-    G -->|No| F
-    G -->|Yes| H["Flush entry and ordered postings"]
-    H --> I["Return detached entry"]
-    E --> J["Host commits or rolls back"]
-    I --> J
-```
+1. Look up the event UUID. Return an identical entry or reject a [conflicting retry](./api#retry-the-same-event).
+2. For a new event, check that the accounting date is open.
+3. Write the entry and postings within a **savepoint**, a rollback point inside the application's transaction.
 
-[SQLite](./sqlite#concurrent-writes) reserves its writer. [PostgreSQL](./postgresql#transaction-isolation) locks `closed_periods` inside the write’s **savepoint**, a rollback point within the host transaction. Neither allows another writer to close the period between validation and insertion.
-
-Checking the [event ID](./api#retry-the-same-event) first lets identical requests succeed after closing.
-
-A **flush** sends rows to the database without committing. The detached result remains readable even if the [host rolls back](./api#errors-and-transaction-ownership) and the sale disappears.
+The application commits or rolls back. A returned entry remains readable after rollback, even though its database row no longer exists.

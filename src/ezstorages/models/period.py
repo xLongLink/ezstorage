@@ -6,7 +6,7 @@ from sqlalchemy import DateTime, CheckConstraint
 class ClosedPeriod(SQLModel, table=True):
     """Store immutable fiscal period locks."""
 
-    __tablename__ = "closed_periods"
+    __tablename__ = "accounting_closed_periods"
     __table_args__ = (CheckConstraint('start <= "end"'),)
 
     start: date = Field(primary_key=True)

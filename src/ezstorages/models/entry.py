@@ -8,13 +8,13 @@ from ezstorages.models.posting import Posting
 class Entry(SQLModel, table=True):
     """Store posted journal provenance and idempotency."""
 
-    __tablename__ = "entries"
+    __tablename__ = "accounting_entries"
 
     id: UUID = Field(primary_key=True)
     description: str
     date: dt.date = Field(index=True)
     recorded_at: dt.datetime = Field(sa_type=DateTime(timezone=True))
-    reversal_of: UUID | None = Field(default=None, foreign_key="entries.id", unique=True)
+    reversal_of: UUID | None = Field(default=None, foreign_key="accounting_entries.id", unique=True)
     postings: list[Posting] = Relationship(
         sa_relationship_kwargs={"order_by": Posting.position, "cascade": "save-update, expunge", "lazy": "joined"},
     )

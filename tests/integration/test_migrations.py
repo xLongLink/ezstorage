@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 async def test_host_migration(backend: AsyncEngine, tmp_path: Path) -> None:
     """Upgrade, downgrade, and re-upgrade without losing existing business data."""
     metadata = MetaData()
-    business = Table("host_records", metadata, Column("id", Integer, primary_key=True))
+    business = Table("entries", metadata, Column("id", Integer, primary_key=True))
     record_id = 42
     async with backend.begin() as connection:
         await connection.run_sync(metadata.create_all)

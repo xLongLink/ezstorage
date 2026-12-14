@@ -49,14 +49,14 @@ class Accounting:
                 msg = "Enable SQLite foreign_keys before beginning host transactions"
                 raise ValueError(msg)
             # Reserve the writer before checking event IDs and closed periods.
-            connection.exec_driver_sql("UPDATE closed_periods SET start = start WHERE 0")
+            connection.exec_driver_sql("UPDATE accounting_closed_periods SET start = start WHERE 0")
             driver = connection.connection.driver_connection
             if driver is None or not driver.in_transaction:
                 msg = "SQLite accounting writes require an outer transaction"
                 raise ValueError(msg)
         with self._session.begin_nested():
             if connection.dialect.name == "postgresql":
-                self._session.connection().exec_driver_sql("LOCK TABLE closed_periods IN SHARE ROW EXCLUSIVE MODE")
+                self._session.connection().exec_driver_sql("LOCK TABLE accounting_closed_periods IN SHARE ROW EXCLUSIVE MODE")
             yield
 
     def close_period(self, start: date, end: date) -> models.ClosedPeriod:

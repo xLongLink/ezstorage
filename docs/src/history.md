@@ -2,11 +2,13 @@
 
 ## Lock reviewed dates
 
-A **closed period** is a reviewed date range in which no new entries are posted. Record any required adjustments before closing.
+A **closed period** is a date range that blocks new entries. Review the [trial balance](./reports#read-the-trial-balance) and record adjustments before closing.
+
+In EZstorages, closing 1–31 January includes both dates. The engine checks the entry’s accounting date, not the day you submit it. An [identical retry](./api#retry-the-same-event) still succeeds because it creates no new entry.
 
 ## Reverse without erasing
 
-Suppose the [3 January settlement](./postings#a-journal-can-have-more-than-two-sides) was recorded by mistake. No refund occurred and no fee was earned. January is already closed.
+Suppose the [3 January settlement](./postings#split-a-credit) was recorded by mistake. No refund occurred and no fee was earned. January is already closed.
 
 A **reversal** exchanges the original debits and credits. Posting it on 1 February preserves the January record and corrects the balances in February.
 
