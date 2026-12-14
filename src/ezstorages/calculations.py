@@ -6,10 +6,6 @@ from dataclasses import dataclass
 from ezstorages.money import DecimalInput
 
 
-def _rate_fraction(rate: DecimalInput) -> Fraction:
-    return Fraction(money.decimal(rate))
-
-
 def _rounded_units(value: Fraction) -> int:
     quotient, remainder = divmod(abs(value.numerator), value.denominator)
     rounded = quotient + (2 * remainder >= value.denominator)
@@ -36,7 +32,7 @@ def calculate_tax(amount: DecimalInput, rate: DecimalInput, *, inclusive: bool =
 
     """
     units = money.units(amount)
-    fraction = _rate_fraction(rate)
+    fraction = Fraction(money.decimal(rate))
     if fraction < 0:
         msg = "Tax rate must be nonnegative"
         raise ValueError(msg)
@@ -87,7 +83,7 @@ def convert_currency(amount: DecimalInput, rate: DecimalInput) -> Decimal:
 
 
 def _convert(units: int, rate: DecimalInput) -> Decimal:
-    fraction = _rate_fraction(rate)
+    fraction = Fraction(money.decimal(rate))
     if fraction <= 0:
         msg = "Exchange rate must be positive"
         raise ValueError(msg)

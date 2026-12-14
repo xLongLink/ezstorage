@@ -1,5 +1,5 @@
 from uuid import UUID
-from typing import Literal
+from typing import Literal, TypedDict, get_args
 from decimal import Decimal
 from datetime import date
 from ezstorages import money, schemas
@@ -205,7 +205,17 @@ class _Section:
         self.rows.append(AccountAmount(account=balance.account, amount=money.amount(units)))
 
 
-def _posting_fields(entry: schemas.Entry, index: int, posting: schemas.Posting) -> dict[str, object]:
+class _PostingFields(TypedDict):
+    entry_id: UUID
+    posting_index: int
+    date: date
+    key: str
+    description: str
+    amount: Decimal
+    cost_center: str | None
+
+
+def _posting_fields(entry: schemas.Entry, index: int, posting: schemas.Posting) -> _PostingFields:
     return {
         "entry_id": entry.id,
         "posting_index": index,
@@ -272,8 +282,7 @@ def general_ledger(
             ledger.debit += debit
             ledger.credit += credit
             fields = _posting_fields(entry, index, posting)
-            fields["balance"] = money.amount(ledger.closing)
-            ledger.lines.append(LedgerLine.model_validate(fields))
+            ledger.lines.append(LedgerLine(**fields, balance=money.amount(ledger.closing)))
     return tuple(ledger.result() for ledger in ledgers.values())
 
 
@@ -351,7 +360,7 @@ def cash_flow_statement(
         raise ValueError(msg)
     ordered = _entries(entries, _source_id(accounts), filters.end)
     classifications = {account.id: None if account.kind == "cash" else _DEFAULT_ACTIVITIES[account.kind] for account in accounts}
-    totals: dict[CashFlowActivity, int] = dict.fromkeys(_DEFAULT_ACTIVITIES.values(), 0)
+    totals: dict[CashFlowActivity, int] = dict.fromkeys(get_args(CashFlowActivity), 0)
     if activities:
         if any(classifications.get(account_id) is None for account_id in activities):
             msg = "Activity overrides require known non-cash accounts"
@@ -363,6 +372,7 @@ def cash_flow_statement(
     opening = 0
     lines = []
     for entry in ordered:
+        before_period = filters.start is not None and entry.date < filters.start
         cash = 0
         counterparts: set[CashFlowActivity] = set()
         for posting in entry.postings:
@@ -372,9 +382,9 @@ def cash_flow_statement(
             units = money.units(posting.amount)
             if classification is None:
                 cash += units
-            elif units:
+            elif not before_period and units:
                 counterparts.add(classification)
-        if filters.start is not None and entry.date < filters.start:
+        if before_period:
             opening += cash
             continue
         if not cash:
@@ -449,7 +459,7 @@ def bank_reconciliation(  # ruff: ignore[too-many-arguments]
         raise ValueError(msg)
     ordered = _entries(entries, account.source_id)
     postings = tuple(
-        BookPosting.model_validate(_posting_fields(entry, index, posting))
+        BookPosting(**_posting_fields(entry, index, posting))
         for entry in ordered
         for index, posting in enumerate(entry.postings)
         if posting.account_id == account.id

@@ -283,7 +283,7 @@ class Accounting:
 
     def _post(self, settings: models.Settings, journal: schemas.Journal, *, reversal_of: UUID | None = None) -> schemas.Entry:
         amounts = tuple(money.units(posting.amount) for posting in journal.postings)
-        if not amounts or 0 in amounts or sum(amounts) != 0:
+        if 0 in amounts or sum(amounts) != 0:
             msg = "At least two nonzero postings must sum exactly to zero"
             raise ValueError(msg)
         existing = self._find_entry(models.Entry.key == journal.key, settings.source_id)
