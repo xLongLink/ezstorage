@@ -1,7 +1,3 @@
----
-sketchTables: true
----
-
 # Journal entries
 
 A **posting** records a [debit or credit](./books#debits-and-credits) in one account. A **journal entry** groups the postings for one transaction with its date and purpose. Total debits must equal total credits in the ledger’s [base currency](./books#major-and-minor-units).

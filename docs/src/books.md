@@ -1,7 +1,3 @@
----
-sketchTables: true
----
-
 # Books and accounts
 
 An **accounting entity** is a company, project or other unit that keeps its own records. Its **ledger** groups transactions by account. EZstorages stores one ledger per database.

@@ -1,7 +1,3 @@
----
-sketchTables: true
----
-
 # Balances and reports
 
 ## Movement and closing balance
