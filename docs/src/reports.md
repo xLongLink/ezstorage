@@ -1,43 +1,28 @@
 # Balances and reports
 
-Run this read-only script beside [the first entry’s `ledger.py`](./books#record-a-first-entry) after [balanced postings](./postings) and before [reversing the settlement](./history).
-
 ## Movement and closing balance
 
-A **balance** is debits minus credits. A date-filtered balance measures movement within the selected period, not necessarily the amount remaining at its end.
+**Movement** is the net change during a period. Add it to the opening balance to find the **closing balance**.
 
-For 2–3 January, Bank moves by `−10 − 60 = −70`. Its earlier EUR 75 receipt leaves a closing balance of `75 − 70 = 5`.
+The [transfer and settlement](./postings) took place on 2–3 January 2026. The previous day’s deposit is opening cash, not movement during those two days.
 
-Cash balances for 2–3 January 2026 (EUR):
+| Cash (EUR) | Opening | 2 Jan transfer | 3 Jan refund | Closing |
+| --- | ---: | ---: | ---: | ---: |
+| Bank | 75 | −10 | −60 | 5 |
+| Reserve | 0 | +10 | 0 | 10 |
+| **Total** | **75** | **0** | **−60** | **15** |
 
-| Account | Opening | Movement | Closing |
-| :------ | ------: | -------: | ------: |
-| Bank    |   75.00 |   −70.00 |    5.00 |
-| Reserve |    0.00 |   +10.00 |   10.00 |
-| **Total** | **75.00** | **−60.00** | **15.00** |
-
-Set `start` and `end` for movement over an inclusive date range. Set only `end` for the closing balance.
-
-```python
-from datetime import date
-from ledger import open_books
-
-
-with open_books() as books:
-    start = date(2026, 1, 2)
-    end = date(2026, 1, 3)
-    print(books.balance("bank", start=start, end=end), books.balance("bank", end=end))
-
-    for row in books.trial_balance(end=end):
-        print(row.account, row.debit, row.credit, row.net)
-```
+Bank fell by EUR 70, but only the EUR 60 refund left the business.
 
 ## Read the trial balance
 
-The **trial balance** lists gross debits, gross credits and net movement for codes with postings in the selected dates. Deposits appears even though its net is zero: both the receipt and settlement are included. A code without postings in the period has no row, and `balance()` returns zero for it.
+A **trial balance** checks that total debit balances equal total credit balances. Subtract the smaller side of each account from the larger and show the difference on the larger side.
 
-The first line shows Bank’s movement and closing balance in cents: `-7000 500`. The Bank row’s `net` matches the closing balance because `trial_balance(end=end)` includes the initial deposit. Use `books.journal(start=start, end=end)` to inspect only the entries behind the 2–3 January movement.
+| Account at 3 January (EUR) | Debit balance | Credit balance |
+| --- | ---: | ---: |
+| Bank | 5 | — |
+| Reserve | 10 | — |
+| Fees | — | 15 |
+| **Total** | **15** | **15** |
 
-## Preserve provenance
-
-When exporting entries or trial balances, include the host’s identifier for the books and their base currency. Two projects can both use the code `bank` while keeping separate balances in different currencies.
+Deposits has no remaining balance: the EUR 75 debit settled the original EUR 75 credit. Equal totals alone cannot reveal a [balanced entry recorded in error](./history).

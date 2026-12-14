@@ -23,7 +23,7 @@ export const sections = [
                 text: 'Balances and reports', link: '/reports', icon: FileChartColumn,
                 description: 'Distinguish period movements from closing balances.'
             },
-            { text: 'Retries and corrections', link: '/history', icon: CalendarCheck }
+            { text: 'Closing and corrections', link: '/history', icon: CalendarCheck }
         ]
     },
     {
@@ -34,8 +34,9 @@ export const sections = [
         ]
     },
     {
-        text: 'Architecture',
+        text: 'Developer guide',
         items: [
+            { text: 'Deposit to reversal in Python', link: '/walkthrough', icon: Terminal },
             {
                 text: 'How the engine works', link: '/architecture', icon: Layers,
                 description: 'Trace a journal request through validation, storage and commit.'

@@ -47,22 +47,16 @@ Run the [standalone quickstart](https://xlonglink.github.io/ezstorage/start.html
 
 ## How it works
 
-Suppose you receive a refundable deposit of EUR 75. Your bank balance increases,
-but you owe the money back. Debit Bank and credit a liability account called Deposits.
+A customer pays a refundable EUR 75 deposit. Because you must repay it, record a liability, not income.
 
-```text
-Account     Debit     Credit    Signed amount (EUR)
-Bank        75.00                        +75.00
-Deposits               75.00             -75.00
-Total       75.00      75.00               0.00
-```
-
-EZstorages represents debits as positive amounts and credits as negative amounts.
-The entry balances because the signed amounts sum to zero. The deposit increases
-both cash and liabilities without increasing income.
+| Account | Entry side | Signed amount (EUR) |
+| --- | --- | ---: |
+| Bank (asset) | Debit | +75.00 |
+| Deposits (liability) | Credit | −75.00 |
+| **Total** | | **0.00** |
 
 See [how the engine works](https://xlonglink.github.io/ezstorage/architecture.html)
-for the package structure, database tables and transaction lifecycle.
+for the database tables and transaction lifecycle.
 
 <br />
 

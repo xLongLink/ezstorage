@@ -1,62 +1,24 @@
 # Balanced postings
 
-A **posting** assigns a signed amount to one account. A **journal entry** groups the postings for one transaction with its date and purpose. In double-entry accounting, debits must equal credits. EZstorages checks that the signed [minor units](./amounts#major-and-minor-units) sum to zero in the base currency.
+A **posting** records a [debit or credit](./books#debits-and-credits) in one account. A **journal entry** groups the postings for one transaction with its date and purpose. Total debits must equal total credits in the [same currency](./amounts#foreign-amounts).
 
 ## A transfer has two sides
 
-Start with the [EUR 75 deposit](./books#record-a-first-entry). On 2 January, move EUR 10 from Bank to Reserve. Both are `cash` accounts, so the transfer leaves total cash unchanged.
+On 2 January 2026, move EUR 10 of the [EUR 75 deposit](./books#record-a-first-entry) to Reserve. Both accounts hold cash, so total cash stays at EUR 75.
 
 ```mermaid
 flowchart LR
-    bank("Bank<br/>Credit −10.00") --> reserve("Reserve<br/>Debit +10.00"):::output
+    bank("Bank · Credit EUR 10<br/>EUR 75 → EUR 65") --> reserve("Reserve · Debit EUR 10<br/>EUR 0 → EUR 10"):::output
 ```
-
-`transfer()` takes a positive amount and two distinct accounts. It creates the signed postings and records them through `post()`.
 
 ## A journal can have more than two sides
 
-On 3 January, assume you have earned EUR 15 of the deposit and refund EUR 60. A **compound entry** uses more than two postings. Debit Deposits to clear the liability, then credit Bank for the refund and Fees for income: `75 − 60 − 15 = 0`.
+On 3 January, you earn a EUR 15 fee and refund the remaining EUR 60. This **compound entry** uses more than two postings to clear the full deposit liability.
 
 ```mermaid
 flowchart LR
-    deposits("Deposits<br/>Debit +75.00") --> entry("Journal entry<br/>settlement:1")
-    entry --> bank("Bank<br/>Credit −60.00"):::output
-    entry --> fees("Fees<br/>Credit −15.00"):::output
+    deposits("Deposits<br/>Debit EUR 75") -->|Refund| bank("Bank<br/>Credit EUR 60"):::output
+    deposits -->|Income| fees("Fees<br/>Credit EUR 15"):::output
 ```
 
-Run this script once beside [the first entry’s `ledger.py`](./books#record-a-first-entry). It records both transactions.
-
-```python
-from datetime import date
-from ledger import open_books
-from ezstorages import schemas
-
-
-with open_books() as books:
-    books.transfer(
-        debit="reserve",
-        credit="bank",
-        amount=1_000,
-        date=date(2026, 1, 2),
-        key="reserve:1",
-        description="Move cash to reserve",
-    )
-    print(books.balance("bank"), books.balance("reserve"))
-
-    settlement = schemas.Journal(
-        date=date(2026, 1, 3),
-        key="settlement:1",
-        description="Refund deposit less earned fee",
-        postings=(
-            schemas.Posting(account="deposits", amount=7_500),
-            schemas.Posting(account="bank", amount=-6_000),
-            schemas.Posting(account="fees", amount=-1_500),
-        ),
-    )
-    books.post(settlement)
-    print(books.balance("bank"), books.balance("deposits"), books.balance("fees"))
-```
-
-The script prints balances in cents. Bank falls to EUR 65 after the transfer and EUR 5 after the refund. Deposits is now zero. The EUR 15 credit to Fees represents earned income.
-
-See [journal requirements](./api#journal-requirements) for field and posting limits.
+The two credits total EUR 75, matching the debit. Bank now holds EUR 5 and [Reserve still holds EUR 10](./reports).

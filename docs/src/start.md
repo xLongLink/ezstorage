@@ -1,38 +1,39 @@
 # Installation and quickstart
 
-EZstorages is a Python library for recording double-entry transactions in your application’s database. In **double-entry accounting**, every transaction has equal debits and credits. A payment can therefore increase cash and increase the amount owed to a customer at the same time.
+EZstorages records transactions in your Python application’s database. In **double-entry accounting**, each transaction’s debits equal its credits.
 
-The **host** is the application that calls the library. It decides what the payment means and which database holds the records.
-
-| Decision | Host application | EZstorages |
-| --- | --- | --- |
-| Who can record a payment? | Authorizes the user and selects one set of books. | Uses the supplied database session. |
-| What does the payment change? | Chooses accounts, currency and integer unit. | Checks that signed amounts balance. |
-| What if delivery repeats? | Assigns a stable event key and handles duplicate business records. | Returns the original entry for an identical request. |
-| When is the payment final? | Commits or rolls back the transaction. | Writes the entry and its account movements together. |
+| Host (your application) | EZstorages |
+| --- | --- |
+| Authorizes access and selects the books | Uses the supplied session |
+| Chooses accounts, currency and unit | Checks that debits equal credits |
+| Assigns event keys and prevents duplicate business records | Returns the original entry on identical retries |
+| Commits or rolls back | Writes each entry and its account movements together |
 
 ## Installation
 
-Use Python 3.12 or later. For the standalone example, install EZstorages with Python’s built-in SQLite driver:
+Python 3.12+ with built-in SQLite:
 
 ```sh
 python -m pip install ezstorages
 ```
 
-For other drivers and async sessions, see [SQLite](./sqlite) or [PostgreSQL](./postgresql).
-
 ## Run a standalone project
 
-On 1 March 2026 a shop receives EUR 12 for a completed service. Assume no taxes or fees. The shop gains 1,200 cents in cash and earns 1,200 cents in revenue. EZstorages uses positive debits and negative credits, so the two account movements are `+1200` and `−1200`.
+On 1 March 2026, a shop earns EUR 12 in cash for a repair, with no taxes or fees. EZstorages uses signed cents here:
 
-Save [the SQLite connection settings](./sqlite#connection-settings) as `sqlite_setup.py` and the following script as `sale.py` in the same directory. Run `python sale.py`. This example starts with an empty in-memory database on every run.
+```mermaid
+flowchart LR
+    sale("EUR 12 × 100 cents/EUR") --> cash("Cash<br/>Debit +1200"):::output
+    sale --> income("Service income<br/>Credit −1200"):::output
+```
+
+Save `sale.py` beside [`sqlite_setup.py`](./sqlite#connection-settings). Run `python sale.py` for a fresh in-memory database.
 
 ```python
 from datetime import date
 from ezstorages import Accounting
 from sqlmodel import SQLModel, Session, create_engine
 from sqlite_setup import configure_sqlite
-
 
 engine = create_engine("sqlite:///:memory:")
 configure_sqlite(engine)
@@ -56,10 +57,10 @@ with Session(engine) as session, session.begin():
 engine.dispose()
 ```
 
-The second session prints `1200 -1200`. It can read the sale because the first transaction committed when its block ended. The negative revenue balance represents a credit, not a loss.
+The second session prints `1200 -1200` because the first committed. Negative revenue here means a credit, not a loss.
 
 ## Choose the next step
 
-- To keep records between runs, choose [SQLite](./sqlite#synchronous) or [PostgreSQL](./postgresql#synchronous) and follow [Books and accounts](./books).
-- To understand the stored rows and retry rules, [trace a posting](./architecture).
-- For method signatures, return values and errors, see the [Python API](./api).
+Keep records between runs: [SQLite](./sqlite) or [PostgreSQL](./postgresql) → [Python walkthrough](./walkthrough)
+
+[Trace a posting](./architecture) · [Python API](./api)

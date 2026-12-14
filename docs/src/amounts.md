@@ -1,29 +1,24 @@
 # Exact amounts
 
-EZstorages accepts and returns integer counts of minor units. The host chooses one currency and unit for the books and uses them consistently across all entries and reports.
+To compare amounts or check that debits equal credits, express them in the same currency and unit.
 
 ## Major and minor units
 
-For euros, the **major unit** is the euro and the **minor unit** is the cent. Each euro contains 100 cents, so EUR 75.25 is `75.25 × 100 = 7,525` cents. Pass `7525`, not `75.25` or `"7525"`.
+The euro is the **major unit** and the cent is its **minor unit**. One euro equals 100 cents.
 
-A posting must be a nonzero integer between −9,000,000,000,000,000,000 and 9,000,000,000,000,000,000 minor units, inclusive. The engine rejects booleans, strings, floats and `Decimal` values. Report totals can exceed the limit for an individual posting.
-
-When a tax or currency conversion produces a fraction of a cent, the host applies its rounding policy before posting. The host also formats report totals for display.
+| Payment | Euros | Cents |
+| --- | ---: | ---: |
+| Deposit | 75.00 | 7,500 |
+| Fee | 0.25 | 25 |
+| **Total paid** | **75.25** | **7,525** |
 
 ## Foreign amounts
 
-The **base currency** is the currency in which entries balance. The host chooses one base currency for the books and retains the source amount, currency and exchange rate in its own records.
+The **base currency** is the currency in which the books balance. Suppose you keep your books in euros and receive USD 100.
 
-With EUR as the base currency and a rate of EUR 1.085 per USD, USD 100 converts to `100 × 1.085 = 108.50` euros.
-
-```python
-from ezstorages import schemas
-
-posting = schemas.Posting(
-    account="bank",
-    amount=10_850,
-)
-print(posting.amount)
+```mermaid
+flowchart LR
+    payment("Received<br/>USD 100") -->|"× EUR 1.085 per USD"| books("Record<br/>EUR 108.50"):::output
 ```
 
-This prints `10850`. EZstorages records 10,850 cents when the host submits the balanced journal.
+Keep the original amount, currency and exchange rate with the transaction. If conversion produces a fraction of a cent, apply your rounding policy before recording the entry.
