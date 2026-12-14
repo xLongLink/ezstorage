@@ -2,7 +2,7 @@ import pytest
 from tests import helpers
 from decimal import Decimal, localcontext
 from datetime import date
-from ezstorages import money, schemas, calculations
+from ezstorages import money, schemas
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 
@@ -40,13 +40,3 @@ def test_exact_money_round_trip_under_low_context(value: int) -> None:
     with localcontext() as context:
         context.prec = 2
         assert money.units(money.amount(value)) == value
-
-
-@pytest.mark.parametrize(("cents", "periods"), [(0, 1), (1, 120), (3, 5), (100, 3), (10**12, 120)])
-def test_depreciation_never_exceeds_cost(cents: int, periods: int) -> None:
-    """Conserve every cent even when regular rounding would exhaust an asset early."""
-    cost = Decimal(cents) / 100
-    charges = calculations.straight_line_depreciation(cost, 0, periods)
-    assert len(charges) == periods
-    assert min(charges) >= 0
-    assert sum(charges) == cost

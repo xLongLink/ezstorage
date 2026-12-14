@@ -123,99 +123,6 @@ def test_statements_include_losses_contra_balances_and_unclosed_earnings() -> No
     assert reports.income_statement(suspense).unclassified[0].amount == Decimal(-10)
 
 
-def test_cash_flow_excludes_transfers_and_noncash_and_preserves_mixed_entries() -> None:
-    """Catch double-counted cash transfers and invented mixed-entry allocations."""
-    cash, bank = account(10, "cash"), account(11, "cash")
-    asset, liability = account(20, "asset"), account(30, "liability")
-    equity, income, expense = account(35, "equity"), account(40, "income"), account(50, "expense")
-    accounts = (cash, bank, asset, liability, equity, income, expense)
-    entries = (
-        entry(1, date(2025, 12, 31), posting(cash, "100"), posting(equity, "-100")),
-        entry(2, date(2026, 1, 1), posting(cash, "50"), posting(income, "-50")),
-        entry(3, date(2026, 1, 2), posting(cash, "-20"), posting(expense, "20")),
-        entry(4, date(2026, 1, 3), posting(cash, "-30"), posting(asset, "30")),
-        entry(5, date(2026, 1, 4), posting(cash, "40"), posting(liability, "-40")),
-        entry(6, date(2026, 1, 5), posting(cash, "-10"), posting(bank, "10")),
-        entry(7, date(2026, 1, 6), posting(asset, "15"), posting(liability, "-15")),
-        entry(8, date(2026, 1, 31), posting(cash, "15"), posting(income, "-20"), posting(asset, "5")),
-        entry(9, date(2026, 2, 1), posting(cash, "999"), posting(equity, "-999")),
-    )
-    report = reports.cash_flow_statement(entries, accounts, PERIOD)
-    assert report.opening == Decimal(100)
-    assert report.operating == Decimal(30)
-    assert report.investing == Decimal(-30)
-    assert report.financing == Decimal(40)
-    assert report.unclassified == Decimal(15)
-    assert report.net_change == Decimal(55)
-    assert report.closing == Decimal(155)
-    assert [line.entry_id.int for line in report.lines] == [2, 3, 4, 5, 8]
-    override = reports.cash_flow_statement(entries, accounts, PERIOD, activities={asset.id: "operating"})
-    assert override.operating == Decimal(15)
-    assert override.unclassified == 0
-    assert override.closing == report.closing
-
-
-def test_bank_reconciliation_matches_postings_not_journal_net_and_reports_outstanding() -> None:
-    """Catch sign loss, date tolerance errors, and silently dropped bank fees."""
-    cash, income = account(10, "cash"), account(40, "income")
-    entries = (
-        entry(1, date(2026, 1, 1), posting(cash, "100"), posting(cash, "-10"), posting(income, "-90")),
-        entry(2, date(2026, 1, 3), posting(cash, "30"), posting(income, "-30")),
-    )
-    statement = (
-        reports.StatementLine(id="deposit", date=date(2026, 1, 2), amount="100", reference="entry-1"),
-        reports.StatementLine(id="withdrawal", date=date(2026, 1, 1), amount="-10"),
-        reports.StatementLine(id="fee", date=date(2026, 1, 2), amount="-2"),
-    )
-    report = reports.bank_reconciliation(entries, cash, statement, opening_balance="50", statement_opening="50", date_tolerance=1)
-    assert [match.statement.id for match in report.matches] == ["deposit", "withdrawal"]
-    assert report.matches[1].posting.posting_index == 1
-    assert [line.id for line in report.unmatched_statement] == ["fee"]
-    assert [line.amount for line in report.unmatched_postings] == [Decimal(30)]
-    assert report.book_closing == Decimal(170)
-    assert report.statement_closing == Decimal(138)
-    assert report.difference == Decimal(32)
-    strict = reports.bank_reconciliation(entries, cash, statement)
-    assert len(strict.matches) == 1
-
-
-def test_bank_reconciliation_never_guesses_duplicate_or_conflicting_matches() -> None:
-    """Catch greedy pairing that would silently clear ambiguous duplicate deposits."""
-    cash, income = account(10, "cash"), account(40, "income")
-    entries = tuple(entry(number, date(2026, 1, 1), posting(cash, "10"), posting(income, "-10")) for number in (1, 2))
-    ambiguous = (reports.StatementLine(id="a", date=date(2026, 1, 1), amount="10"),)
-    report = reports.bank_reconciliation(entries, cash, ambiguous)
-    assert not report.matches
-    assert len(report.unmatched_postings) == len(entries)
-    referenced = (reports.StatementLine(id="a", date=date(2026, 1, 1), amount="10", reference="entry-2"),)
-    assert reports.bank_reconciliation(entries, cash, referenced).matches[0].posting.entry_id == UUID(int=2)
-    competing = reports.bank_reconciliation(entries, cash, (*ambiguous, referenced[0].model_copy(update={"id": "b"})))
-    assert not competing.matches
-    assert len(competing.unmatched_statement) == len(competing.unmatched_postings) == len(entries)
-    conflicting = (
-        reports.StatementLine(id="a", date=date(2026, 1, 1), amount="10", reference="entry-1"),
-        reports.StatementLine(id="b", date=date(2026, 1, 1), amount="10", reference="entry-1"),
-    )
-    assert not reports.bank_reconciliation(entries, cash, conflicting).matches
-    wrong_reference = (reports.StatementLine(id="a", date=date(2026, 1, 1), amount="10", reference="missing"),)
-    assert not reports.bank_reconciliation(entries, cash, wrong_reference).matches
-
-
-def test_budgets_distinguish_missing_budget_zero_budget_and_signed_variance() -> None:
-    """Catch flipped income variance and treating an absent budget as zero."""
-    income, expense, cash = account(40, "income"), account(50, "expense"), account(10, "cash")
-    rows = reports.budget_vs_actual(
-        (balance(income, "-120"), balance(expense, "35"), balance(cash, "85")),
-        (reports.Budget(account_id=income.id, amount="100"), reports.Budget(account_id=expense.id, amount="0")),
-    )
-    assert rows[0].budget is None
-    assert rows[0].variance is None
-    assert rows[1].actual == Decimal(120)
-    assert rows[1].variance == Decimal(20)
-    assert rows[2].budget == 0
-    assert rows[2].variance == Decimal(35)
-
-
 def test_reports_ignore_decimal_context_and_support_aggregate_values_above_posting_limit() -> None:
     """Catch rounding or overflow when many legal postings accumulate."""
     cash, income = account(10, "cash"), account(40, "income")
@@ -227,12 +134,6 @@ def test_reports_ignore_decimal_context_and_support_aggregate_values_above_posti
         assert reports.general_ledger(entries, (cash, income), PERIOD)[0].closing == Decimal(180000000000000000)
         assert reports.income_statement(balances).net_income == Decimal(180000000000000000)
         assert reports.balance_sheet(balances).difference == 0
-        assert reports.cash_flow_statement(entries, (cash, income), PERIOD).closing == Decimal(180000000000000000)
-        assert reports.budget_vs_actual(balances, (reports.Budget(account_id=income.id, amount="0.01"),))[1].variance == Decimal(
-            "179999999999999999.99",
-        )
-        statement = tuple(reports.StatementLine(id=str(number), date=date(2026, 1, 1), amount=huge) for number in (1, 2))
-        assert reports.bank_reconciliation(entries, cash, statement, statement_opening="0.01").difference == Decimal("-0.01")
 
 
 def test_reports_reject_mixed_ledgers_duplicates_unknown_accounts_and_inexact_money() -> None:
@@ -250,27 +151,5 @@ def test_reports_reject_mixed_ledgers_duplicates_unknown_accounts_and_inexact_mo
         reports.general_ledger((journal,), (cash,), PERIOD)
     with pytest.raises(ValueError, match="Duplicate account"):
         reports.balance_sheet((balance(cash, "0"), balance(cash, "0")))
-    with pytest.raises(ValueError, match="Duplicate budget"):
-        reports.budget_vs_actual((balance(cash, "0"),), (reports.Budget(account_id=cash.id, amount=1),) * 2)
-    with pytest.raises(ValueError, match="unknown account"):
-        reports.budget_vs_actual((balance(cash, "0"),), (reports.Budget(account_id=income.id, amount=1),))
     with pytest.raises(ValueError, match="fractional"):
         reports.income_statement((balance(income, "-0.001"),))
-    with pytest.raises(ValueError, match="never float"):
-        reports.bank_reconciliation((), cash, (), opening_balance=0.1)  # ty: ignore[invalid-argument-type]
-
-
-def test_bank_and_cash_flow_reject_invalid_matching_configuration() -> None:
-    """Reject invalid reconciliation identities and activity account references."""
-    cash, income = account(10, "cash"), account(40, "income")
-    line = reports.StatementLine(id="a", date=date(2026, 1, 1), amount=1)
-    with pytest.raises(ValueError, match="Duplicate statement"):
-        reports.bank_reconciliation((), cash, (line, line))
-    with pytest.raises(ValueError, match="cash account"):
-        reports.bank_reconciliation((), income, ())
-    with pytest.raises(ValueError, match="nonnegative integer"):
-        reports.bank_reconciliation((), cash, (), date_tolerance=-1)
-    with pytest.raises(ValueError, match="known non-cash"):
-        reports.cash_flow_statement((), (cash, income), PERIOD, activities={cash.id: "operating"})
-    with pytest.raises(ValueError, match="whole journals"):
-        reports.cash_flow_statement((), (cash, income), PERIOD.model_copy(update={"cost_center": "west"}))

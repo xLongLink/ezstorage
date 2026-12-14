@@ -14,7 +14,7 @@ import { features } from '../.vitepress/sections'
   <template #background><LedgerBackground /></template>
   <template #title>Accounting <span>Engine</span></template>
 
-Double-entry bookkeeping, exact monetary calculations, and financial reporting for your application.
+Double-entry bookkeeping, exact monetary amounts, and financial reporting for your application.
 
 <template #install>
 

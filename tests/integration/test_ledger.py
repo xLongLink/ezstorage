@@ -2,7 +2,7 @@ import pytest
 from uuid import uuid4
 from decimal import Decimal
 from datetime import date
-from ezstorages import reports, schemas, calculations
+from ezstorages import reports, schemas
 from ezstorages.asyncio import Accounting
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -18,31 +18,24 @@ async def test_taxable_sale_to_financial_statements(session: AsyncSession) -> No
     bank = await books.create_account(code="till", kind="cash")
     vat = await books.create_account(code="tax-due", kind="liability")
     sales = await books.create_account(code="meals", kind="income")
-    split = calculations.calculate_tax("108.10", "0.081", inclusive=True)
     invoice = schemas.Journal(
         date=JAN,
         key="invoice",
         description="Cash sale",
         postings=(
-            schemas.Posting(account_id=bank.id, amount=split.gross),
-            schemas.Posting(account_id=sales.id, amount=split.net.copy_negate()),
-            schemas.Posting(account_id=vat.id, amount=split.tax.copy_negate()),
+            schemas.Posting(account_id=bank.id, amount="108.10"),
+            schemas.Posting(account_id=sales.id, amount="-100.00"),
+            schemas.Posting(account_id=vat.id, amount="-8.10"),
         ),
     )
     await books.post(invoice)
-    entries = await books.journal()
     balances = await books.trial_balance()
     income = reports.income_statement(balances)
     sheet = reports.balance_sheet(balances)
-    flow = reports.cash_flow_statement(entries, await books.chart(), schemas.ReportFilter(), activities={vat.id: "operating"})
     assert income.net_income == sheet.total_equity == Decimal(100)
     assert sheet.total_liabilities == Decimal("8.10")
     assert sheet.difference == 0
-    assert sheet.total_assets == flow.operating == Decimal("108.10")
-    deposit = reports.StatementLine(id="receipt", date=JAN, amount="108.10")
-    reconciliation = reports.bank_reconciliation(entries, bank, (deposit,))
-    assert reconciliation.difference == 0
-    assert reconciliation.matches[0].posting.key == "invoice"
+    assert sheet.total_assets == Decimal("108.10")
 
 
 async def test_close_retry_and_correct(session: AsyncSession) -> None:

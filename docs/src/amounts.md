@@ -20,25 +20,6 @@ print(money.amount(7525))
 
 Posting inputs are never silently rounded. A single posting is limited to ±9,000,000,000,000,000,000 minor units. Zero postings, booleans and non-finite values are rejected.
 
-## Explicit calculations
-
-Calculation helpers round half up to the nearest minor unit, regardless of the host’s decimal precision. They do not create entries.
-
-- **Tax:** Assume EUR 120 includes 20% tax. The net is `120 ÷ 1.20 = 100`, leaving EUR 20 in tax.
-- **Depreciation:** An asset costs EUR 110 and will retain EUR 10 in value. Spread `110 − 10 = 100` over three periods. Each receives EUR 33.33, with one cent left over.
-
-```python
-from ezstorages import calculations
-
-split = calculations.calculate_tax("120.00", "0.20", inclusive=True)
-print(split.net, split.tax, split.gross)
-
-charges = calculations.straight_line_depreciation("110.00", "10.00", 3)
-print(*charges)
-```
-
-The final period receives the extra cent, so the three charges total exactly EUR 100.
-
 ## Foreign amounts
 
 The **base currency** is the currency in which entries balance. A foreign posting retains its source currency and signed source amount alongside its converted base amount.
@@ -47,17 +28,17 @@ With EUR as the base currency and a rate of EUR 1.085 per USD, USD 100 converts 
 
 ```python
 from uuid import uuid4
-from ezstorages import calculations
+from ezstorages import schemas
 
-posting = calculations.foreign_posting(
+posting = schemas.Posting(
     account_id=uuid4(),
+    amount="108.50",
     foreign_amount="100.00",
     currency="USD",
-    rate="1.085",
 )
 print(posting.foreign_amount, posting.currency, posting.amount)
 ```
 
-The example uses a placeholder UUID. To record the posting, use an account ID from the selected database. The host supplies the rate and any exchange gain or loss.
+This prints `100.00 USD 108.50`. The host calculates the base amount before posting. To record the posting, replace the placeholder UUID with an account ID from the selected database.
 
 The source currency must differ from the configured base currency. Both amounts must be nonzero, use two decimals and have the same sign.
