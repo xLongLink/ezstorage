@@ -7,7 +7,7 @@
 <h3>Double-entry accounting for Python applications</h3>
 
 Record balanced entries in SQLite or PostgreSQL.<br />
-Use a synchronous script or your application's existing async session.
+Start in memory or use your application's synchronous or asynchronous session.
 
 [![Validation](https://github.com/xLongLink/ezstorage/actions/workflows/validation.yml/badge.svg)](https://github.com/xLongLink/ezstorage/actions/workflows/validation.yml)
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](https://github.com/xLongLink/ezstorage/blob/main/LICENSE)
@@ -39,7 +39,13 @@ Requires Python 3.12 or later.
 pip install ezstorages
 ```
 
-Synchronous SQLite needs no extra driver. For async SQLite, install `ezstorages[aiosqlite]`. For async PostgreSQL, install `ezstorages[asyncpg]`.
+```python
+from ezstorages import Ledger
+
+ledger = Ledger()
+```
+
+`Ledger()` stores entries in memory. Use `Ledger("sqlite:///books.db")` to keep them between runs. To use your own session, import `Ledger` from `ezstorages.sync` or `ezstorages.asyncio`.
 
 Run the [standalone quickstart](https://xlonglink.github.io/ezstorage/start.html) or
 [integrate EZstorages into your application](https://xlonglink.github.io/ezstorage/integration.html).

@@ -1,4 +1,4 @@
 from ezstorages import models, sqlite, schemas
-from ezstorages.engine import Accounting
+from ezstorages.standalone import Ledger
 
-__all__ = ["Accounting", "models", "schemas", "sqlite"]
+__all__ = ["Ledger", "models", "schemas", "sqlite"]

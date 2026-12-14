@@ -2,7 +2,7 @@ import pytest
 from uuid import uuid4
 from tests import helpers
 from datetime import date
-from ezstorages.asyncio import Accounting
+from ezstorages.asyncio import Ledger
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 
@@ -11,22 +11,22 @@ async def test_posting_sequences_preserve_identities_and_corrections(engine: Asy
     """Preserve accounting identities and retries across sales and corrections."""
     async with AsyncSession(engine) as session:
         await session.begin()
-        accounting = Accounting(session)
+        ledger = Ledger(session)
         expected = 0
         originals = []
         for amount in values:
             journal = helpers.sale(amount=amount)
-            entry = await accounting.post(**journal)
+            entry = await ledger.post(**journal)
             originals.append(entry)
-            assert (await accounting.post(**journal)).id == entry.id
+            assert (await ledger.post(**journal)).id == entry.id
             expected += amount
-            trial = await accounting.trial_balance()
+            trial = await ledger.trial_balance()
             assert sum(row.debit for row in trial) == sum(row.credit for row in trial) == expected
             assert next(row.net for row in trial if row.account == "Cash") == expected
         for entry in originals:
-            await accounting.reverse(entry.id, id=uuid4(), date=date(2026, 1, 2), description="Correct sale")
-        entries = await accounting.journal()
+            await ledger.reverse(entry.id, id=uuid4(), date=date(2026, 1, 2), description="Correct sale")
+        entries = await ledger.journal()
         reconstructed = sum(posting.amount for entry in entries for posting in entry.postings if posting.account == "Cash")
         assert reconstructed == 0
-        assert all(row.net == 0 for row in await accounting.trial_balance())
+        assert all(row.net == 0 for row in await ledger.trial_balance())
         assert len(entries) == len(values) * 2

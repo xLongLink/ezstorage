@@ -1,10 +1,11 @@
+import datetime as dt
 from uuid import UUID
 from datetime import date
 from pydantic import TypeAdapter
 from sqlmodel import col
 from contextlib import contextmanager
 from ezstorages import models, schemas
-from sqlalchemy import ColumnElement
+from sqlalchemy import ColumnElement, exists
 from sqlalchemy.orm import Session
 from collections.abc import Sequence, Generator
 from ezstorages.types import Money, AccountCode
@@ -28,7 +29,7 @@ def _dates(start: date | None, end: date) -> list[ColumnElement[bool]]:
     return conditions
 
 
-class Accounting:
+class Ledger:
     """Operate on the database's books inside a caller-owned transaction."""
 
     def __init__(self, session: Session) -> None:
@@ -93,9 +94,9 @@ class Accounting:
         debit: str,
         credit: str,
         amount: Money,
-        date: date,
         id: UUID,  # ruff: ignore[builtin-argument-shadowing]
         description: str,
+        date: date | None = None,
     ) -> models.Entry:
         """Transfer a positive number of minor units between distinct accounts.
 
@@ -114,6 +115,8 @@ class Accounting:
         if debit_line.account == credit_line.account:
             msg = "Transfer requires distinct accounts"
             raise ValueError(msg)
+        if date is None:
+            date = dt.date.today()  # ruff: ignore[call-date-today]
         journal = schemas.Journal(id=id, date=date, description=description, postings=(debit_line, credit_line))
         return self._post(journal)
 
@@ -165,7 +168,7 @@ class Accounting:
         self._require_transaction()
         return balances.balance(self._session, code, dates)
 
-    def journal(self, *, start: date | None = None, end: date = date.max) -> tuple[models.Entry, ...]:
+    def journal(self, *, account: str | None = None, start: date | None = None, end: date = date.max) -> tuple[models.Entry, ...]:
         """Read journals within the inclusive date range.
 
         Returns:
@@ -173,6 +176,9 @@ class Accounting:
 
         """
         dates = _dates(start, end)
+        if account is not None:
+            code = _ACCOUNT.validate_python(account)
+            dates.append(exists().where(col(models.Posting.entry_id) == col(models.Entry.id), col(models.Posting.account) == code))
         self._require_transaction()
         return journals.read(self._session, dates)
 

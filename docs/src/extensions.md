@@ -1,6 +1,6 @@
 # Extend records
 
-Keep business data in your application. When a [payment](./integration) and its entry share a UUID, use `books.entry(payment.id)` to retrieve the entry.
+Keep business data in your application. When a [payment](./integration) and its entry share a UUID, use `ledger.entry(payment.id)` to retrieve the entry.
 
 ## Attach a document
 

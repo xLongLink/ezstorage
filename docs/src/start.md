@@ -10,26 +10,15 @@ pip install ezstorages
 
 ## Simple Usage
 
-Record a EUR 12 cash sale in a temporary SQLite database. Pass the amount in cents.
+Record a EUR 12 cash sale and deposit EUR 5 in the bank.
 
 ```python
-from uuid import uuid4
-from datetime import date
-from ezstorages import Accounting
-from sqlmodel import SQLModel, Session, create_engine
+from ezstorages import Ledger
 
-engine = create_engine("sqlite://")
-SQLModel.metadata.create_all(engine)
+ledger = Ledger("sqlite://")
+cash = ledger["cash"]
 
-with Session(engine) as session, session.begin():
-    books = Accounting(session)
-    books.transfer(
-        debit="cash",
-        credit="service-income",
-        amount=1_200,
-        date=date.today(),
-        id=uuid4(),
-        description="Repair service",
-    )
-    print(books.balance("cash"))  # 1200
+cash.debit(credit="service-income", amount=1_200, description="Repair service")
+cash.credit(debit="bank", amount=500, description="Bank deposit")
+print(cash.balance())  # 700 cents
 ```

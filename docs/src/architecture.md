@@ -1,6 +1,6 @@
 # Architecture
 
-`Accounting` uses the application's session. The async API runs the same operations through `AsyncSession.run_sync()`.
+Standalone `Ledger` manages its database connections and commits each successful call. The [embedded APIs](./api) use the application's transaction. The async API runs the same operations through `AsyncSession.run_sync()`.
 
 ## Database design
 
@@ -47,4 +47,4 @@ The engine validates the postings and coordinates writers so a period cannot clo
 2. For a new event, check that the accounting date is open.
 3. Write the entry and postings within a **savepoint**, a rollback point inside the application's transaction.
 
-The application commits or rolls back. A returned entry remains readable after rollback, even though its database row no longer exists.
+In embedded mode, the application commits or rolls back. A returned entry remains readable after rollback, even though its database row no longer exists.

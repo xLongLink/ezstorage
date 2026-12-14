@@ -12,10 +12,24 @@ Suppose a customer pays a deposit and a separate processing fee. Multiply each e
 | Fee | 0.25 | 25 |
 | **Total paid** | **75.25** | **7,525** |
 
-Pass `7525` for the total. The [API](./api#journal-requirements) requires an integer, so it rejects `7525.0`.
+```python
+deposit = 75 * 100
+fee = 25
+print(deposit + fee)  # 7525
+```
+
+The [API](./api#journal-requirements) requires an integer, so it rejects `7525.0`.
 
 ## Foreign amounts
 
 Convert receipts to the ledger’s **base currency** before posting. At EUR 1.085 per USD, USD 100 equals EUR 108.50. Post `10850` cents.
 
 Your application handles rounding and retains the original amount, currency and exchange rate.
+
+```python
+from decimal import Decimal, ROUND_HALF_UP
+
+euros = Decimal("100") * Decimal("1.085")
+cents = (euros * 100).to_integral_value(rounding=ROUND_HALF_UP)
+print(int(cents))  # 10850
+```

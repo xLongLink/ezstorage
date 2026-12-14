@@ -12,11 +12,28 @@ The [transfer and settlement](./postings) took place on 2–3 January 2026. The 
 | Reserve | 0 | +10 | 0 | 10 |
 | **Total** | **75** | **0** | **−60** | **15** |
 
+Use the same `ledger` and `bank` as in [Balanced postings](./postings).
+
+```python
+end = date(2026, 1, 3)
+print(bank.balance(end=date(2026, 1, 1)))             # 7500
+print(bank.balance(start=date(2026, 1, 2), end=end))  # -7000
+print(bank.balance(end=end))                          # 500
+```
+
 Bank fell by EUR 70, but only the EUR 60 refund left the business.
 
 ## Read the trial balance
 
-A **trial balance** checks that total debits equal total credits. [`trial_balance()`](./api#reports) adds each side separately and calculates `net = debit − credit`. Through 3 January, in cents:
+A **trial balance** checks that total debits equal total credits. [`trial_balance()`](./api#reports) adds each side separately and calculates `net = debit − credit`.
+
+```python
+rows = ledger.trial_balance(end=end)
+for row in rows:
+    print(row.account, row.debit, row.credit, row.net)
+```
+
+Through 3 January, in cents:
 
 | `account` | `debit` | `credit` | `net` |
 | --- | ---: | ---: | ---: |

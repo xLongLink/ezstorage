@@ -4,7 +4,7 @@ Use `create_all()` for a new database. For existing applications, use [migration
 
 ## SQLite
 
-EZstorages enables foreign keys on the first accounting write if SQLite has not yet started a transaction. The [Quickstart](./start) needs no extra setup.
+EZstorages enables foreign keys on the first accounting write if SQLite has not yet started a transaction.
 
 If your application writes first, call `sqlite.configure(engine)` before the first connection. SQLite cannot enable foreign keys inside a transaction. The examples below configure every connection using the default driver settings.
 
@@ -77,7 +77,7 @@ Append this to either async setup. An empty ledger returns `0`.
 
 ```python
 import asyncio
-from ezstorages.asyncio import Accounting
+from ezstorages.asyncio import Ledger
 from sqlmodel import SQLModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -85,8 +85,8 @@ async def main():
     async with engine.begin() as connection:
         await connection.run_sync(SQLModel.metadata.create_all)
     async with AsyncSession(engine) as session, session.begin():
-        books = Accounting(session)
-        print(await books.balance("bank"))
+        ledger = Ledger(session)
+        print(await ledger.balance("bank"))
     await engine.dispose()
 
 asyncio.run(main())
@@ -125,7 +125,7 @@ def upgrade() -> None:
 
 The example assumes the default SQLModel index names. Check them against your database. Use SQLite 3.26 or later with [foreign keys enabled](#sqlite) or PostgreSQL. Update raw SQL and application foreign key declarations to use the new names.
 
-Use explicit renames instead of accepting generated drop-and-create operations. `create_all()` would create empty tables alongside your existing books.
+Use explicit renames instead of accepting generated drop-and-create operations. `create_all()` would create empty tables alongside your existing ledger.
 
 If `entries.key` exists, first save each old key and its `entries.id` in your application. Reuse those UUIDs when retrying historical events. Preserve posting references and reversal links. Remove the key's unique constraint and column in a separate migration before renaming the tables.
 

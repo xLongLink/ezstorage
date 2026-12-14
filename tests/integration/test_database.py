@@ -7,15 +7,15 @@ from sqlmodel import SQLModel
 from ezstorages import models
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
-from ezstorages.asyncio import Accounting
+from ezstorages.asyncio import Ledger
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine
 
 
 async def test_accounting_only_rollback(engine: AsyncEngine) -> None:
     """Never let a released accounting savepoint commit the host transaction."""
     async with AsyncSession(engine) as session, session.begin():
-        accounting = Accounting(session)
-        await accounting.post(**helpers.sale())
+        ledger = Ledger(session)
+        await ledger.post(**helpers.sale())
         await session.rollback()
     async with AsyncSession(engine) as session, session.begin():
         assert await session.scalar(select(models.Entry.id)) is None
@@ -25,17 +25,17 @@ async def test_accounting_only_rollback(engine: AsyncEngine) -> None:
 async def test_sqlite_reader_does_not_reserve_writer(engine: AsyncEngine) -> None:
     """Allow a writer beside a reader without exposing uncommitted entries."""
     async with AsyncSession(engine) as reader, reader.begin():
-        books = Accounting(reader)
-        assert not await books.journal()
+        ledger = Ledger(reader)
+        assert not await ledger.journal()
         async with AsyncSession(engine) as writer, writer.begin():
-            other = Accounting(writer)
+            other = Ledger(writer)
             await other.post(**helpers.sale())
-            assert not await books.journal()
+            assert not await ledger.journal()
             await writer.rollback()
     async with AsyncSession(engine) as session, session.begin():
-        books = Accounting(session)
-        entry = await books.post(**helpers.sale(amount=2_000))
-        assert await books.journal() == (entry,)
+        ledger = Ledger(session)
+        entry = await ledger.post(**helpers.sale(amount=2_000))
+        assert await ledger.journal() == (entry,)
 
 
 async def test_host_sqlite_outer_rollback(tmp_path: Path) -> None:
@@ -46,8 +46,8 @@ async def test_host_sqlite_outer_rollback(tmp_path: Path) -> None:
             await connection.exec_driver_sql("PRAGMA foreign_keys=OFF")
             await connection.run_sync(SQLModel.metadata.create_all)
         async with AsyncSession(engine) as session, session.begin():
-            accounting = Accounting(session)
-            await accounting.post(**helpers.sale())
+            ledger = Ledger(session)
+            await ledger.post(**helpers.sale())
             connection = await session.connection()
             assert (await connection.exec_driver_sql("PRAGMA foreign_keys")).scalar_one() == 1
             await session.rollback()
@@ -57,9 +57,9 @@ async def test_host_sqlite_outer_rollback(tmp_path: Path) -> None:
             await connection.exec_driver_sql("PRAGMA foreign_keys=OFF")
             await connection.exec_driver_sql("CREATE TEMP TABLE host_work (id INTEGER)")
             await connection.exec_driver_sql("INSERT INTO host_work VALUES (1)")
-            accounting = Accounting(session)
+            ledger = Ledger(session)
             with pytest.raises(ValueError, match="foreign_keys"):
-                await accounting.post(**helpers.sale())
+                await ledger.post(**helpers.sale())
             assert (await connection.exec_driver_sql("SELECT id FROM host_work")).scalar_one() == 1
     finally:
         await engine.dispose()
@@ -68,15 +68,15 @@ async def test_host_sqlite_outer_rollback(tmp_path: Path) -> None:
 async def test_utc_round_trip_and_posting_constraints(engine: AsyncEngine) -> None:
     """Restore UTC after reconnect and reject invalid direct posting writes."""
     async with AsyncSession(engine) as session, session.begin():
-        accounting = Accounting(session)
-        original = await accounting.post(**helpers.sale())
+        ledger = Ledger(session)
+        original = await ledger.post(**helpers.sale())
     async with AsyncSession(engine) as session, session.begin():
-        accounting = Accounting(session)
-        restored = (await accounting.journal())[0]
+        ledger = Ledger(session)
+        restored = (await ledger.journal())[0]
         assert restored == original
         assert restored.postings[0].amount == original.postings[0].amount
         restored.postings[0].amount = 1
-        assert (await accounting.journal())[0].postings[0].amount == original.postings[0].amount
+        assert (await ledger.journal())[0].postings[0].amount == original.postings[0].amount
         assert restored.recorded_at.tzinfo is UTC
         cash = "Cash"
         for entry_id, account, position, units in (
@@ -97,4 +97,4 @@ async def test_utc_round_trip_and_posting_constraints(engine: AsyncEngine) -> No
                             units=units,
                         ),
                     )
-        assert await accounting.journal() == (original,)
+        assert await ledger.journal() == (original,)

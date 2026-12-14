@@ -1,6 +1,6 @@
 # Application integration
 
-Save the business record and its journal entry in the same transaction. Pass your application's session to `Accounting`. If an exception leaves `session.begin()`, both writes roll back.
+Save the business record and its journal entry in the same transaction. Pass your application's session to `Ledger`. If an exception leaves `session.begin()`, both writes roll back.
 
 ## Record a payment
 
@@ -11,7 +11,7 @@ Use the synchronous [SQLite](./databases#synchronous-sqlite) or [PostgreSQL](./d
 ```python
 from datetime import date
 from uuid import UUID, uuid4
-from ezstorages import Accounting
+from ezstorages.sync import Ledger
 from sqlmodel import Field, SQLModel, Session
 
 class Payment(SQLModel, table=True):
@@ -33,8 +33,8 @@ with Session(engine) as session, session.begin():
     elif (payment.received, payment.amount) != (received, amount):
         raise ValueError("Conflicting payment details")
 
-    books = Accounting(session)
-    books.transfer(
+    ledger = Ledger(session)
+    ledger.transfer(
         id=payment.id,
         date=payment.received,
         description="Invoice payment",
@@ -42,7 +42,7 @@ with Session(engine) as session, session.begin():
         credit="receivables",
         amount=payment.amount,
     )
-    print(books.balance("bank"))  # 4000
+    print(ledger.balance("bank"))  # 4000
 ```
 
 ## Retry a payment

@@ -1,11 +1,18 @@
 # Python API
 
-Create `Accounting(session)` inside an active transaction, including for reports. Use a separate session per request or concurrent task.
-
-| Import | Session |
+| Import | Usage |
 | --- | --- |
-| `from ezstorages import Accounting` | SQLModel or SQLAlchemy `Session` |
-| `from ezstorages.asyncio import Accounting` | SQLAlchemy `AsyncSession`. Await each method. |
+| `from ezstorages import Ledger` | `Ledger(database_url="sqlite://")` accepts a synchronous [database URL](./databases). Each call runs in its own transaction. `close()` releases connections. |
+| `from ezstorages.sync import Ledger` | `Ledger(session)` uses a SQLModel or SQLAlchemy `Session`. |
+| `from ezstorages.asyncio import Ledger` | `Ledger(session)` uses an `AsyncSession`. Await each method. |
+
+For both embedded APIs, start a transaction before calling any method, including reports. Use a separate session per request or concurrent task.
+
+## Standalone accounts
+
+`cash = ledger["cash"]` selects an account without registering it. `cash.debit(credit=...)` debits Cash. `cash.credit(debit=...)` credits Cash. Both take `amount`, `description` and optional `date` and `id` arguments. See the [Quickstart](./start#simple-usage).
+
+`cash.balance()` and `cash.journal()` accept the same date range as [ledger reports](#reports). The journal includes all postings in each matching entry.
 
 ## Ledger operations
 
@@ -13,12 +20,14 @@ Pass arguments after `*` by keyword. Use `uuid.UUID` for IDs, `datetime.date` fo
 
 | Method | Result |
 | --- | --- |
-| `transfer(*, debit, credit, amount, date, id, description)` | Posts a positive amount between distinct accounts. Returns `models.Entry` with the debit first. |
+| `transfer(*, debit, credit, amount, id, description, date=None)` | Posts a positive amount between distinct accounts. Defaults to today’s local date. Returns `models.Entry` with the debit first. |
 | `post(*, id, date, description, postings)` | Returns `models.Entry` with the supplied postings in order. |
 | `entry(entry_id)` | Returns the entry or `None`. |
 | `reverse(entry_id, *, date, id, description)` | Returns an offsetting entry with `reversal_of` set to the original UUID. Supply a new UUID for `id`. |
 | `close_period(start, end)` | Returns `models.ClosedPeriod`. An identical range returns the existing record. |
 | `closed_periods()` | Tuple of closed periods in start date order. |
+
+Standalone writes generate a new UUID when you omit `id`. For [retries](#retry-the-same-event), supply the original ID and date. Embedded writes require `id`.
 
 Returned records are detached. Editing them does not update the database.
 
@@ -31,7 +40,7 @@ Returned records are detached. Editing them does not update the database.
 For the [EUR 75 settlement](./postings), debit Deposits and credit Bank and Fees. The signed amounts must sum to zero.
 
 ```python
-books.post(
+ledger.post(
     id=settlement_id,
     date=date(2026, 1, 3),
     description="Refund less fee",
@@ -47,7 +56,7 @@ All three methods accept `start` and `end` as inclusive keyword arguments. Omit 
 | --- | --- |
 | `balance(account, *, start=None, end=date.max)` | Debits minus credits, or zero if no postings match. |
 | `trial_balance(*, start=None, end=date.max)` | Tuple of `schemas.Balance` rows ordered by account. Each has `account`, `debit`, `credit` and `net`. Includes active accounts with zero net movement. |
-| `journal(*, start=None, end=date.max)` | Tuple of entries ordered by accounting date, recording time and UUID. |
+| `journal(*, account=None, start=None, end=date.max)` | Tuple of entries ordered by accounting date, recording time and UUID. Set `account` to select entries involving that account. |
 
 ## Retry the same event
 

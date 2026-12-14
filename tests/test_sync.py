@@ -3,14 +3,15 @@ from uuid import uuid4
 from pathlib import Path
 from datetime import date
 from sqlmodel import Session, SQLModel, create_engine
-from ezstorages import Accounting, models, sqlite
+from ezstorages import models, sqlite
+from ezstorages.sync import Ledger
 
 
-def _deposit(books: Accounting) -> models.Entry:
+def _deposit(ledger: Ledger) -> models.Entry:
     bank = "bank"
     capital = "capital"
     amount = 100_000
-    entry = books.transfer(
+    entry = ledger.transfer(
         debit=bank,
         credit=capital,
         amount=amount,
@@ -18,7 +19,7 @@ def _deposit(books: Accounting) -> models.Entry:
         id=uuid4(),
         description="Owner deposit",
     )
-    assert books.balance(bank) == amount
+    assert ledger.balance(bank) == amount
     return entry
 
 
@@ -28,20 +29,20 @@ def test_sync_transaction_boundaries(tmp_path: Path) -> None:
     try:
         SQLModel.metadata.create_all(engine)
         with Session(engine) as session, session.begin():
-            books = Accounting(session)
-            entry = _deposit(books)
+            ledger = Ledger(session)
+            entry = _deposit(ledger)
 
-        def correct(books: Accounting) -> None:
-            books.reverse(entry.id, date=entry.date, id=uuid4(), description="Duplicate deposit")
-            assert all(balance.net == 0 for balance in books.trial_balance())
-            books.close_period(date(2026, 2, 1), entry.date)
+        def correct(ledger: Ledger) -> None:
+            ledger.reverse(entry.id, date=entry.date, id=uuid4(), description="Duplicate deposit")
+            assert all(balance.net == 0 for balance in ledger.trial_balance())
+            ledger.close_period(date(2026, 2, 1), entry.date)
 
         with pytest.raises(ValueError, match="Period start must not exceed end"), Session(engine) as session, session.begin():
-            correct(Accounting(session))
+            correct(Ledger(session))
 
         with Session(engine) as session, session.begin():
-            books = Accounting(session)
-            assert books.journal() == (entry,)
+            ledger = Ledger(session)
+            assert ledger.journal() == (entry,)
     finally:
         engine.dispose()
 
@@ -53,16 +54,16 @@ def test_sync_shares_host_transaction() -> None:
     try:
         SQLModel.metadata.create_all(engine)
         with Session(engine) as session, session.begin():
-            books = Accounting(session)
+            ledger = Ledger(session)
             with session.begin_nested() as savepoint:
-                entry = _deposit(books)
-                assert books.journal() == (entry,)
+                entry = _deposit(ledger)
+                assert ledger.journal() == (entry,)
                 savepoint.rollback()
             assert session.in_transaction()
-            assert books.journal() == ()
-            _deposit(books)
+            assert ledger.journal() == ()
+            _deposit(ledger)
         with Session(engine) as session, session.begin():
-            books = Accounting(session)
-            assert len(books.journal()) == 1
+            ledger = Ledger(session)
+            assert len(ledger.journal()) == 1
     finally:
         engine.dispose()
