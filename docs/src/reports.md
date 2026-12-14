@@ -8,7 +8,13 @@ A **balance** is debits minus credits. A date-filtered balance measures movement
 
 For 2–3 January, Bank moves by `−10 − 60 = −70`. Its earlier EUR 75 receipt leaves a closing balance of `75 − 70 = 5`.
 
-<AccountingPrinciple kind="reports" />
+Cash balances for 2–3 January 2026 (EUR):
+
+| Account | Opening | Movement | Closing |
+| :------ | ------: | -------: | ------: |
+| Bank    |   75.00 |   −70.00 |    5.00 |
+| Reserve |    0.00 |   +10.00 |   10.00 |
+| **Total** | **75.00** | **−60.00** | **15.00** |
 
 Set `start` and `end` for movement over an inclusive date range. Set only `end` for the closing balance.
 

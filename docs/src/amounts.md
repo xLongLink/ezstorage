@@ -6,7 +6,10 @@ Use decimal strings, integers or `Decimal`. EZstorages rejects floats because bi
 
 EZstorages supports two-decimal currencies. For euros, the **major unit** is the euro and the **minor unit** is the cent. EUR 75.25 equals 7,525 cents.
 
-<AccountingPrinciple kind="amounts" />
+```mermaid
+flowchart LR
+    amount("EUR 75.25<br/>Decimal string") -->|× 100| units("7525 cents<br/>Integer"):::output
+```
 
 `money.decimal()` parses an exact number without rounding. `money.units()` converts it to integer minor units and rejects fractional minor units. `money.amount()` converts minor units back to a decimal amount.
 
@@ -18,7 +21,7 @@ print(money.units(amount))
 print(money.amount(7525))
 ```
 
-Posting inputs are never silently rounded. A single posting is limited to ±9,000,000,000,000,000,000 minor units. Zero postings, booleans and non-finite values are rejected.
+For example, EZstorages rejects `"0.001"` EUR because it represents one tenth of a cent. A single posting is limited to ±9,000,000,000,000,000,000 minor units. Zero postings, booleans and non-finite values are rejected.
 
 ## Foreign amounts
 

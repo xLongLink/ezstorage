@@ -9,9 +9,12 @@ export default defineConfig<ThemeConfig>({
     srcDir: 'src',
     lastUpdated: true,
     base: '/ezstorage/',
+    vite: {
+        optimizeDeps: { include: ['mermaid'] }
+    },
     head: [['link', { rel: 'icon', href: '/ezstorage/mark.svg' }]],
     themeConfig: {
-        accent: 'Teal',
+        accent: 'Blue',
         logo: '/mark.svg',
         socialLinks: [{ icon: 'github', link: 'https://github.com/xLongLink/ezstorage' }],
         editLink: {

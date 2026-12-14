@@ -16,7 +16,12 @@ Use a stable code such as `bank`. EZstorages trims surrounding whitespace and ac
 
 On 1 January 2026 you receive a refundable EUR 75 deposit. Because you owe the money back, record a liability rather than income. Debit Bank and credit Deposits. Both increase by EUR 75, and the entry balances: `75 − 75 = 0`.
 
-<AccountingPrinciple kind="books" />
+```mermaid
+flowchart LR
+    payment("EUR 75") --> entry("Journal entry")
+    entry --> bank("Bank<br/>Debit +75.00"):::output
+    entry --> deposits("Deposits<br/>Credit −75.00"):::output
+```
 
 Install EZstorages with Python 3.12 or later:
 

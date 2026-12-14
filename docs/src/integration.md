@@ -2,7 +2,11 @@
 
 The **host** is the application that calls EZstorages. It authorizes access, selects the [books](./books) and maps business events to [postings](./postings). EZstorages validates and records them.
 
-<AccountingPrinciple kind="integration" />
+```mermaid
+flowchart LR
+    payment("Payment<br/>Host event") --> postings("Postings<br/>Host mapping")
+    postings --> entry("Journal entry<br/>EZstorages"):::output
+```
 
 ## Own the transaction
 

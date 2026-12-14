@@ -2,7 +2,10 @@
 
 If you lose confirmation, retry the request. If the recorded entry was wrong, reverse it.
 
-<AccountingPrinciple kind="history" />
+```mermaid
+flowchart LR
+    original("January · Closed<br/>Original entry A<br/>Deposits +75<br/>Bank −60<br/>Fees −15") -->|Reversed by| reversal("1 February<br/>Reversal entry B<br/>Deposits −75<br/>Bank +60<br/>Fees +15"):::output
+```
 
 ## Retry the same event
 

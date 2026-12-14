@@ -6,7 +6,10 @@ A **posting** assigns a signed amount to one account. A **journal entry** groups
 
 Start with the [EUR 75 deposit](./books#record-a-first-entry). On 2 January, move EUR 10 from Bank to Reserve. Both are `cash` accounts, so the transfer leaves total cash unchanged.
 
-<AccountingPrinciple kind="transfer" />
+```mermaid
+flowchart LR
+    bank("Bank<br/>Credit −10.00") --> reserve("Reserve<br/>Debit +10.00"):::output
+```
 
 `transfer()` takes a positive amount and two distinct accounts. It creates the signed postings and records them through `post()`.
 
@@ -14,7 +17,12 @@ Start with the [EUR 75 deposit](./books#record-a-first-entry). On 2 January, mov
 
 On 3 January, assume you have earned EUR 15 of the deposit and refund EUR 60. A **compound entry** uses more than two postings. Debit Deposits to clear the liability, then credit Bank for the refund and Fees for income: `75 − 60 − 15 = 0`.
 
-<AccountingPrinciple kind="postings" />
+```mermaid
+flowchart LR
+    deposits("Deposits<br/>Debit +75.00") --> entry("Journal entry<br/>settlement:1")
+    entry --> bank("Bank<br/>Credit −60.00"):::output
+    entry --> fees("Fees<br/>Credit −15.00"):::output
+```
 
 Run this script once beside `books.db`. It records both transactions.
 
