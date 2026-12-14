@@ -24,16 +24,15 @@ flowchart LR
     entry --> fees("Fees<br/>Credit −15.00"):::output
 ```
 
-Run this script once beside `books.db` and `sqlite_setup.py`. It records both transactions.
+Run this script once beside [the first entry’s `ledger.py`](./books#record-a-first-entry). It records both transactions.
 
 ```python
 from datetime import date
-from ezstorages import Accounting, schemas
-from sqlmodel import Session, create_engine
-from sqlite_setup import configure_sqlite
+from ledger import open_books
+from ezstorages import schemas
 
 
-def record(books: Accounting) -> None:
+with open_books() as books:
     books.transfer(
         debit="reserve",
         credit="bank",
@@ -56,16 +55,6 @@ def record(books: Accounting) -> None:
     )
     books.post(settlement)
     print(books.balance("bank"), books.balance("deposits"), books.balance("fees"))
-
-
-engine = create_engine("sqlite:///./books.db")
-configure_sqlite(engine)
-try:
-    with Session(engine) as session, session.begin():
-        books = Accounting(session)
-        record(books)
-finally:
-    engine.dispose()
 ```
 
 The script prints balances in cents. Bank falls to EUR 65 after the transfer and EUR 5 after the refund. Deposits is now zero. The EUR 15 credit to Fees represents earned income.

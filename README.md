@@ -41,8 +41,7 @@ pip install ezstorages
 
 Synchronous SQLite needs no extra driver. For async SQLite, install `ezstorages[aiosqlite]`. For async PostgreSQL, install `ezstorages[asyncpg]`.
 
-Follow the [first entry example](https://xlonglink.github.io/ezstorage/books.html#record-a-first-entry)
-to create a SQLite database, record a deposit and check the bank balance.
+Run the [standalone quickstart](https://xlonglink.github.io/ezstorage/start.html).
 
 <br />
 
@@ -62,12 +61,15 @@ EZstorages represents debits as positive amounts and credits as negative amounts
 The entry balances because the signed amounts sum to zero. The deposit increases
 both cash and liabilities without increasing income.
 
+See [how the engine works](https://xlonglink.github.io/ezstorage/architecture.html)
+for the package structure, database tables and transaction lifecycle.
+
 <br />
 
 ## Where it can be used
 
 - 🐍 **Standalone scripts**: Use `ezstorages.Accounting` with a SQLAlchemy `Session` to [reopen a ledger](https://xlonglink.github.io/ezstorage/api.html#reopen-a-ledger) and read balances.
-- 🔄 **Async applications**: Use `ezstorages.asyncio.Accounting` with a SQLAlchemy or SQLModel `AsyncSession` to [record business data and entries together](https://xlonglink.github.io/ezstorage/integration.html#record-business-data-atomically).
+- 🔄 **Async applications**: Use `ezstorages.asyncio.Accounting` with an `AsyncSession` for [SQLite](https://xlonglink.github.io/ezstorage/sqlite.html#asynchronous) or [PostgreSQL](https://xlonglink.github.io/ezstorage/postgresql.html#asynchronous).
 - 🧩 **[LongLink](https://github.com/xLongLink/longlink) Solutions**: Map events in your Solution to entries in the database selected for the authorized user.
 
 <br />

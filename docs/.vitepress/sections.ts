@@ -1,39 +1,46 @@
-import { ArrowLeftRight, BookOpen, CalendarCheck, CodeXml, FileChartColumn, Plug, Wallet } from '@lucide/vue';
+import { ArrowLeftRight, BookOpen, CalendarCheck, CodeXml, Database, FileChartColumn, Layers, Terminal, Wallet } from '@lucide/vue';
 
 export const sections = [
     {
-        text: 'Core principles',
+        text: 'Getting started',
         items: [
             {
-                text: 'Books and accounts', link: '/books', icon: BookOpen,
-                description: 'Define one set of books and choose its accounts.'
-            },
-            {
-                text: 'Exact amounts', link: '/amounts', icon: Wallet,
-                description: 'Use decimal inputs and preserve exact minor units.'
-            },
+                text: 'Quickstart', link: '/start', icon: Terminal,
+                description: 'Install a driver and record a payment in a standalone Python project.'
+            }
+        ]
+    },
+    {
+        text: 'Accounting principles',
+        items: [
+            { text: 'Books and accounts', link: '/books', icon: BookOpen },
+            { text: 'Exact amounts', link: '/amounts', icon: Wallet },
             {
                 text: 'Balanced postings', link: '/postings', icon: ArrowLeftRight,
                 description: 'Record transfers and compound journal entries.'
             },
             {
                 text: 'Balances and reports', link: '/reports', icon: FileChartColumn,
-                description: 'Read movements, closing balances and statements.'
+                description: 'Distinguish period movements from closing balances.'
             },
-            {
-                text: 'Retries and corrections', link: '/history', icon: CalendarCheck,
-                description: 'Retry safely, lock periods and reverse mistakes without erasing history.'
-            }
+            { text: 'Retries and corrections', link: '/history', icon: CalendarCheck }
         ]
     },
     {
-        text: 'Development',
+        text: 'Databases',
         items: [
-            { text: 'Python API', link: '/api', icon: CodeXml },
+            { text: 'SQLite', link: '/sqlite', icon: Database },
+            { text: 'PostgreSQL', link: '/postgresql', icon: Database }
+        ]
+    },
+    {
+        text: 'Architecture',
+        items: [
             {
-                text: 'Host integration', link: '/integration', icon: Plug,
-                description: 'Save journal entries in your application’s database transaction.'
-            }
+                text: 'How the engine works', link: '/architecture', icon: Layers,
+                description: 'Trace a journal request through validation, storage and commit.'
+            },
+            { text: 'Python API', link: '/api', icon: CodeXml }
         ]
     }
 ];

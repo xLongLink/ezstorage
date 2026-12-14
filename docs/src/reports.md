@@ -1,6 +1,6 @@
 # Balances and reports
 
-Run this read-only script beside `books.db` and `sqlite_setup.py` after [balanced postings](./postings) and before [reversing the settlement](./history).
+Run this read-only script beside [the first entry’s `ledger.py`](./books#record-a-first-entry) after [balanced postings](./postings) and before [reversing the settlement](./history).
 
 ## Movement and closing balance
 
@@ -20,28 +20,16 @@ Set `start` and `end` for movement over an inclusive date range. Set only `end` 
 
 ```python
 from datetime import date
-from ezstorages import Accounting
-from sqlmodel import Session, create_engine
-from sqlite_setup import configure_sqlite
+from ledger import open_books
 
 
-def inspect(books: Accounting) -> None:
+with open_books() as books:
     start = date(2026, 1, 2)
     end = date(2026, 1, 3)
     print(books.balance("bank", start=start, end=end), books.balance("bank", end=end))
 
     for row in books.trial_balance(end=end):
         print(row.account, row.debit, row.credit, row.net)
-
-
-engine = create_engine("sqlite:///./books.db")
-configure_sqlite(engine)
-try:
-    with Session(engine) as session, session.begin():
-        books = Accounting(session)
-        inspect(books)
-finally:
-    engine.dispose()
 ```
 
 ## Read the trial balance

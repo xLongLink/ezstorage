@@ -6,7 +6,7 @@ If you lose confirmation, retry the request. If the recorded entry was wrong, re
 
 **Idempotency** means repeating an identical request returns the original entry. Keys are unique across the database. Retry with the same key, date, description and ordered postings. Reusing a key with different content raises `ValueError`.
 
-For retries involving business records, see [host event handling](./integration#record-business-data-atomically).
+The host must handle duplicate business records separately. The retry key applies only to journal entries.
 
 ## Lock reviewed dates
 
@@ -25,16 +25,15 @@ flowchart LR
     original("January · Closed<br/>Original entry (EUR)<br/>Deposits +75<br/>Bank −60<br/>Fees −15") -->|Reversed by| reversal("1 February<br/>Reversal (EUR)<br/>Deposits −75<br/>Bank +60<br/>Fees +15"):::output
 ```
 
-Run this script beside `books.db` and `sqlite_setup.py` after [balances and reports](./reports). You can repeat it because the close, retry and reversal requests stay the same.
+Run this script beside [the first entry’s `ledger.py`](./books#record-a-first-entry) after [balances and reports](./reports). You can repeat it because the close, retry and reversal requests stay the same.
 
 ```python
 from datetime import date
-from ezstorages import Accounting, schemas
-from sqlmodel import Session, create_engine
-from sqlite_setup import configure_sqlite
+from ledger import open_books
+from ezstorages import schemas
 
 
-def correct(books: Accounting) -> None:
+with open_books() as books:
     original = next(entry for entry in books.journal() if entry.key == "settlement:1")
     retry = schemas.Journal.model_validate(original, from_attributes=True)
     books.close_period(date(2026, 1, 1), date(2026, 1, 31))
@@ -54,17 +53,9 @@ def correct(books: Accounting) -> None:
     print("Linked:", reversal.reversal_of == original.id)
     print("Bank at January end:", books.balance("bank", end=date(2026, 1, 31)))
     print("Bank after reversal:", books.balance("bank"))
-
-
-engine = create_engine("sqlite:///./books.db")
-configure_sqlite(engine)
-try:
-    with Session(engine) as session, session.begin():
-        books = Accounting(session)
-        correct(books)
-finally:
-    engine.dispose()
 ```
+
+The retry returns the same ID, while the new January request fails. The linked February reversal restores 6,000 cents to Bank. January still closes at `500` cents, and the balance after reversal is `6500` cents.
 
 To replace a mistaken transaction, reverse it and post the correct one with a new key in a permitted period. Both actions can share one transaction.
 
