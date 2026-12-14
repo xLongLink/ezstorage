@@ -24,12 +24,13 @@ flowchart LR
     entry --> fees("Fees<br/>Credit −15.00"):::output
 ```
 
-Run this script once beside `books.db`. It records both transactions.
+Run this script once beside `books.db` and `sqlite_setup.py`. It records both transactions.
 
 ```python
 from datetime import date
-from ezstorages import Accounting, database, schemas
-from sqlalchemy.orm import Session
+from ezstorages import Accounting, schemas
+from sqlmodel import Session, create_engine
+from sqlite_setup import configure_sqlite
 
 
 def record(books: Accounting) -> None:
@@ -57,7 +58,8 @@ def record(books: Accounting) -> None:
     print(books.balance("bank"), books.balance("deposits"), books.balance("fees"))
 
 
-engine = database.create_engine("sqlite:///./books.db")
+engine = create_engine("sqlite:///./books.db")
+configure_sqlite(engine)
 try:
     with Session(engine) as session, session.begin():
         books = Accounting(session)

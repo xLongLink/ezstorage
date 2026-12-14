@@ -1,10 +1,10 @@
 from typing import Concatenate
 from functools import wraps
-from ezstorages import engine, database
+from ezstorages import engine
 from collections.abc import Callable, Awaitable
 from sqlalchemy.ext.asyncio import AsyncSession
 
-__all__ = ["Accounting", "database"]
+__all__ = ["Accounting"]
 
 
 def _async[**P, T](operation: Callable[Concatenate[engine.Accounting, P], T]) -> Callable[Concatenate["Accounting", P], Awaitable[T]]:

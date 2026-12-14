@@ -4,11 +4,11 @@ from tests import helpers
 from decimal import Decimal, localcontext
 from datetime import date
 from sqlmodel import SQLModel
-from ezstorages import models, schemas, database
+from ezstorages import models, schemas
 from sqlalchemy import Insert, func, event, select
 from sqlalchemy.util import await_only
 from ezstorages.asyncio import Accounting
-from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine
 
 END = date(2026, 12, 31)
 
@@ -164,7 +164,8 @@ async def test_database_isolation(session: AsyncSession) -> None:
     accounting = Accounting(session)
     original = await accounting.post(helpers.sale())
     before = await accounting.trial_balance(end=END)
-    engine = database.create_async_engine("sqlite+aiosqlite:///:memory:")
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    helpers.configure_sqlite(engine.sync_engine)
     try:
         async with engine.begin() as connection:
             await connection.run_sync(SQLModel.metadata.create_all)

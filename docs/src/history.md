@@ -25,12 +25,13 @@ A **reversal** appends the original postings with opposite signs and links them 
 
 Suppose the host discovers that the [settlement](./postings#a-journal-can-have-more-than-two-sides) was recorded in error. Reversing it on 1 February restores Bank by EUR 60 and the deposit liability by EUR 75, while removing EUR 15 income. January stays unchanged.
 
-Run this script beside `books.db` after [balances and reports](./reports). You can repeat it because the close, retry and reversal requests stay the same.
+Run this script beside `books.db` and `sqlite_setup.py` after [balances and reports](./reports). You can repeat it because the close, retry and reversal requests stay the same.
 
 ```python
 from datetime import date
-from ezstorages import Accounting, database, schemas
-from sqlalchemy.orm import Session
+from ezstorages import Accounting, schemas
+from sqlmodel import Session, create_engine
+from sqlite_setup import configure_sqlite
 
 
 def correct(books: Accounting) -> None:
@@ -60,7 +61,8 @@ def correct(books: Accounting) -> None:
     print("Bank after reversal:", books.balance("bank"))
 
 
-engine = database.create_engine("sqlite:///./books.db")
+engine = create_engine("sqlite:///./books.db")
+configure_sqlite(engine)
 try:
     with Session(engine) as session, session.begin():
         books = Accounting(session)

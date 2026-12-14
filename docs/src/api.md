@@ -6,14 +6,16 @@ For a new database, follow [Record a first entry](./books#record-a-first-entry).
 
 ## Reopen a ledger
 
-Run this read-only script beside `books.db` after the first deposit. Bind `ezstorages.Accounting` to a SQLAlchemy `Session` and look up balances by account code.
+Run this read-only script beside `books.db` and `sqlite_setup.py` after the first deposit. Bind `ezstorages.Accounting` to a SQLAlchemy `Session` and look up balances by account code.
 
 ```python
-from ezstorages import Accounting, database
-from sqlalchemy.orm import Session
+from ezstorages import Accounting
+from sqlmodel import Session, create_engine
+from sqlite_setup import configure_sqlite
 
 
-engine = database.create_engine("sqlite:///./books.db")
+engine = create_engine("sqlite:///./books.db")
+configure_sqlite(engine)
 try:
     with Session(engine) as session, session.begin():
         books = Accounting(session)
@@ -49,7 +51,7 @@ Pass `start` and `end` as optional keyword arguments. Both dates are inclusive. 
 
 ## Database setup
 
-Use `database.create_engine()` for synchronous sessions and `database.create_async_engine()` for async sessions.
+The host creates and configures the engine. Use `sqlmodel.create_engine()` for synchronous sessions and `sqlalchemy.ext.asyncio.create_async_engine()` for async sessions.
 
 | Storage | Synchronous URL | Async URL |
 | --- | --- | --- |
@@ -64,7 +66,9 @@ pip install "ezstorages[aiosqlite]"  # SQLite
 pip install "ezstorages[asyncpg]"    # PostgreSQL
 ```
 
-SQLite allows one writer at a time. The engine helpers enable [foreign key checks](./integration#schema-and-connection-setup) and start deferred transactions. Reading balances does not reserve the writer. An accounting write reserves it before checking retry keys and closed periods. Keep read transactions short: they can delay a writer's commit.
+Enable `PRAGMA foreign_keys=ON` on every SQLite connection before starting a transaction. Register the [SQLite connection settings](./books#record-a-first-entry) on `engine` for synchronous access or `engine.sync_engine` for async access.
+
+SQLite allows one writer at a time. Reading balances does not reserve the writer. An accounting write reserves it before checking retry keys and closed periods. Keep read transactions short: they can delay a writer's commit.
 
 If a transaction reads first and cannot upgrade to a writer because another session is writing, SQLite can return `SQLITE_BUSY`. Roll back the host transaction, then retry the whole operation with the same retry key.
 

@@ -12,18 +12,20 @@ flowchart LR
 
 Pass a SQLAlchemy or SQLModel `AsyncSession` to `ezstorages.asyncio.Accounting`. The host starts the transaction, commits or rolls it back, and closes the session. [Synchronous applications](./api#reopen-a-ledger) use `ezstorages.Accounting` with a `Session`.
 
-Install `pip install "ezstorages[aiosqlite]"` before running either example. Both run independently in memory. The first records the [refundable deposit](./books#record-a-first-entry): EUR 75 received and EUR 75 owed.
+Install `pip install "ezstorages[aiosqlite]"` and save [sqlite_setup.py](./books#record-a-first-entry) beside the scripts. Both examples use separate in-memory databases. The first records the [refundable deposit](./books#record-a-first-entry): EUR 75 received and EUR 75 owed.
 
 ```python
 import asyncio
 from datetime import date
 from sqlmodel import SQLModel
-from ezstorages.asyncio import Accounting, database
-from sqlalchemy.ext.asyncio import AsyncSession
+from ezstorages.asyncio import Accounting
+from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
+from sqlite_setup import configure_sqlite
 
 
 async def main() -> None:
-    engine = database.create_async_engine("sqlite+aiosqlite:///:memory:")
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    configure_sqlite(engine.sync_engine)
     try:
         async with engine.begin() as connection:
             await connection.run_sync(SQLModel.metadata.create_all)
@@ -57,9 +59,10 @@ To save an event and its journal entry together, use the same database and trans
 import asyncio
 from datetime import date
 from sqlmodel import SQLModel
-from ezstorages.asyncio import Accounting, database
+from ezstorages.asyncio import Accounting
 from sqlalchemy import Column, String, Table, select
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
+from sqlite_setup import configure_sqlite
 
 
 async def main() -> None:
@@ -68,7 +71,8 @@ async def main() -> None:
         SQLModel.metadata,
         Column("id", String, primary_key=True),
     )
-    engine = database.create_async_engine("sqlite+aiosqlite:///:memory:")
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    configure_sqlite(engine.sync_engine)
     try:
         async with engine.begin() as connection:
             await connection.run_sync(SQLModel.metadata.create_all)
@@ -118,7 +122,7 @@ Neither the failed event nor its journal survives. The accepted event and its jo
 
 Importing `ezstorages` registers `entries`, `lines` and `closed_periods` in the same `SQLModel.metadata` as the SDK. Import all host models before creating tables. The host controls schema creation. Use a fresh database for this schema: `create_all()` does not change existing columns or transfer entries.
 
-For SQLite, enable `PRAGMA foreign_keys=ON` on every connection before starting a transaction. The [library engine helpers](./api#database-setup) configure this automatically. If the host supplies its own engine, accounting rejects writes with foreign keys disabled or without an outer database transaction.
+For SQLite, [enable foreign key checks](./api#database-setup) on each connection before starting a transaction. EZstorages rejects writes with foreign keys disabled or without an outer database transaction.
 
 A line must have either no source fields or both a three-letter uppercase currency and a nonzero integer `foreign_units` within the [posting limit](./amounts). Source and base amounts must have the same sign. The host checks that the source currency differs from the base currency.
 

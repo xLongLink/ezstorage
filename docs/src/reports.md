@@ -1,6 +1,6 @@
 # Balances and reports
 
-Run this read-only script beside `books.db` after [balanced postings](./postings) and before [reversing the settlement](./history).
+Run this read-only script beside `books.db` and `sqlite_setup.py` after [balanced postings](./postings) and before [reversing the settlement](./history).
 
 ## Movement and closing balance
 
@@ -20,8 +20,9 @@ Set `start` and `end` for movement over an inclusive date range. Set only `end` 
 
 ```python
 from datetime import date
-from ezstorages import Accounting, database
-from sqlalchemy.orm import Session
+from ezstorages import Accounting
+from sqlmodel import Session, create_engine
+from sqlite_setup import configure_sqlite
 
 
 def inspect(books: Accounting) -> None:
@@ -33,7 +34,8 @@ def inspect(books: Accounting) -> None:
         print(row.account, row.debit, row.credit, row.net)
 
 
-engine = database.create_engine("sqlite:///./books.db")
+engine = create_engine("sqlite:///./books.db")
+configure_sqlite(engine)
 try:
     with Session(engine) as session, session.begin():
         books = Accounting(session)

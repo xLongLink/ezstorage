@@ -3,9 +3,9 @@ import docker
 import pytest
 import secrets
 from uuid import uuid4
+from tests import helpers
 from sqlmodel import SQLModel
 from contextlib import closing, asynccontextmanager
-from ezstorages import database
 from docker.errors import DockerException
 from collections.abc import Iterator, AsyncIterator, AsyncGenerator
 from docker.constants import DEFAULT_DOCKER_API_VERSION
@@ -85,7 +85,8 @@ async def backend(request: pytest.FixtureRequest) -> AsyncIterator[AsyncEngine]:
             yield engine
         return
     tmp_path = request.getfixturevalue("tmp_path")
-    engine = database.create_async_engine(f"sqlite+aiosqlite:///{tmp_path / 'accounting.db'}")
+    engine = create_async_engine(f"sqlite+aiosqlite:///{tmp_path / 'accounting.db'}", connect_args={"timeout": 30})
+    helpers.configure_sqlite(engine.sync_engine)
     try:
         yield engine
     finally:
