@@ -48,6 +48,7 @@ const barTops = [
 
 <style scoped>
 .ledger-background {
+    opacity: .75;
     mask-image: radial-gradient(ellipse 30% 29% at 31% 30%, #0001, black);
 }
 .right-journal { transform: translateX(round(down, 100% - 202px, 96px)) }
@@ -61,7 +62,7 @@ const barTops = [
 }
 @keyframes transmit { to { stroke-dashoffset: -100 } }
 @media (max-width: 640px) {
-    .ledger-background { opacity: .5 }
+    .ledger-background { opacity: .375 }
     .ledger-background use[href="#journal"] { display: none }
 }
 </style>
