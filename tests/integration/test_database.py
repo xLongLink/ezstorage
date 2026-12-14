@@ -73,8 +73,8 @@ async def test_utc_round_trip_and_posting_constraints(engine: AsyncEngine) -> No
         restored = (await accounting.journal())[0]
         assert restored == original
         assert restored.postings[0].amount == original.postings[0].amount
-        restored.postings[0].units = 1
-        assert (await accounting.journal())[0].postings[0].units == original.postings[0].units
+        restored.postings[0].amount = 1
+        assert (await accounting.journal())[0].postings[0].amount == original.postings[0].amount
         assert restored.recorded_at.tzinfo is UTC
         cash = "Cash"
         for entry_id, account, position, units in (

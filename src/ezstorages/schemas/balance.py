@@ -1,4 +1,4 @@
-from pydantic import BaseModel, StrictInt
+from pydantic import BaseModel, StrictInt, computed_field
 from ezstorages.types import AccountCode
 
 
@@ -8,4 +8,9 @@ class Balance(BaseModel, frozen=True, extra="forbid"):
     account: AccountCode
     debit: StrictInt
     credit: StrictInt
-    net: StrictInt
+
+    @computed_field
+    @property
+    def net(self) -> int:
+        """Debits minus credits in minor units."""
+        return self.debit - self.credit

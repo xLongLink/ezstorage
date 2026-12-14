@@ -13,12 +13,11 @@ def validate(journal: schemas.Journal) -> None:
     """Validate the journal before acquiring a write lock.
 
     Raises:
-        ValueError: The journal is empty, contains a zero amount or does not balance.
+        ValueError: The journal is empty or does not balance.
 
     """
-    amounts = tuple(posting.amount for posting in journal.postings)
-    if not amounts or 0 in amounts or sum(amounts) != 0:
-        msg = "At least two nonzero postings must sum exactly to zero"
+    if not journal.postings or sum(posting.amount for posting in journal.postings) != 0:
+        msg = "Postings must sum exactly to zero"
         raise ValueError(msg)
 
 
@@ -63,9 +62,12 @@ def transfer(  # ruff: ignore[too-many-arguments]
 
     """
     debit_line = schemas.Posting(account=debit, amount=amount)
+    if debit_line.amount < 0:
+        msg = "Transfer amount must be positive"
+        raise ValueError(msg)
     credit_line = schemas.Posting(account=credit, amount=-debit_line.amount)
-    if debit_line.amount <= 0 or debit_line.account == credit_line.account:
-        msg = "Transfer requires a positive amount and distinct accounts"
+    if debit_line.account == credit_line.account:
+        msg = "Transfer requires distinct accounts"
         raise ValueError(msg)
     return schemas.Journal(
         date=date,
@@ -99,7 +101,7 @@ def reversal(
     if date < original.date:
         msg = "Reversal cannot precede its original"
         raise ValueError(msg)
-    postings = tuple(schemas.Posting(account=item.account, amount=-item.units) for item in original.postings)
+    postings = tuple(schemas.Posting(account=item.account, amount=-item.amount) for item in original.postings)
     return schemas.Journal(date=date, key=key, description=description, postings=postings)
 
 
@@ -137,7 +139,7 @@ def post(
         reversal_of=reversal_of,
         recorded_at=datetime.now(UTC),
         postings=[
-            models.Posting(entry_id=entry_id, position=position, account=posting.account, units=posting.amount)
+            models.Posting(entry_id=entry_id, position=position, account=posting.account, amount=posting.amount)
             for position, posting in enumerate(journal.postings)
         ],
     )

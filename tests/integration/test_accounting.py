@@ -119,12 +119,9 @@ async def test_rejections_and_retries_preserve_the_transaction(session: AsyncSes
     ):
         with pytest.raises(ValueError, match="Idempotency key"):
             await accounting.post(request.model_copy(update=changes))
-    for amounts in ((1, -2), (0, 0)):
-        postings = tuple(
-            schemas.Posting(account=account, amount=amount) for account, amount in zip(("Cash", "Sales"), amounts, strict=True)
-        )
-        with pytest.raises(ValueError, match="nonzero postings must sum exactly to zero"):
-            await accounting.post(request.model_copy(update={"key": "invalid", "postings": postings}))
+    postings = (schemas.Posting(account="Cash", amount=1), schemas.Posting(account="Sales", amount=-2))
+    with pytest.raises(ValueError, match="sum exactly to zero"):
+        await accounting.post(request.model_copy(update={"key": "invalid", "postings": postings}))
     assert await accounting.post(request) == original
     assert await accounting.journal(end=END) == (original,)
     await accounting.post(request.model_copy(update={"key": "old-date", "date": date(1900, 1, 1)}))

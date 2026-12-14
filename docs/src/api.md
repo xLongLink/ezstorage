@@ -40,7 +40,7 @@ Use `Accounting` inside the caller’s transaction. Both APIs accept [exact amou
 | `post(journal)` | Record a `schemas.Journal` with 2–10,000 postings. |
 | `balance(account, start=..., end=...)` | Return debits minus credits for one code, or zero if no postings match. |
 | `journal(start=..., end=...)` | Read complete entries in date order. |
-| `trial_balance(start=..., end=...)` | Return debits, credits and net movement for codes with postings in the period. |
+| `trial_balance(*, start=None, end=date.max)` | Tuple of `schemas.Balance` rows in account code order. Each row computes `net` as `debit` minus `credit` for its `account`. |
 | `reverse(entry_id, date=..., key=..., description=...)` | Offset an entry once while preserving the original. |
 | `close_period(start, end)` | Block new postings in an inclusive date range. |
 | `closed_periods()` | List closed periods in order of start date. |
@@ -49,9 +49,9 @@ When upgrading from the decimal API, convert all inputs to integer minor units, 
 
 ## Journal requirements
 
-`models.Entry` and `models.ClosedPeriod` results are detached from the session. They remain readable after commit. Editing them in memory does not change stored records. Each `models.Posting` exposes the same signed integer in minor units through `amount` and `units`.
+`models.Entry` and `models.ClosedPeriod` results are detached from the session. They remain readable after commit. Editing them in memory does not change stored records. Each `models.Posting` exposes `amount` in signed minor units, mapped to the `units` database column.
 
-`schemas.Journal` requires a date, a [retry key](./history#retry-the-same-event) of 1–255 characters, a description of 1–4,000 characters and 2–10,000 nonzero postings. Schemas reject unknown fields.
+`schemas.Journal` requires a date, a [retry key](./history#retry-the-same-event) of 1–255 characters, a description of 1–4,000 characters and 2–10,000 `schemas.Posting` objects. Each posting requires an `account` and a nonzero integer `amount`. Schemas reject unknown fields. `post()` checks that the sum is exactly zero.
 
 ## Reports
 

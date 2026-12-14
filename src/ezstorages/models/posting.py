@@ -1,6 +1,6 @@
 from uuid import UUID
 from sqlmodel import Field, SQLModel
-from sqlalchemy import BigInteger, CheckConstraint
+from sqlalchemy import Column, BigInteger, CheckConstraint
 from ezstorages.types import MAX_UNITS
 
 
@@ -19,9 +19,4 @@ class Posting(SQLModel, table=True):
     entry_id: UUID = Field(foreign_key="entries.id", primary_key=True)
     position: int = Field(primary_key=True)
     account: str = Field(index=True)
-    units: int = Field(sa_type=BigInteger)
-
-    @property
-    def amount(self) -> int:
-        """Signed amount in minor units."""
-        return self.units
+    amount: int = Field(sa_column=Column("units", BigInteger, nullable=False))

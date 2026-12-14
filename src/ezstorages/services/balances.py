@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 
 
 def _movements(dates: list[ColumnElement[bool]]) -> Select[tuple[str, int]]:
-    query = select(col(models.Posting.account), col(models.Posting.units)).execution_options(yield_per=1000)
+    query = select(col(models.Posting.account), col(models.Posting.amount)).execution_options(yield_per=1000)
     if dates:
         query = query.join(models.Entry).where(*dates)
     return query
@@ -18,7 +18,7 @@ def balance(session: Session, account: str, dates: list[ColumnElement[bool]]) ->
         Net movement in minor units.
 
     """
-    query = _movements(dates).where(col(models.Posting.account) == account).with_only_columns(col(models.Posting.units))
+    query = _movements(dates).where(col(models.Posting.account) == account).with_only_columns(col(models.Posting.amount))
     return sum(session.scalars(query))
 
 
@@ -33,7 +33,4 @@ def trial_balance(session: Session, dates: list[ColumnElement[bool]]) -> tuple[s
     for account, units in session.execute(_movements(dates)):
         debit, credit = movements.get(account, (0, 0))
         movements[account] = (debit + units, credit) if units > 0 else (debit, credit - units)
-    return tuple(
-        schemas.Balance(account=account, debit=debit, credit=credit, net=debit - credit)
-        for account, (debit, credit) in sorted(movements.items())
-    )
+    return tuple(schemas.Balance(account=account, debit=debit, credit=credit) for account, (debit, credit) in sorted(movements.items()))
