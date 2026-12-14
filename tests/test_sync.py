@@ -8,8 +8,8 @@ from sqlalchemy.orm import Session
 
 def _deposit(books: Accounting) -> schemas.Entry:
     books.initialize(currency="CHF")
-    bank = books.create_account(code="bank", kind="cash")
-    capital = books.create_account(code="capital", kind="equity")
+    bank = books.create_account(code="bank")
+    capital = books.create_account(code="capital")
     entry = books.transfer(
         debit=bank,
         credit=capital,

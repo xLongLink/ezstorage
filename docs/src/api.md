@@ -18,7 +18,7 @@ try:
     with Session(engine) as session, session.begin():
         books = Accounting(session, actor="user:42")
         for account in books.chart():
-            print(account.code, account.kind, books.balance(account))
+            print(account.code, books.balance(account))
 finally:
     engine.dispose()
 ```
@@ -36,7 +36,7 @@ Use `Accounting` inside the caller’s transaction. Both APIs accept [exact amou
 | Method | Purpose |
 | --- | --- |
 | `initialize(currency="EUR")` | Set up the ledger once. Foreign postings require a base currency. |
-| `create_account(code=..., kind=...)` | Add an [account](./books#start-with-an-empty-chart). Optional fields include `name` and `account_id` (UUID). The default kind is `unclassified`. |
+| `create_account(code=...)` | Add an [account](./books#start-with-an-empty-chart). Optional fields are `name` and `account_id` (UUID). |
 | `chart()` | List all accounts in code order, including unused accounts. |
 | `transfer(...)` | Transfer a positive amount between two distinct accounts. |
 | `post(journal)` | Record a `schemas.Journal` with 2–10,000 postings. |
@@ -49,7 +49,7 @@ Use `Accounting` inside the caller’s transaction. Both APIs accept [exact amou
 
 ## Reports
 
-Omit `filters` for all activity or pass `schemas.ReportFilter(start=..., end=..., cost_center=...)`. Both dates are inclusive. The [report examples](./reports) show when to omit `start` to include opening balances.
+Omit `filters` for all activity or pass `schemas.ReportFilter(start=..., end=...)`. Both dates are inclusive. The [report example](./reports) shows when to omit `start` to include opening balances.
 
 ## Database setup
 
@@ -69,10 +69,8 @@ For new tables, use `models.Base.metadata.create_all(engine)` or, with an async 
 
 The earlier multi-ledger schema is incompatible. Keep the original database intact and migrate each set of books to a separate database before using this API.
 
+For existing single-ledger databases, keep `bh_accounts.kind` and `bh_lines.cost_center`. Their historical values remain in the database. The accounting API no longer reads these labels or accepts them as inputs. Balances include all postings in the selected dates, and reversals do not copy legacy labels.
+
 ## Errors and retries
 
 If confirmation is lost, [retry the original request](./history#retry-the-same-event). For validation failures, database errors or cancellation, see [transaction recovery](./history#errors-and-transaction-ownership).
-
-## Inspect results
-
-Use Python's `print()` to inspect a returned [report](./reports). For example, `print(reports.balance_sheet(balances))` displays the Pydantic model.

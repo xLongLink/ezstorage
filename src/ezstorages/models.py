@@ -46,7 +46,7 @@ class Account(Base):
     id: Mapped[UUID] = mapped_column(primary_key=True)
     code: Mapped[str] = mapped_column(unique=True)
     name: Mapped[str | None]
-    kind: Mapped[str] = mapped_column(default="unclassified", server_default="unclassified")
+    _legacy_kind: Mapped[str] = mapped_column("kind", server_default="unclassified", deferred=True)
 
 
 class Entry(Base):
@@ -76,6 +76,6 @@ class Line(Base):
     position: Mapped[int] = mapped_column(primary_key=True)
     account_id: Mapped[UUID] = mapped_column(ForeignKey("bh_accounts.id"), index=True)
     units: Mapped[int] = mapped_column(BigInteger)
-    cost_center: Mapped[str | None]
+    _legacy_cost_center: Mapped[str | None] = mapped_column("cost_center", deferred=True)
     currency: Mapped[str | None]
     foreign_units: Mapped[int | None] = mapped_column(BigInteger)

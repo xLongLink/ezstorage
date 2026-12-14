@@ -37,7 +37,6 @@ def _posting(line: models.Line) -> schemas.Posting:
     return schemas.Posting(
         account_id=line.account_id,
         amount=money.amount(line.units),
-        cost_center=line.cost_center,
         currency=line.currency,
         foreign_amount=money.amount(line.foreign_units) if line.foreign_units is not None else None,
     )
@@ -121,7 +120,6 @@ class Accounting:
         *,
         code: str,
         name: str | None = None,
-        kind: schemas.AccountKind = "unclassified",
         account_id: UUID | None = None,
     ) -> schemas.Account:
         """Add a host-defined account to the existing books.
@@ -136,7 +134,6 @@ class Accounting:
                 source_id=settings.source_id,
                 code=code,
                 name=name,
-                kind=kind,
             )
             self._session.add(models.Account(**account.model_dump(exclude={"source_id"})))
             return account
@@ -149,7 +146,7 @@ class Accounting:
 
         """
         settings = self._settings()
-        query = select(models.Account.__table__).order_by(models.Account.code)
+        query = select(models.Account.id, models.Account.code, models.Account.name).order_by(models.Account.code)
         accounts = self._session.execute(query)
         return tuple(schemas.Account(source_id=settings.source_id, **row) for row in accounts.mappings())
 
@@ -202,7 +199,6 @@ class Accounting:
         date: date,
         key: str,
         description: str,
-        cost_center: str | None = None,
     ) -> schemas.Entry:
         """Transfer funds using the supplied date, key and description.
 
@@ -222,8 +218,8 @@ class Accounting:
             key=key,
             description=description,
             postings=(
-                schemas.Posting(account_id=debit.id, amount=value, cost_center=cost_center),
-                schemas.Posting(account_id=credit.id, amount=value.copy_negate(), cost_center=cost_center),
+                schemas.Posting(account_id=debit.id, amount=value),
+                schemas.Posting(account_id=credit.id, amount=value.copy_negate()),
             ),
         )
         with self._operation() as settings:
@@ -328,7 +324,6 @@ class Accounting:
                 "position": position,
                 "account_id": posting.account_id,
                 "units": value,
-                "cost_center": posting.cost_center,
                 "currency": posting.currency,
                 "foreign_units": money.units(posting.foreign_amount) if posting.foreign_amount is not None else None,
             }
@@ -342,7 +337,7 @@ class Accounting:
         An unknown account or one from another database raises ValueError.
 
         Returns:
-            Debits minus credits within the selected range and cost center.
+            Debits minus credits within the selected date range.
 
         """
         settings = self._settings()
@@ -355,13 +350,11 @@ class Accounting:
         """Read journals within the inclusive date range.
 
         Returns:
-            Complete entries, including all lines when any line matches the cost center.
+            Complete entries in chronological order.
 
         """
         settings = self._settings()
         query = _entry_query().where(*_dates(filters))
-        if filters.cost_center is not None:
-            query = query.where(models.Entry.lines.any(models.Line.cost_center == filters.cost_center))
         query = query.order_by(models.Entry.date, models.Entry.recorded_at, models.Entry.id)
         return tuple(_entry(record, settings.source_id) for record in self._session.scalars(query).unique())
 
@@ -371,8 +364,6 @@ class Accounting:
         dates = _dates(filters)
         if dates:
             query = query.join(models.Entry).where(*dates)
-        if filters.cost_center is not None:
-            query = query.where(models.Line.cost_center == filters.cost_center)
         return query
 
     def trial_balance(self, filters: schemas.ReportFilter = _ALL_DATES) -> tuple[schemas.Balance, ...]:

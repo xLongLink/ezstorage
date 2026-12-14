@@ -6,7 +6,7 @@
 
 <h3>Double-entry accounting for Python applications</h3>
 
-Record balanced entries and generate reports in SQLite or PostgreSQL.<br />
+Record balanced entries in SQLite or PostgreSQL.<br />
 Use a synchronous script or your application's existing async session.
 
 [![Validation](https://github.com/xLongLink/ezstorage/actions/workflows/validation.yml/badge.svg)](https://github.com/xLongLink/ezstorage/actions/workflows/validation.yml)
@@ -27,7 +27,7 @@ Use a synchronous script or your application's existing async session.
 - 💱 **Exact amounts**: Preserve the original currency and amount of each posting while balancing entries in the base currency.
 - 🔁 **Retries and corrections**: Retry a request without duplicating it. Reverse mistakes while keeping the original entry.
 - 🔒 **Period locks**: Close a date range to prevent new postings after review.
-- 📊 **Reports**: Check balances, inspect journal entries and prepare a trial balance by date or cost center.
+- 📊 **Balances**: Check balances, inspect journal entries and prepare a trial balance by date.
 
 <br />
 

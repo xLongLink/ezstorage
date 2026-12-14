@@ -2,7 +2,7 @@ import pytest
 from uuid import uuid4
 from decimal import Decimal
 from datetime import date
-from ezstorages import reports, schemas
+from ezstorages import schemas
 from ezstorages.asyncio import Accounting
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -10,14 +10,14 @@ JAN = date(2026, 1, 1)
 FEB = date(2026, 2, 1)
 
 
-async def test_taxable_sale_to_financial_statements(session: AsyncSession) -> None:
+async def test_taxable_sale_trial_balance(session: AsyncSession) -> None:
     """Reconcile a tax-inclusive receipt without counting tax as revenue."""
     books = Accounting(session, actor="checkout:7")
     await books.initialize(currency="EUR")
     assert await books.chart() == ()
-    bank = await books.create_account(code="till", kind="cash")
-    vat = await books.create_account(code="tax-due", kind="liability")
-    sales = await books.create_account(code="meals", kind="income")
+    bank = await books.create_account(code="till")
+    vat = await books.create_account(code="tax-due")
+    sales = await books.create_account(code="meals")
     invoice = schemas.Journal(
         date=JAN,
         key="invoice",
@@ -30,20 +30,19 @@ async def test_taxable_sale_to_financial_statements(session: AsyncSession) -> No
     )
     await books.post(invoice)
     balances = await books.trial_balance()
-    income = reports.income_statement(balances)
-    sheet = reports.balance_sheet(balances)
-    assert income.net_income == sheet.total_equity == Decimal(100)
-    assert sheet.total_liabilities == Decimal("8.10")
-    assert sheet.difference == 0
-    assert sheet.total_assets == Decimal("108.10")
+    assert {row.account.id: row.net for row in balances} == {
+        bank.id: Decimal("108.10"),
+        sales.id: Decimal("-100.00"),
+        vat.id: Decimal("-8.10"),
+    }
 
 
 async def test_close_retry_and_correct(session: AsyncSession) -> None:
     """Preserve the closed month and offset an error in the next one."""
     books = Accounting(session, actor="owner")
     await books.initialize(currency="CHF")
-    rent = await books.create_account(code="6000", name="Rent", kind="expense")
-    bank = await books.create_account(code="1000", name="Bank", kind="cash")
+    rent = await books.create_account(code="6000", name="Rent")
+    bank = await books.create_account(code="1000", name="Bank")
     assert await books.chart() == (bank, rent)
     original = await books.transfer(date=JAN, key="rent", debit=rent, credit=bank, amount="150.01", description="January rent")
     close = await books.close_period(JAN, date(2026, 1, 31))
@@ -64,35 +63,35 @@ async def test_close_retry_and_correct(session: AsyncSession) -> None:
     assert await books.balance(bank) == 0
 
 
-async def test_foreign_cost_centers(session: AsyncSession) -> None:
-    """Keep original amounts and complete journals while allocating costs by line."""
+async def test_foreign_reversal(session: AsyncSession) -> None:
+    """Offset source and base amounts without changing the original journal."""
     books = Accounting(session, actor="owner")
     await books.initialize(currency="CHF")
-    expense = await books.create_account(code="6100", kind="expense")
-    bank = await books.create_account(code="1000", kind="cash")
+    expense = await books.create_account(code="6100")
+    bank = await books.create_account(code="1000")
     request = schemas.Journal(
         date=JAN,
         key="invoice",
         description="Shared expense",
         postings=(
-            schemas.Posting(account_id=expense.id, amount="90", cost_center="A", currency="EUR", foreign_amount="100"),
-            schemas.Posting(account_id=expense.id, amount="45", cost_center="B", currency="EUR", foreign_amount="50"),
+            schemas.Posting(account_id=expense.id, amount="90", currency="EUR", foreign_amount="100"),
+            schemas.Posting(account_id=expense.id, amount="45", currency="EUR", foreign_amount="50"),
             schemas.Posting(account_id=bank.id, amount="-135"),
         ),
     )
     entry = await books.post(request)
-    selection = schemas.ReportFilter(cost_center="A")
-    assert await books.journal(selection) == (entry,)
-    assert not await books.journal(schemas.ReportFilter(cost_center="C"))
-    assert [row.net for row in await books.trial_balance(selection)] == [0, 90]
-    assert await books.balance(expense, selection) == Decimal(90)
     assert await books.balance(expense) == Decimal(135)
-    assert await books.balance(bank, selection) == 0
     with pytest.raises(ValueError, match="not found"):
         await books.reverse(uuid4(), date=FEB, key="undo", description="Unknown entry")
     await books.reverse(entry.id, date=FEB, key="undo", description="Returned")
-    assert (await books.journal())[1].postings[0].foreign_amount == Decimal(-100)
-    assert await books.balance(expense, selection) == 0
+    original, reversal = await books.journal()
+    assert original == entry
+    assert [(line.amount, line.foreign_amount, line.currency) for line in reversal.postings] == [
+        (-90, -100, "EUR"),
+        (-45, -50, "EUR"),
+        (135, None, None),
+    ]
+    assert await books.balance(expense) == 0
 
 
 async def test_invalid_transfers(session: AsyncSession) -> None:

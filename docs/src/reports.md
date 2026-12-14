@@ -14,7 +14,7 @@ Set `start` and `end` for movement over an inclusive date range. Set only `end` 
 
 ```python
 from datetime import date
-from ezstorages import Accounting, database, reports, schemas
+from ezstorages import Accounting, database, schemas
 from sqlalchemy.orm import Session
 
 
@@ -25,25 +25,8 @@ def inspect(books: Accounting) -> None:
     cutoff = schemas.ReportFilter(end=period.end)
     print(books.balance(bank, period), books.balance(bank, cutoff))
 
-    balances = books.trial_balance(cutoff)
-    for row in balances:
+    for row in books.trial_balance(cutoff):
         print(row.account.code, row.debit, row.credit, row.net)
-
-    income = reports.income_statement(books.trial_balance(period))
-    sheet = reports.balance_sheet(balances)
-    print("Income:", income.net_income)
-    print(
-        "Assets, liabilities, equity:",
-        sheet.total_assets,
-        sheet.total_liabilities,
-        sheet.total_equity,
-    )
-    print("Difference:", sheet.difference)
-
-    entries = books.journal(cutoff)
-    ledger = reports.general_ledger(entries, accounts, period)
-    bank_ledger = next(row for row in ledger if row.account.id == bank.id)
-    print("Bank ledger:", bank_ledger.opening, bank_ledger.closing)
 
 
 engine = database.create_engine("sqlite:///./books.db")
@@ -55,16 +38,12 @@ finally:
     engine.dispose()
 ```
 
-## Choose the right inputs
+## Read the trial balance
 
 The **trial balance** lists each account’s gross debits, gross credits and net movement. Equal totals detect imbalance, not omissions or incorrect classification.
 
-An **income statement** compares income and expenses during a period. A **balance sheet** compares assets with liabilities and equity at a date. Use inception-to-date balances for the latter: `assets − liabilities − equity = 0`. Unclosed earnings are included in equity.
-
-The **general ledger** groups postings by account and calculates opening and running balances. Supply entries from inception through the cutoff, including those before the requested period, so opening balances can be calculated.
+The first line prints `-70.00 5.00`. The Bank row shows `bank 75.00 70.00 5.00` because the cutoff includes the initial deposit. Use `books.journal(period)` to inspect the entries behind the January 2–3 movement.
 
 ## Preserve provenance
 
-Detached accounts and entries retain a `source_id`. Reports reject mixed books and inconsistent history. This value identifies the source; it neither selects a database nor grants access.
-
-Reports return data without printing. In the example above, `print(sheet)` displays the complete balance sheet. Use `print(sheet.total_assets)` to inspect only the asset total.
+Detached accounts and entries retain a `source_id`. Check this value before combining results outside the database. It identifies the source; it neither selects a database nor grants access.

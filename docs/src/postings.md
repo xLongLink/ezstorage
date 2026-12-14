@@ -28,8 +28,8 @@ def record(books: Accounting) -> None:
     accounts = {account.code: account for account in books.chart()}
     bank = accounts["bank"]
     deposits = accounts["deposits"]
-    reserve = books.create_account(code="reserve", kind="cash")
-    income = books.create_account(code="fees", kind="income")
+    reserve = books.create_account(code="reserve")
+    income = books.create_account(code="fees")
 
     books.transfer(
         debit=reserve,
@@ -67,9 +67,3 @@ finally:
 Bank falls to EUR 65 after the transfer and EUR 5 after the refund. Deposits is now zero. The EUR 15 credit to Fees represents earned income.
 
 `schemas.Journal` accepts 2–10,000 nonzero postings, a [retry key](./history#retry-the-same-event) of 1–255 characters and a description of 1–4,000 characters. Schemas reject unknown fields. `post()` returns an immutable `schemas.Entry` with its ID, actor, timestamp and source.
-
-## Cost centers
-
-A **cost center** is a host-defined label on postings, not another set of books. Supply `cost_center="maintenance"` to `transfer()` to label both sides, or set it on individual `schemas.Posting` values.
-
-A filtered balance includes only matching postings. A filtered journal returns the entire entry if any posting matches. Cost centers do not restrict access.

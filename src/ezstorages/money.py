@@ -38,15 +38,15 @@ def units(value: DecimalInput) -> int:
     Returns:
         Signed minor units within the storage limit.
 
+    Raises:
+        ValueError: The amount is invalid, contains fractional minor units or exceeds the storage limit.
+
     """
-    return _bounded(total_units(value))
-
-
-def _bounded(units: int) -> int:
-    if abs(units) > MAX_UNITS:
+    value_units = total_units(value)
+    if abs(value_units) > MAX_UNITS:
         msg = "Amount exceeds the supported range"
         raise ValueError(msg)
-    return units
+    return value_units
 
 
 def total_units(value: DecimalInput) -> int:
@@ -94,13 +94,3 @@ def amount(value: int) -> Decimal:
 
     """
     return Decimal(f"{value:d}e-2")
-
-
-def posting_amount(units: int) -> Decimal:
-    """Check calculated minor units against the storage limit.
-
-    Returns:
-        The corresponding decimal posting amount.
-
-    """
-    return amount(_bounded(units))

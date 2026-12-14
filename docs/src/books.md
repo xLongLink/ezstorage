@@ -2,23 +2,13 @@
 
 An **accounting entity** is a company, project or other unit that keeps independent records. Its **ledger** is its set of books. Use one database per ledger.
 
-Your application authorizes access and selects the database. To track a department within the same books, label its activity with a [cost center](./postings#cost-centers).
+Your application authorizes access and selects the database.
 
 ## Start with an empty chart
 
-An **account** tracks one category, such as cash. The **chart of accounts** lists all accounts in the ledger. It starts empty. Give each account a unique text code and choose its `kind` for reporting. EZstorages does not infer the kind from the code.
+An **account** tracks one category, such as cash. The **chart of accounts** lists all accounts in the ledger. It starts empty. Give each account a unique text code and an optional name.
 
-**Debits** and **credits** are the two sides of an entry. EZstorages represents debits as positive and credits as negative. Which side increases an account depends on its kind.
-
-| Kind | What it tracks | Increase | Decrease |
-| --- | --- | --- | --- |
-| `cash` | Cash and bank balances | Debit | Credit |
-| `asset` | Other controlled resources or claims | Debit | Credit |
-| `liability` | Amounts owed | Credit | Debit |
-| `equity` | Residual interest after liabilities | Credit | Debit |
-| `income` | Earnings | Credit | Debit |
-| `expense` | Costs recognized in the period | Debit | Credit |
-| `unclassified` | Accounts not yet classified | Depends on meaning | Depends on meaning |
+**Debits** and **credits** are the two sides of an entry. EZstorages represents debits as positive and credits as negative. A debit increases an asset or expense. A credit increases a liability, equity or income.
 
 ## Record a first entry
 
@@ -46,8 +36,8 @@ try:
     with Session(engine) as session, session.begin():
         books = Accounting(session, actor="user:42")
         books.initialize(currency="EUR")
-        bank = books.create_account(code="bank", kind="cash")
-        deposits = books.create_account(code="deposits", kind="liability")
+        bank = books.create_account(code="bank")
+        deposits = books.create_account(code="deposits")
         books.transfer(
             debit=bank,
             credit=deposits,

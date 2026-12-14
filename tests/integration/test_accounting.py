@@ -4,7 +4,7 @@ from uuid import uuid4
 from tests import helpers
 from decimal import Decimal, localcontext
 from datetime import date
-from ezstorages import models, reports, schemas, database
+from ezstorages import models, schemas, database
 from sqlalchemy import Insert, func, event, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.util import await_only
@@ -253,8 +253,7 @@ async def test_database_isolation(session: AsyncSession) -> None:
                 await other.reverse(original.id, date=original.date, key="undo", description="Wrong database")
             assert foreign_trial[0].net == Decimal("50.00")
             assert await other.journal() == (foreign_entry,)
-            with pytest.raises(ValueError, match="one ledger"):
-                reports.balance_sheet(before + foreign_trial)
+            assert foreign_trial[0].account.source_id != before[0].account.source_id
     finally:
         await engine.dispose()
     with pytest.raises(IntegrityError):

@@ -27,10 +27,8 @@ async def main() -> None:
         async with AsyncSession(engine) as session, session.begin():
             accounting = Accounting(session, actor="user:42")
             await accounting.initialize(currency="EUR")
-            bank = await accounting.create_account(code="bank", kind="cash")
-            deposits = await accounting.create_account(
-                code="deposits", kind="liability"
-            )
+            bank = await accounting.create_account(code="bank")
+            deposits = await accounting.create_account(code="deposits")
             await accounting.transfer(
                 debit=bank,
                 credit=deposits,
@@ -79,8 +77,8 @@ async def main() -> None:
         async with AsyncSession(engine) as session, session.begin():
             books = Accounting(session, actor="service:payments")
             await books.initialize(currency="EUR")
-            await books.create_account(code="bank", kind="cash")
-            await books.create_account(code="deposits", kind="liability")
+            await books.create_account(code="bank")
+            await books.create_account(code="deposits")
 
         async def record(event_id: str, *, fail: bool = False) -> None:
             async with AsyncSession(engine) as session, session.begin():
