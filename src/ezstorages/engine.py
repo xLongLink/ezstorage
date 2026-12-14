@@ -1,14 +1,13 @@
 from uuid import UUID
-from decimal import Decimal
 from datetime import date
 from pydantic import TypeAdapter
 from sqlmodel import col
 from contextlib import contextmanager
-from ezstorages import money, models, schemas
+from ezstorages import models, schemas
 from sqlalchemy import ColumnElement
 from sqlalchemy.orm import Session
 from collections.abc import Generator
-from ezstorages.types import AccountCode
+from ezstorages.types import Money, AccountCode
 from ezstorages.services import periods, balances, journals
 
 _ACCOUNT = TypeAdapter(AccountCode)
@@ -60,7 +59,7 @@ class Accounting:
                 self._session.connection().exec_driver_sql("LOCK TABLE closed_periods IN SHARE ROW EXCLUSIVE MODE")
             yield
 
-    def close_period(self, start: date, end: date) -> schemas.ClosedPeriod:
+    def close_period(self, start: date, end: date) -> models.ClosedPeriod:
         """Lock an inclusive fiscal period against further postings.
 
         Returns:
@@ -76,7 +75,7 @@ class Accounting:
         with self._operation():
             return periods.close(self._session, start, end)
 
-    def closed_periods(self) -> tuple[schemas.ClosedPeriod, ...]:
+    def closed_periods(self) -> tuple[models.ClosedPeriod, ...]:
         """List fiscal locks.
 
         Returns:
@@ -91,12 +90,12 @@ class Accounting:
         *,
         debit: str,
         credit: str,
-        amount: money.DecimalInput,
+        amount: Money,
         date: date,
         key: str,
         description: str,
-    ) -> schemas.Entry:
-        """Transfer a positive amount between distinct accounts.
+    ) -> models.Entry:
+        """Transfer a positive number of minor units between distinct accounts.
 
         Returns:
             The posted entry with the debit first.
@@ -105,33 +104,34 @@ class Accounting:
         journal = journals.transfer(debit=debit, credit=credit, amount=amount, date=date, key=key, description=description)
         return self.post(journal)
 
-    def reverse(self, entry_id: UUID, *, date: date, key: str, description: str) -> schemas.Entry:
+    def reverse(self, entry_id: UUID, *, date: date, key: str, description: str) -> models.Entry:
         """Offset an existing entry once, on or after its original date.
 
         Returns:
-            A linked entry with opposite base and source amounts.
+            A linked entry with opposite amounts.
 
         """
         with self._operation():
             journal = journals.reversal(self._session, entry_id, date=date, key=key, description=description)
-            return journals.post(self._session, journal, journals.amounts(journal), reversal_of=entry_id)
+            journals.validate(journal)
+            return journals.post(self._session, journal, reversal_of=entry_id)
 
-    def post(self, journal: schemas.Journal) -> schemas.Entry:
+    def post(self, journal: schemas.Journal) -> models.Entry:
         """Append a balanced journal to this ledger.
 
         Returns:
             The posted entry or the original entry on an identical retry.
 
         """
-        amounts = journals.amounts(journal)
+        journals.validate(journal)
         with self._operation():
-            return journals.post(self._session, journal, amounts)
+            return journals.post(self._session, journal)
 
-    def balance(self, account: str, *, start: date | None = None, end: date = date.max) -> Decimal:
-        """Calculate movement for a code, returning zero when no lines match.
+    def balance(self, account: str, *, start: date | None = None, end: date = date.max) -> int:
+        """Calculate movement for a code, returning zero when no postings match.
 
         Returns:
-            Debits minus credits within the selected date range.
+            Debits minus credits in minor units within the selected date range.
 
         """
         dates = _dates(start, end)
@@ -139,7 +139,7 @@ class Accounting:
         self._require_transaction()
         return balances.balance(self._session, code, dates)
 
-    def journal(self, *, start: date | None = None, end: date = date.max) -> tuple[schemas.Entry, ...]:
+    def journal(self, *, start: date | None = None, end: date = date.max) -> tuple[models.Entry, ...]:
         """Read journals within the inclusive date range.
 
         Returns:

@@ -48,7 +48,7 @@ finally:
 
 The **trial balance** lists gross debits, gross credits and net movement for codes with postings in the selected dates. Deposits appears even though its net is zero: both the receipt and settlement are included. A code without postings in the period has no row, and `balance()` returns zero for it.
 
-The first line prints `-70.00 5.00`. The Bank row shows `bank 75.00 70.00 5.00` because the cutoff includes the initial deposit. Use `books.journal(start=start, end=end)` to inspect the entries behind the January 2–3 movement.
+The first line shows Bank’s movement and closing balance in cents: `-7000 500`. The Bank row’s `net` matches the closing balance because `trial_balance(end=end)` includes the initial deposit. Use `books.journal(start=start, end=end)` to inspect only the entries behind the 2–3 January movement.
 
 ## Preserve provenance
 

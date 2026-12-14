@@ -1,77 +1,54 @@
 from uuid import UUID, uuid4
 from datetime import UTC, date, datetime
 from sqlmodel import col
-from ezstorages import money, models, schemas
-from sqlalchemy import Select, ColumnElement, exists, insert, select
+from ezstorages import models, schemas
+from sqlalchemy import ColumnElement, exists, select
 from sqlalchemy.orm import Session
+from ezstorages.types import Money
 from ezstorages.services import periods
+from ezstorages.services.records import detach
 
-_CENT = money.amount(1)
 
-
-def amounts(journal: schemas.Journal) -> tuple[int, ...]:
+def validate(journal: schemas.Journal) -> None:
     """Validate the journal before acquiring a write lock.
-
-    Returns:
-        Signed minor units in posting order.
 
     Raises:
         ValueError: The journal is empty, contains a zero amount or does not balance.
 
     """
-    amounts = tuple(money.units(posting.amount) for posting in journal.postings)
+    amounts = tuple(posting.amount for posting in journal.postings)
     if not amounts or 0 in amounts or sum(amounts) != 0:
         msg = "At least two nonzero postings must sum exactly to zero"
         raise ValueError(msg)
-    return amounts
 
 
-def _posting(line: models.Line) -> schemas.Posting:
-    return schemas.Posting(
-        account=line.account,
-        amount=money.amount(line.units),
-        currency=line.currency,
-        foreign_amount=money.amount(line.foreign_units) if line.foreign_units is not None else None,
-    )
+def _find_entry(session: Session, condition: ColumnElement[bool]) -> models.Entry | None:
+    query = select(models.Entry).where(condition).execution_options(populate_existing=True)
+    record = session.scalars(query).unique().one_or_none()
+    return detach(session, record) if record is not None else None
 
 
-def _entry_query() -> Select[tuple[models.Entry]]:
-    return select(models.Entry).execution_options(populate_existing=True)
-
-
-def _entry(entry: models.Entry) -> schemas.Entry:
-    return schemas.Entry(
-        id=entry.id,
-        date=entry.date,
-        key=entry.key,
-        description=entry.description,
-        recorded_at=entry.recorded_at,
-        reversal_of=entry.reversal_of,
-        postings=tuple(_posting(line) for line in entry.lines),
-    )
-
-
-def _find_entry(session: Session, condition: ColumnElement[bool]) -> schemas.Entry | None:
-    record = session.scalars(_entry_query().where(condition)).unique().one_or_none()
-    return _entry(record) if record is not None else None
-
-
-def read(session: Session, dates: list[ColumnElement[bool]]) -> tuple[schemas.Entry, ...]:
-    """Load complete entries with ordered lines.
+def read(session: Session, dates: list[ColumnElement[bool]]) -> tuple[models.Entry, ...]:
+    """Load complete entries with ordered postings.
 
     Returns:
         Entries in chronological order.
 
     """
-    query = _entry_query().where(*dates).order_by(col(models.Entry.date), col(models.Entry.recorded_at), col(models.Entry.id))
-    return tuple(_entry(record) for record in session.scalars(query).unique())
+    query = (
+        select(models.Entry)
+        .where(*dates)
+        .execution_options(populate_existing=True)
+        .order_by(col(models.Entry.date), col(models.Entry.recorded_at), col(models.Entry.id))
+    )
+    return tuple(detach(session, record) for record in session.scalars(query).unique())
 
 
 def transfer(  # ruff: ignore[too-many-arguments]
     *,
     debit: str,
     credit: str,
-    amount: money.DecimalInput,
+    amount: Money,
     date: date,
     key: str,
     description: str,
@@ -85,10 +62,9 @@ def transfer(  # ruff: ignore[too-many-arguments]
         ValueError: The amount is not positive or the accounts coincide.
 
     """
-    value = money.decimal(amount)
-    debit_line = schemas.Posting(account=debit, amount=value)
-    credit_line = schemas.Posting(account=credit, amount=value.copy_negate())
-    if value <= 0 or debit_line.account == credit_line.account:
+    debit_line = schemas.Posting(account=debit, amount=amount)
+    credit_line = schemas.Posting(account=credit, amount=-debit_line.amount)
+    if debit_line.amount <= 0 or debit_line.account == credit_line.account:
         msg = "Transfer requires a positive amount and distinct accounts"
         raise ValueError(msg)
     return schemas.Journal(
@@ -110,7 +86,7 @@ def reversal(
     """Build an offsetting journal without editing posted history.
 
     Returns:
-        The original postings with both base and source amounts negated.
+        The original postings with all amounts negated.
 
     Raises:
         ValueError: The original is missing or dated after the reversal.
@@ -123,81 +99,48 @@ def reversal(
     if date < original.date:
         msg = "Reversal cannot precede its original"
         raise ValueError(msg)
-    postings = tuple(
-        line.model_copy(
-            update={
-                "amount": line.amount.copy_negate(),
-                "foreign_amount": line.foreign_amount.copy_negate() if line.foreign_amount is not None else None,
-            },
-        )
-        for line in original.postings
-    )
+    postings = tuple(schemas.Posting(account=item.account, amount=-item.units) for item in original.postings)
     return schemas.Journal(date=date, key=key, description=description, postings=postings)
-
-
-def _verify_retry(existing: schemas.Entry, journal: schemas.Journal, reversal_of: UUID | None) -> None:
-    if (
-        existing.date != journal.date
-        or existing.description != journal.description
-        or existing.postings != journal.postings
-        or existing.reversal_of != reversal_of
-    ):
-        msg = "Idempotency key was used with a different payload"
-        raise ValueError(msg)
 
 
 def post(
     session: Session,
     journal: schemas.Journal,
-    units_by_line: tuple[int, ...],
     *,
     reversal_of: UUID | None = None,
-) -> schemas.Entry:
+) -> models.Entry:
     """Post under the ledger lock, checking retries before closed periods.
 
     Returns:
         The original entry for an identical retry, otherwise the new entry.
 
     Raises:
-        ValueError: The entry is already reversed.
+        ValueError: The retry differs from the original, the period is closed or the entry is already reversed.
 
     """
     existing = _find_entry(session, col(models.Entry.key) == journal.key)
     if existing is not None:
-        _verify_retry(existing, journal, reversal_of)
+        if existing.reversal_of != reversal_of or schemas.Journal.model_validate(existing, from_attributes=True) != journal:
+            msg = "Idempotency key was used with a different payload"
+            raise ValueError(msg)
         return existing
     periods.require_open(session, journal.date)
     if reversal_of is not None and session.scalar(select(exists().where(col(models.Entry.reversal_of) == reversal_of))):
         msg = "Entry already reversed"
         raise ValueError(msg)
-    entry = schemas.Entry(
+    entry_id = uuid4()
+    entry = models.Entry(
+        id=entry_id,
         date=journal.date,
         key=journal.key,
         description=journal.description,
         reversal_of=reversal_of,
-        id=uuid4(),
         recorded_at=datetime.now(UTC),
-        postings=tuple(
-            line if line.amount.same_quantum(_CENT) else line.model_copy(update={"amount": money.amount(units)})
-            for line, units in zip(journal.postings, units_by_line, strict=True)
-        ),
+        postings=[
+            models.Posting(entry_id=entry_id, position=position, account=posting.account, units=posting.amount)
+            for position, posting in enumerate(journal.postings)
+        ],
     )
-    _insert(session, entry, units_by_line)
-    return entry
-
-
-def _insert(session: Session, entry: schemas.Entry, units_by_line: tuple[int, ...]) -> None:
-    header = entry.model_dump(exclude={"postings"})
-    session.execute(insert(models.Entry).values(**header))
-    lines = [
-        {
-            "entry_id": entry.id,
-            "position": position,
-            "account": posting.account,
-            "units": value,
-            "currency": posting.currency,
-            "foreign_units": money.units(posting.foreign_amount) if posting.foreign_amount is not None else None,
-        }
-        for position, (posting, value) in enumerate(zip(entry.postings, units_by_line, strict=True))
-    ]
-    session.execute(insert(models.Line).execution_options(render_nulls=True), lines)
+    session.add(entry)
+    session.flush()
+    return detach(session, entry)

@@ -1,8 +1,6 @@
 import pytest
 from tests import helpers
-from decimal import Decimal, localcontext
 from datetime import date
-from ezstorages import money
 from ezstorages.asyncio import Accounting
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
@@ -13,10 +11,9 @@ async def test_posting_sequences_preserve_identities_and_corrections(engine: Asy
     async with AsyncSession(engine) as session:
         await session.begin()
         accounting = Accounting(session)
-        expected = Decimal(0)
+        expected = 0
         originals = []
-        for value in values:
-            amount = Decimal(value) / 100
+        for amount in values:
             journal = helpers.sale(key=f"sale:{len(originals)}", amount=amount)
             entry = await accounting.post(journal)
             originals.append(entry)
@@ -32,11 +29,3 @@ async def test_posting_sequences_preserve_identities_and_corrections(engine: Asy
         assert reconstructed == 0
         assert all(row.net == 0 for row in await accounting.trial_balance())
         assert len(entries) == len(values) * 2
-
-
-@pytest.mark.parametrize("value", [-9 * 10**18, -12345, -1, 0, 1, 12345, 9 * 10**18 - 1, 9 * 10**18])
-def test_exact_money_round_trip_under_low_context(value: int) -> None:
-    """Preserve minor units independently of ambient Decimal precision."""
-    with localcontext() as context:
-        context.prec = 2
-        assert money.units(money.amount(value)) == value

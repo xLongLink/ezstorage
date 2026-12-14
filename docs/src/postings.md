@@ -37,7 +37,7 @@ def record(books: Accounting) -> None:
     books.transfer(
         debit="reserve",
         credit="bank",
-        amount="10.00",
+        amount=1_000,
         date=date(2026, 1, 2),
         key="reserve:1",
         description="Move cash to reserve",
@@ -49,9 +49,9 @@ def record(books: Accounting) -> None:
         key="settlement:1",
         description="Refund deposit less earned fee",
         postings=(
-            schemas.Posting(account="deposits", amount="75.00"),
-            schemas.Posting(account="bank", amount="-60.00"),
-            schemas.Posting(account="fees", amount="-15.00"),
+            schemas.Posting(account="deposits", amount=7_500),
+            schemas.Posting(account="bank", amount=-6_000),
+            schemas.Posting(account="fees", amount=-1_500),
         ),
     )
     books.post(settlement)
@@ -68,6 +68,6 @@ finally:
     engine.dispose()
 ```
 
-Bank falls to EUR 65 after the transfer and EUR 5 after the refund. Deposits is now zero. The EUR 15 credit to Fees represents earned income.
+The script prints balances in cents. Bank falls to EUR 65 after the transfer and EUR 5 after the refund. Deposits is now zero. The EUR 15 credit to Fees represents earned income.
 
-`schemas.Journal` accepts 2–10,000 nonzero postings, a [retry key](./history#retry-the-same-event) of 1–255 characters and a description of 1–4,000 characters. Schemas reject unknown fields. `post()` returns an immutable `schemas.Entry` with its ID and recording timestamp.
+See [journal requirements](./api#journal-requirements) for field and posting limits.

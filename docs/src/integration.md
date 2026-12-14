@@ -35,13 +35,13 @@ async def main() -> None:
             await accounting.transfer(
                 debit="bank",
                 credit="deposits",
-                amount="75.00",
+                amount=7_500,
                 date=date(2026, 1, 1),
                 key="deposit:1",
                 description="Refundable deposit",
             )
             balance = await accounting.balance("bank")
-        print("Bank balance:", balance, "EUR")
+        print("Bank balance:", balance, "cents")
     finally:
         await engine.dispose()
 
@@ -49,7 +49,7 @@ async def main() -> None:
 asyncio.run(main())
 ```
 
-After commit, the script prints `Bank balance: 75.00 EUR`. Create the schema once. Concurrent tasks can share the engine but need separate sessions.
+After commit, the script prints `Bank balance: 7500 cents`. Create the schema once. Concurrent tasks can share the engine but need separate sessions.
 
 ## Record business data atomically
 
@@ -84,7 +84,7 @@ async def main() -> None:
                 await books.transfer(
                     debit="bank",
                     credit="deposits",
-                    amount="75.00",
+                    amount=7_500,
                     date=date(2026, 1, 1),
                     key=f"receipt:{event_id}",
                     description="Refundable deposit",
@@ -120,9 +120,8 @@ Neither the failed event nor its journal survives. The accepted event and its jo
 
 ## Schema and connection setup
 
-Importing `ezstorages` registers `entries`, `lines` and `closed_periods` in the same `SQLModel.metadata` as the SDK. Import all host models before creating tables. The host controls schema creation. Use a fresh database for this schema: `create_all()` does not change existing columns or transfer entries.
+Importing `ezstorages` registers `entries`, `postings` and `closed_periods` in the same `SQLModel.metadata` as the SDK. Import all host models before creating tables. The host controls schema creation. Use a fresh database for this schema: `create_all()` does not change existing columns or transfer entries.
 
 For SQLite, [enable foreign key checks](./api#database-setup) on each connection before starting a transaction. EZstorages rejects writes with foreign keys disabled or without an outer database transaction.
 
-A line must have either no source fields or both a three-letter uppercase currency and a nonzero integer `foreign_units` within the [posting limit](./amounts). Source and base amounts must have the same sign. The host checks that the source currency differs from the base currency.
-
+The host converts [foreign amounts](./amounts#foreign-amounts) before posting.

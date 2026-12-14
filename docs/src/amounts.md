@@ -1,31 +1,18 @@
 # Exact amounts
 
-Use decimal strings, integers or `Decimal`. EZstorages rejects floats because binary floating-point cannot represent many decimal fractions exactly.
+EZstorages accepts and returns integer counts of minor units. The host chooses one currency and unit for the books and uses them consistently across all entries and reports.
 
 ## Major and minor units
 
-EZstorages supports two-decimal currencies. For euros, the **major unit** is the euro and the **minor unit** is the cent. EUR 75.25 equals 7,525 cents.
+For euros, the **major unit** is the euro and the **minor unit** is the cent. Each euro contains 100 cents, so EUR 75.25 is `75.25 × 100 = 7,525` cents. Pass `7525`, not `75.25` or `"7525"`.
 
-```mermaid
-flowchart LR
-    amount("EUR 75.25<br/>Decimal string") -->|× 100| units("7525 cents<br/>Integer"):::output
-```
+A posting must be a nonzero integer between −9,000,000,000,000,000,000 and 9,000,000,000,000,000,000 minor units, inclusive. The engine rejects booleans, strings, floats and `Decimal` values. Report totals can exceed the limit for an individual posting.
 
-`money.decimal()` parses an exact number without rounding. `money.units()` converts it to integer minor units and rejects fractional minor units. `money.amount()` converts minor units back to a decimal amount.
-
-```python
-from ezstorages import money
-
-amount = money.decimal("75.25")
-print(money.units(amount))
-print(money.amount(7525))
-```
-
-For example, EZstorages rejects `"0.001"` EUR because it represents one tenth of a cent. A single posting is limited to ±9,000,000,000,000,000,000 minor units. Zero postings, booleans and non-finite values are rejected.
+When a tax or currency conversion produces a fraction of a cent, the host applies its rounding policy before posting. The host also formats report totals for display.
 
 ## Foreign amounts
 
-The **base currency** is the currency in which entries balance. A foreign posting retains its source currency and signed source amount alongside its converted base amount.
+The **base currency** is the currency in which entries balance. The host chooses one base currency for the books and retains the source amount, currency and exchange rate in its own records.
 
 With EUR as the base currency and a rate of EUR 1.085 per USD, USD 100 converts to `100 × 1.085 = 108.50` euros.
 
@@ -34,13 +21,9 @@ from ezstorages import schemas
 
 posting = schemas.Posting(
     account="bank",
-    amount="108.50",
-    foreign_amount="100.00",
-    currency="USD",
+    amount=10_850,
 )
-print(posting.foreign_amount, posting.currency, posting.amount)
+print(posting.amount)
 ```
 
-This prints `100.00 USD 108.50`. The host calculates the base amount before posting.
-
-The host chooses one base currency for the database and checks that the source currency differs from it. EZstorages checks that both amounts are nonzero, represent whole minor units and have the same sign.
+This prints `10850`. EZstorages records 10,850 cents when the host submits the balanced journal.

@@ -14,7 +14,7 @@ Use a stable code such as `bank`. EZstorages trims surrounding whitespace and ac
 
 ## Record a first entry
 
-On 1 January 2026 you receive a refundable EUR 75 deposit. Because you owe the money back, record a liability rather than income. Debit Bank and credit Deposits. Both increase by EUR 75, and the entry balances: `75 − 75 = 0`.
+On 1 January 2026 you receive a refundable EUR 75 deposit. Pass `7500` to the engine because EUR 75 equals 7,500 cents. Because you owe the money back, record a liability rather than income. Debit Bank and credit Deposits. Both increase by EUR 75, and the entry balances: `75 − 75 = 0`.
 
 ```mermaid
 flowchart LR
@@ -66,13 +66,13 @@ try:
         books.transfer(
             debit="bank",
             credit="deposits",
-            amount="75.00",
+            amount=7_500,
             date=date(2026, 1, 1),
             key="deposit:1",
             description="Refundable deposit",
         )
         balance = books.balance("bank")
-    print("Bank balance:", balance, "EUR")
+    print("Bank balance:", balance, "cents")
 finally:
     engine.dispose()
 ```

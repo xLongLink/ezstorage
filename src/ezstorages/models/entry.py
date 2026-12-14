@@ -2,7 +2,7 @@ import datetime as dt
 from uuid import UUID
 from sqlmodel import Field, SQLModel, Relationship
 from sqlalchemy import DateTime
-from ezstorages.models.line import Line
+from ezstorages.models.posting import Posting
 
 
 class Entry(SQLModel, table=True):
@@ -16,4 +16,6 @@ class Entry(SQLModel, table=True):
     date: dt.date = Field(index=True)
     recorded_at: dt.datetime = Field(sa_type=DateTime(timezone=True))
     reversal_of: UUID | None = Field(default=None, foreign_key="entries.id", unique=True)
-    lines: list[Line] = Relationship(sa_relationship_kwargs={"order_by": Line.position, "viewonly": True, "lazy": "joined"})
+    postings: list[Posting] = Relationship(
+        sa_relationship_kwargs={"order_by": Posting.position, "cascade": "save-update, expunge", "lazy": "joined"},
+    )

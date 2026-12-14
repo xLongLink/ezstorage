@@ -34,7 +34,7 @@ async def test_sqlite_reader_does_not_reserve_writer(engine: AsyncEngine) -> Non
             await writer.rollback()
     async with AsyncSession(engine) as session, session.begin():
         books = Accounting(session)
-        entry = await books.post(helpers.sale(amount="20"))
+        entry = await books.post(helpers.sale(amount=2_000))
         assert await books.journal() == (entry,)
 
 
@@ -63,8 +63,8 @@ async def test_host_sqlite_outer_rollback(tmp_path: Path) -> None:
         await engine.dispose()
 
 
-async def test_utc_round_trip_and_line_constraints(engine: AsyncEngine) -> None:
-    """Restore UTC after reconnect and reject invalid direct line writes."""
+async def test_utc_round_trip_and_posting_constraints(engine: AsyncEngine) -> None:
+    """Restore UTC after reconnect and reject invalid direct posting writes."""
     async with AsyncSession(engine) as session, session.begin():
         accounting = Accounting(session)
         original = await accounting.post(helpers.sale())
@@ -72,6 +72,9 @@ async def test_utc_round_trip_and_line_constraints(engine: AsyncEngine) -> None:
         accounting = Accounting(session)
         restored = (await accounting.journal())[0]
         assert restored == original
+        assert restored.postings[0].amount == original.postings[0].amount
+        restored.postings[0].units = 1
+        assert (await accounting.journal())[0].postings[0].units == original.postings[0].units
         assert restored.recorded_at.tzinfo is UTC
         cash = "Cash"
         for entry_id, account, position, units in (
@@ -85,34 +88,11 @@ async def test_utc_round_trip_and_line_constraints(engine: AsyncEngine) -> None:
             with pytest.raises(IntegrityError):
                 async with session.begin_nested():
                     await session.execute(
-                        models.Line.__table__.insert().values(
+                        models.Posting.__table__.insert().values(
                             entry_id=entry_id,
                             position=position,
                             account=account,
                             units=units,
                         ),
                     )
-        assert await accounting.journal() == (original,)
-
-
-async def test_foreign_line_constraints(engine: AsyncEngine) -> None:
-    """Reject incomplete or inconsistent source amounts even outside the posting API."""
-    async with AsyncSession(engine) as session, session.begin():
-        accounting = Accounting(session)
-        original = await accounting.post(helpers.sale())
-        line = models.Line.__table__.insert().values(entry_id=original.id, position=2, account="Cash")
-        for units, currency, foreign in (
-            (100, None, 50),
-            (100, "EUR", None),
-            (100, "EU", 50),
-            (100, "eur", 50),
-            (100, "U2D", 50),
-            (100, "EUR", 0),
-            (100, "EUR", -50),
-            (-100, "EUR", 50),
-            (100, "EUR", 9_000_000_000_000_000_001),
-        ):
-            with pytest.raises(IntegrityError):
-                async with session.begin_nested():
-                    await session.execute(line.values(units=units, currency=currency, foreign_units=foreign))
         assert await accounting.journal() == (original,)

@@ -1,39 +1,11 @@
 import pytest
-from decimal import Decimal, localcontext
+from decimal import Decimal
 from pydantic import ValidationError
-from ezstorages import money, schemas
+from ezstorages import schemas
 
 
-@pytest.mark.parametrize("value", [1.2, True, "NaN", "Infinity", "-Infinity", "not a number"])
-def test_invalid_numeric_inputs(value: object) -> None:
-    """Reject floating-point, non-finite, and malformed monetary inputs."""
+@pytest.mark.parametrize("value", [True, 1.0, "100", Decimal(100), 9_000_000_000_000_000_001, -9_000_000_000_000_000_001])
+def test_postings_require_integer_minor_units_within_storage_range(value: object) -> None:
+    """Reject coercion and amounts outside the posting range."""
     with pytest.raises(ValidationError):
-        schemas.Posting(account="Cash", amount=value)
-
-
-def test_money_conversion_ignores_ambient_context() -> None:
-    """Keep bounded units exact without accepting fractional minor units."""
-    with localcontext() as context:
-        context.prec = 2
-        assert money.units("90000000000000000.00") == money.MAX_UNITS
-        assert money.amount(9_000_000_000_000_000_001) == Decimal("90000000000000000.01")
-        with pytest.raises(ValueError, match="fractional minor units"):
-            money.units("1.005")
-        with pytest.raises(ValueError, match="supported range"):
-            money.units("90000000000000000.01")
-
-
-def test_long_decimal_spellings_keep_exact_units_without_large_integer_conversion() -> None:
-    """Discard insignificant zeros while rejecting fractional units under low precision."""
-    zeros = "0" * 5000
-    with localcontext() as context:
-        context.prec = 2
-        assert money.units("1." + zeros) == money.units("1")
-        assert money.units("90000000000000000." + zeros) == money.MAX_UNITS
-        assert money.units("-0." + zeros) == 0
-        for value in ("1." + zeros + "1", "1e-1000000000000"):
-            with pytest.raises(ValueError, match="fractional minor units"):
-                money.units(value)
-        for value in ("1e1000000000000", "-1e1000000000000"):
-            with pytest.raises(ValueError, match="supported range"):
-                money.units(value)
+        schemas.Posting.model_validate({"account": "Cash", "amount": value})

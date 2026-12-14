@@ -1,26 +1,25 @@
-from decimal import Decimal
 from sqlmodel import col
-from ezstorages import money, models, schemas
+from ezstorages import models, schemas
 from sqlalchemy import Select, ColumnElement, select
 from sqlalchemy.orm import Session
 
 
 def _movements(dates: list[ColumnElement[bool]]) -> Select[tuple[str, int]]:
-    query = select(col(models.Line.account), col(models.Line.units)).execution_options(yield_per=1000)
+    query = select(col(models.Posting.account), col(models.Posting.units)).execution_options(yield_per=1000)
     if dates:
         query = query.join(models.Entry).where(*dates)
     return query
 
 
-def balance(session: Session, account: str, dates: list[ColumnElement[bool]]) -> Decimal:
+def balance(session: Session, account: str, dates: list[ColumnElement[bool]]) -> int:
     """Sum signed movements using Python integers to avoid database overflow.
 
     Returns:
-        Net movement in base currency.
+        Net movement in minor units.
 
     """
-    query = _movements(dates).where(col(models.Line.account) == account).with_only_columns(col(models.Line.units))
-    return money.amount(sum(session.scalars(query)))
+    query = _movements(dates).where(col(models.Posting.account) == account).with_only_columns(col(models.Posting.units))
+    return sum(session.scalars(query))
 
 
 def trial_balance(session: Session, dates: list[ColumnElement[bool]]) -> tuple[schemas.Balance, ...]:
@@ -34,14 +33,7 @@ def trial_balance(session: Session, dates: list[ColumnElement[bool]]) -> tuple[s
     for account, units in session.execute(_movements(dates)):
         debit, credit = movements.get(account, (0, 0))
         movements[account] = (debit + units, credit) if units > 0 else (debit, credit - units)
-    balances = []
-    for account, (debit_units, credit_units) in sorted(movements.items()):
-        balances.append(
-            schemas.Balance(
-                account=account,
-                debit=money.amount(debit_units),
-                credit=money.amount(credit_units),
-                net=money.amount(debit_units - credit_units),
-            ),
-        )
-    return tuple(balances)
+    return tuple(
+        schemas.Balance(account=account, debit=debit, credit=credit, net=debit - credit)
+        for account, (debit, credit) in sorted(movements.items())
+    )

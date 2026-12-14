@@ -2,7 +2,6 @@ import pytest
 import asyncio
 from uuid import UUID, uuid4
 from tests import helpers, conftest
-from decimal import Decimal
 from ezstorages import models, schemas
 from sqlalchemy import Uuid, Table, Column, Integer, MetaData, func, text, select
 from sqlalchemy.exc import IntegrityError, PendingRollbackError
@@ -16,7 +15,7 @@ async def test_overlapping_period_closes(engine: AsyncEngine) -> None:
     ready = asyncio.Barrier(2)
     day = helpers.sale().date
 
-    async def close(end: int) -> schemas.ClosedPeriod | None:
+    async def close(end: int) -> models.ClosedPeriod | None:
         async with AsyncSession(engine) as session, session.begin():
             books = Accounting(session)
             await ready.wait()
@@ -49,7 +48,7 @@ async def test_concurrent_posting_and_idempotency(engine: AsyncEngine) -> None:
     async with AsyncSession(engine) as session, session.begin():
         accounting = Accounting(session)
         trial = await accounting.trial_balance()
-        assert trial[0].debit == trial[1].credit == Decimal("90.09")
+        assert trial[0].debit == trial[1].credit == (workers + 1) * 1001
         assert trial[0].credit == trial[1].debit == 0
         assert len(await accounting.journal()) == workers + 1
         with pytest.raises(ValueError, match="Idempotency key"):
@@ -89,7 +88,7 @@ async def test_business_and_accounting_rollback_together(engine: AsyncEngine) ->
         assert await accounting.journal() == (recovered,)
         assert await accounting.post(request) == recovered
         assert await session.scalar(select(func.count()).select_from(models.Entry)) == 1
-        assert await session.scalar(select(func.count()).select_from(models.Line)) == len(request.postings)
+        assert await session.scalar(select(func.count()).select_from(models.Posting)) == len(request.postings)
 
 
 async def test_host_savepoint_rollback_preserves_outer_work(engine: AsyncEngine) -> None:
@@ -189,26 +188,26 @@ async def test_cancelled_ledger_lock_wait_requires_host_rollback(engine: AsyncEn
 async def test_concurrent_conflicting_payloads_have_one_winner(engine: AsyncEngine) -> None:
     """Commit one payload and reject the competing payload without extra rows."""
     ready = asyncio.Barrier(2)
-    requests = (helpers.sale(amount="10.01"), helpers.sale(amount="20.02"))
+    requests = (helpers.sale(amount=1_001), helpers.sale(amount=2_002))
 
-    async def post(request: schemas.Journal) -> schemas.Entry:
+    async def post(request: schemas.Journal) -> models.Entry:
         async with AsyncSession(engine) as session, session.begin():
             accounting = Accounting(session)
             await ready.wait()
             return await accounting.post(request)
 
     results = await asyncio.wait_for(asyncio.gather(*(post(request) for request in requests), return_exceptions=True), timeout=20)
-    entries = [result for result in results if isinstance(result, schemas.Entry)]
+    entries = [result for result in results if isinstance(result, models.Entry)]
     conflicts = [result for result in results if isinstance(result, ValueError) and "Idempotency key" in str(result)]
     assert len(entries) == 1
     assert len(conflicts) == 1
     winner = entries[0]
-    assert winner.postings in tuple(request.postings for request in requests)
+    assert winner.postings[0].amount in {1_001, 2_002}
     async with AsyncSession(engine) as session, session.begin():
         accounting = Accounting(session)
         assert await accounting.journal() == (winner,)
         assert await session.scalar(select(func.count()).select_from(models.Entry)) == 1
-        assert await session.scalar(select(func.count()).select_from(models.Line)) == len(winner.postings)
+        assert await session.scalar(select(func.count()).select_from(models.Posting)) == len(winner.postings)
         cash, sales = await accounting.trial_balance()
         assert cash.debit == sales.credit == winner.postings[0].amount
         assert cash.credit == sales.debit == 0
@@ -218,12 +217,12 @@ async def test_concurrent_conflicting_payloads_have_one_winner(engine: AsyncEngi
 async def test_failed_line_insert_preserves_outer_transaction(engine: AsyncEngine) -> None:
     """Remove partially inserted journals before recovery."""
     async with engine.begin() as connection:
-        await connection.execute(text("ALTER TABLE lines ADD CONSTRAINT reject_test_units CHECK (units != 13)"))
+        await connection.execute(text("ALTER TABLE postings ADD CONSTRAINT reject_test_units CHECK (units != 13)"))
     async with AsyncSession(engine) as session, session.begin():
         accounting = Accounting(session)
         entry = await accounting.post(helpers.sale("valid"))
         with pytest.raises(IntegrityError):
-            await accounting.post(helpers.sale("rejected", amount="0.13"))
+            await accounting.post(helpers.sale("rejected", amount=13))
         assert await accounting.journal() == (entry,)
         recovered = await accounting.post(helpers.sale("rejected"))
     async with AsyncSession(engine) as session, session.begin():

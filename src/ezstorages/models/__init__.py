@@ -1,5 +1,5 @@
-from ezstorages.models.line import Line
 from ezstorages.models.entry import Entry
 from ezstorages.models.period import ClosedPeriod
+from ezstorages.models.posting import Posting
 
-__all__ = ["ClosedPeriod", "Entry", "Line"]
+__all__ = ["ClosedPeriod", "Entry", "Posting"]

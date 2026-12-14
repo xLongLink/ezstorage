@@ -1,8 +1,9 @@
 from datetime import UTC, date, datetime
 from sqlmodel import col
-from ezstorages import models, schemas
+from ezstorages import models
 from sqlalchemy import Select, select
 from sqlalchemy.orm import Session
+from ezstorages.services.records import detach
 
 
 def _overlapping(start: date, end: date) -> Select[tuple[models.ClosedPeriod]]:
@@ -22,7 +23,7 @@ def require_open(session: Session, day: date) -> None:
         raise ValueError(msg)
 
 
-def close(session: Session, start: date, end: date) -> schemas.ClosedPeriod:
+def close(session: Session, start: date, end: date) -> models.ClosedPeriod:
     """Record an inclusive period lock.
 
     Returns:
@@ -36,13 +37,14 @@ def close(session: Session, start: date, end: date) -> schemas.ClosedPeriod:
     if record is None:
         record = models.ClosedPeriod(start=start, end=end, recorded_at=datetime.now(UTC))
         session.add(record)
+        session.flush()
     elif (record.start, record.end) != (start, end):
         msg = "Period overlaps an existing close"
         raise ValueError(msg)
-    return schemas.ClosedPeriod.model_validate(record)
+    return detach(session, record)
 
 
-def closed(session: Session) -> tuple[schemas.ClosedPeriod, ...]:
+def closed(session: Session) -> tuple[models.ClosedPeriod, ...]:
     """Read recorded period locks.
 
     Returns:
@@ -51,4 +53,4 @@ def closed(session: Session) -> tuple[schemas.ClosedPeriod, ...]:
     """
     period = models.ClosedPeriod
     records = session.scalars(select(period).order_by(col(period.start)))
-    return tuple(schemas.ClosedPeriod.model_validate(record) for record in records)
+    return tuple(detach(session, record) for record in records)

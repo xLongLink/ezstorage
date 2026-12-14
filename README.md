@@ -24,7 +24,7 @@ Use a synchronous script or your application's existing async session.
 
 - 📒 **Account codes**: Use codes from your application’s chart of accounts directly in postings.
 - ⚖️ **Balanced entries**: Record simple transfers or split an entry across several accounts.
-- 💱 **Exact amounts**: Preserve the original currency and amount of each posting while balancing entries in the base currency.
+- 💱 **Exact amounts**: Post and report signed integer minor units. For EUR 75, pass `7500` cents.
 - 🔁 **Retries and corrections**: Retry a request without duplicating it. Reverse mistakes while keeping the original entry.
 - 🔒 **Period locks**: Close a date range to prevent new postings after review.
 - 📊 **Balances**: Check balances, inspect journal entries and prepare a trial balance by date.

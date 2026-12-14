@@ -1,24 +1,24 @@
 import pytest
 from tests import helpers
-from decimal import Decimal
 from pathlib import Path
 from datetime import date
 from sqlmodel import Session, SQLModel, create_engine
-from ezstorages import Accounting, schemas
+from ezstorages import Accounting, models
 
 
-def _deposit(books: Accounting) -> schemas.Entry:
+def _deposit(books: Accounting) -> models.Entry:
     bank = "bank"
     capital = "capital"
+    amount = 100_000
     entry = books.transfer(
         debit=bank,
         credit=capital,
-        amount="1000.00",
+        amount=amount,
         date=date(2026, 1, 1),
         key="deposit",
         description="Owner deposit",
     )
-    assert books.balance(bank) == Decimal("1000.00")
+    assert books.balance(bank) == amount
     return entry
 
 

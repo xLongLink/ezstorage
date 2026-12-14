@@ -24,7 +24,7 @@ finally:
     engine.dispose()
 ```
 
-The script prints `-75.00`. The negative sign marks a credit balance. You owe EUR 75.
+The script prints `-7500` (cents). The negative sign marks a credit balance. You owe EUR 75.
 
 ## Async application
 
@@ -44,6 +44,14 @@ Use `Accounting` inside the caller’s transaction. Both APIs accept [exact amou
 | `reverse(entry_id, date=..., key=..., description=...)` | Offset an entry once while preserving the original. |
 | `close_period(start, end)` | Block new postings in an inclusive date range. |
 | `closed_periods()` | List closed periods in order of start date. |
+
+When upgrading from the decimal API, convert all inputs to integer minor units, including retries. For example, `75` now means 75 cents, not EUR 75. Stored `units` already use minor units and must not be rescaled.
+
+## Journal requirements
+
+`models.Entry` and `models.ClosedPeriod` results are detached from the session. They remain readable after commit. Editing them in memory does not change stored records. Each `models.Posting` exposes the same signed integer in minor units through `amount` and `units`.
+
+`schemas.Journal` requires a date, a [retry key](./history#retry-the-same-event) of 1–255 characters, a description of 1–4,000 characters and 2–10,000 nonzero postings. Schemas reject unknown fields.
 
 ## Reports
 

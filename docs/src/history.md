@@ -2,16 +2,11 @@
 
 If you lose confirmation, retry the request. If the recorded entry was wrong, reverse it.
 
-```mermaid
-flowchart LR
-    original("January · Closed<br/>Original entry A<br/>Deposits +75<br/>Bank −60<br/>Fees −15") -->|Reversed by| reversal("1 February<br/>Reversal entry B<br/>Deposits −75<br/>Bank +60<br/>Fees +15"):::output
-```
-
 ## Retry the same event
 
 **Idempotency** means repeating an identical request returns the original entry. Keys are unique across the database. Retry with the same key, date, description and ordered postings. Reusing a key with different content raises `ValueError`.
 
-This protection applies to journal entries. The host handles retries for its own business records.
+For retries involving business records, see [host event handling](./integration#record-business-data-atomically).
 
 ## Lock reviewed dates
 
@@ -23,7 +18,12 @@ Closing a period does not calculate tax, post year-end entries or transfer incom
 
 A **reversal** appends the original postings with opposite signs and links them to the original entry. The engine allows one reversal per entry. A reversal cannot precede its original and cannot be posted into a closed date range.
 
-Suppose the host discovers that the [settlement](./postings#a-journal-can-have-more-than-two-sides) was recorded in error. Reversing it on 1 February restores Bank by EUR 60 and the deposit liability by EUR 75, while removing EUR 15 income. January stays unchanged.
+Suppose the host discovers that the [settlement](./postings#a-journal-can-have-more-than-two-sides) was recorded in error. Reversing it on 1 February restores the bank balance and deposit liability and removes the fee income. January stays unchanged.
+
+```mermaid
+flowchart LR
+    original("January · Closed<br/>Original entry (EUR)<br/>Deposits +75<br/>Bank −60<br/>Fees −15") -->|Reversed by| reversal("1 February<br/>Reversal (EUR)<br/>Deposits −75<br/>Bank +60<br/>Fees +15"):::output
+```
 
 Run this script beside `books.db` and `sqlite_setup.py` after [balances and reports](./reports). You can repeat it because the close, retry and reversal requests stay the same.
 
@@ -36,12 +36,7 @@ from sqlite_setup import configure_sqlite
 
 def correct(books: Accounting) -> None:
     original = next(entry for entry in books.journal() if entry.key == "settlement:1")
-    retry = schemas.Journal(
-        date=original.date,
-        key=original.key,
-        description=original.description,
-        postings=original.postings,
-    )
+    retry = schemas.Journal.model_validate(original, from_attributes=True)
     books.close_period(date(2026, 1, 1), date(2026, 1, 31))
     print("Same entry:", books.post(retry).id == original.id)
 

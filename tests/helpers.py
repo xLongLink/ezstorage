@@ -1,5 +1,4 @@
 import sqlite3
-from decimal import Decimal
 from datetime import date
 from contextlib import closing
 from ezstorages import schemas
@@ -22,7 +21,7 @@ def configure_sqlite(engine: Engine) -> None:
         connection.exec_driver_sql("BEGIN")
 
 
-def sale(key: str = "sale", amount: Decimal | str = "10.01") -> schemas.Journal:
+def sale(key: str = "sale", amount: int = 1001) -> schemas.Journal:
     """Describe a cash sale shared by posting and transaction tests.
 
     Returns:
@@ -35,6 +34,6 @@ def sale(key: str = "sale", amount: Decimal | str = "10.01") -> schemas.Journal:
         description="Sale",
         postings=(
             schemas.Posting(account="Cash", amount=amount),
-            schemas.Posting(account="Sales", amount=Decimal(amount).copy_negate()),
+            schemas.Posting(account="Sales", amount=-amount),
         ),
     )
