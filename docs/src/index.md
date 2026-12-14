@@ -24,3 +24,7 @@ pip install ezstorages
 
 </template>
 </Landing>
+
+<style>
+.overview .core-links { padding-top: clamp(24px, 7vw, 96px) }
+</style>

@@ -1,6 +1,6 @@
 # Architecture
 
-Standalone `Ledger` manages its database connections and commits each successful call. The [embedded APIs](./api) use the application's transaction. The async API runs the same operations through `AsyncSession.run_sync()`.
+Standalone `Ledger` manages its database connections and commits each successful call. The [embedded APIs](./integration) use the application's transaction. The async API runs the same operations through `AsyncSession.run_sync()`.
 
 ## Database design
 
@@ -37,13 +37,13 @@ The primary key (PK) identifies a row. A foreign key (FK) references another row
 | `models.Posting` | `position` preserves line order. `amount` maps to the signed `units` column. |
 | `models.ClosedPeriod` | `start` and `end` are inclusive. |
 
-Use the [API](./api) for writes. Direct inserts bypass balance and period checks.
+Use `Ledger` for writes. Direct inserts bypass balance and period checks.
 
 ## Transaction lifecycle
 
 The engine validates the postings and coordinates writers so a period cannot close between the date check and insertion.
 
-1. Look up the event UUID. Return an identical entry or reject a [conflicting retry](./api#retry-the-same-event).
+1. Look up the event UUID. Return an identical entry or reject a [conflicting retry](./integration#retry-a-payment).
 2. For a new event, check that the accounting date is open.
 3. Write the entry and postings within a **savepoint**, a rollback point inside the application's transaction.
 

@@ -1,4 +1,4 @@
-import { ArrowLeftRight, BookOpen, CodeXml, Database, FileChartColumn, Layers, Terminal } from '@lucide/vue';
+import { ArrowLeftRight, BookOpen, Compass, Database, FileChartColumn, FilePlus, Layers, Plug, Terminal } from '@lucide/vue';
 
 export const sections = [
     {
@@ -6,7 +6,7 @@ export const sections = [
         icon: Terminal,
         description: 'Install EZstorages, record a sale and check the cash balance.',
         items: [
-            { text: 'Introduction', link: '/introduction', icon: BookOpen },
+            { text: 'Introduction', link: '/introduction', icon: Compass },
             { text: 'Quickstart', link: '/start', icon: Terminal }
         ]
     },
@@ -25,9 +25,8 @@ export const sections = [
         icon: Layers,
         description: 'Save payments with their entries, handle retries and extend records.',
         items: [
-            { text: 'Application integration', link: '/integration', icon: Layers },
-            { text: 'Extend records', link: '/extensions', icon: Database },
-            { text: 'Python API', link: '/api', icon: CodeXml },
+            { text: 'Application integration', link: '/integration', icon: Plug },
+            { text: 'Extend records', link: '/extensions', icon: FilePlus },
             { text: 'Architecture', link: '/architecture', icon: Layers },
             { text: 'Databases', link: '/databases', icon: Database }
         ]

@@ -1,7 +1,5 @@
 # Databases
 
-Use `create_all()` for a new database. For existing applications, use [migrations](#migrations).
-
 ## SQLite
 
 EZstorages enables foreign keys on the first accounting write if SQLite has not yet started a transaction.
@@ -35,7 +33,7 @@ engine = create_async_engine("sqlite+aiosqlite:///./books.db")
 sqlite.configure(engine)
 ```
 
-SQLite allows one writer. On `SQLITE_BUSY`, roll back and retry the entire transaction with the [same event IDs](./api#retry-the-same-event).
+SQLite allows one writer. On `SQLITE_BUSY`, roll back and retry the entire transaction with the [same event IDs](./integration#retry-a-payment).
 
 ## PostgreSQL
 
@@ -104,31 +102,3 @@ target_metadata = SQLModel.metadata
 ```
 
 If your application uses a separate SQLAlchemy metadata object, pass both objects as a list to Alembic. Include each table only once. Generated revisions that reference `sqlmodel.sql.sqltypes` also need `import sqlmodel`.
-
-### Upgrade an existing ledger
-
-Back up the database and stop writers. Confirm the old tables belong to EZstorages. If the ledger already uses event UUIDs, rename the tables in a host Alembic revision:
-
-```python
-from alembic import op
-
-def upgrade() -> None:
-    op.rename_table("entries", "accounting_entries")
-    op.rename_table("postings", "accounting_postings")
-    op.rename_table("closed_periods", "accounting_closed_periods")
-
-    op.drop_index("ix_entries_date", table_name="accounting_entries")
-    op.create_index("ix_accounting_entries_date", "accounting_entries", ["date"])
-    op.drop_index("ix_postings_account", table_name="accounting_postings")
-    op.create_index("ix_accounting_postings_account", "accounting_postings", ["account"])
-```
-
-The example assumes the default SQLModel index names. Check them against your database. Use SQLite 3.26 or later with [foreign keys enabled](#sqlite) or PostgreSQL. Update raw SQL and application foreign key declarations to use the new names.
-
-Use explicit renames instead of accepting generated drop-and-create operations. `create_all()` would create empty tables alongside your existing ledger.
-
-If `entries.key` exists, first save each old key and its `entries.id` in your application. Reuse those UUIDs when retrying historical events. Preserve posting references and reversal links. Remove the key's unique constraint and column in a separate migration before renaming the tables.
-
-If your application previously passed decimal amounts, convert requests and retries to [minor units](./books#major-and-minor-units). Do not rescale stored `units`.
-
-Compare entry counts, balances and closed periods with the backup. Check a known reversal and any [application references](./extensions). Retry one existing event with its original UUID and details. Its entry count and balances must stay unchanged.

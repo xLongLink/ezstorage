@@ -45,7 +45,7 @@ fee = 25
 print(deposit + fee)  # 7525
 ```
 
-The [API](./api#journal-requirements) requires an integer, so it rejects `7525.0`.
+EZstorages requires an integer, so it rejects `7525.0`.
 
 ### Foreign amounts
 

@@ -26,7 +26,7 @@ Bank fell by EUR 70, but only the EUR 60 refund left the business.
 
 ## Read the trial balance
 
-A **trial balance** checks that total debits equal total credits. [`trial_balance()`](./api#reports) adds each side separately and calculates `net = debit − credit`.
+A **trial balance** checks that total debits equal total credits. `trial_balance()` adds each side separately and calculates `net = debit − credit`.
 
 ```python
 rows = ledger.trial_balance(end=end)

@@ -45,7 +45,7 @@ print(ledger["deposits"].balance())  # 0
 
 A **closed period** is a date range that blocks new entries. Review the [trial balance](./reports#read-the-trial-balance) and record adjustments before closing.
 
-In EZstorages, closing 1–31 January includes both dates. The engine checks the entry’s accounting date, not the day you submit it. An [identical retry](./api#retry-the-same-event) still succeeds because it creates no new entry.
+In EZstorages, closing 1–31 January includes both dates. The engine checks the entry’s accounting date, not the day you submit it. An [identical retry](./integration#retry-a-payment) still succeeds because it creates no new entry.
 
 ```python
 ledger.close_period(date(2026, 1, 1), date(2026, 1, 31))
