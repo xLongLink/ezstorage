@@ -1,3 +1,7 @@
+---
+sketchTables: true
+---
+
 # Balances and reports
 
 ## Movement and closing balance
@@ -8,11 +12,12 @@ The [transfer and settlement](./postings) took place on 2–3 January 2026. The 
 
 | Cash (EUR) | Opening | 2 Jan transfer | 3 Jan refund | Closing |
 | --- | ---: | ---: | ---: | ---: |
-| Bank | 75 | −10 | −60 | 5 |
-| Reserve | 0 | +10 | 0 | 10 |
-| **Total** | **75** | **0** | **−60** | **15** |
+| Bank | 75.00 | −10.00 | −60.00 | 5.00 |
+| Reserve | 0.00 | +10.00 | — | 10.00 |
+| === | === | === | === | === |
+| **Total** | **75.00** | **0.00** | **−60.00** | **15.00** |
 
-Use the same `ledger` and `bank` as in [Balanced postings](./postings).
+Use the same `ledger` and `bank` as in [Journal entries](./postings). End the report on 3 January to exclude the February reversal.
 
 ```python
 end = date(2026, 1, 3)
@@ -37,10 +42,11 @@ Through 3 January, in cents:
 
 | `account` | `debit` | `credit` | `net` |
 | --- | ---: | ---: | ---: |
-| `bank` | 7500 | 7000 | 500 |
-| `deposits` | 7500 | 7500 | 0 |
-| `fees` | 0 | 1500 | −1500 |
-| `reserve` | 1000 | 0 | 1000 |
-| **Total** | **16000** | **16000** | **0** |
+| `bank` | 7,500 | 7,000 | 500 |
+| `deposits` | 7,500 | 7,500 | 0 |
+| `fees` | 0 | 1,500 | −1,500 |
+| `reserve` | 1,000 | 0 | 1,000 |
+| === | === | === | === |
+| **Total** | **16,000** | **16,000** | **0** |
 
-Bank has a debit balance of EUR 5. Deposits has a zero balance because the settlement cleared the liability. Equal totals cannot reveal a [balanced entry recorded in error](./history).
+Bank has a debit balance of EUR 5. Deposits has a zero balance because the settlement cleared the liability. Equal totals cannot reveal a [balanced entry recorded in error](./postings#reverse-an-entry).

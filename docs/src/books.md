@@ -1,3 +1,7 @@
+---
+sketchTables: true
+---
+
 # Books and accounts
 
 An **accounting entity** is a company, project or other unit that keeps its own records. Its **ledger** groups transactions by account. EZstorages stores one ledger per database.
@@ -26,6 +30,41 @@ bank = ledger["bank"]
 print(bank.balance())  # 0
 ```
 
+## Major and minor units
+
+Choose one **base currency** for the ledger. EZstorages stores integer amounts without a currency code. For euros, the **major unit** is the euro and the **minor unit** is the cent.
+
+Multiply euro amounts by 100 to get cents. For example, a customer pays a deposit and a separate processing fee:
+
+| Payment | Euros | Cents |
+| --- | ---: | ---: |
+| Deposit | 75.00 | 7,500 |
+| Fee | 0.25 | 25 |
+| === | === | === |
+| **Total paid** | **75.25** | **7,525** |
+
+```python
+deposit = 75 * 100
+fee = 25
+print(deposit + fee)  # 7525
+```
+
+The [API](./api#journal-requirements) requires an integer, so it rejects `7525.0`.
+
+### Foreign amounts
+
+Convert receipts to the ledger’s base currency before posting. At EUR 1.085 per USD, USD 100 equals EUR 108.50. Post `10850` cents.
+
+Use `Decimal` to calculate the amount before rounding to whole cents. This example rounds half a cent up.
+
+```python
+from decimal import Decimal, ROUND_HALF_UP
+
+euros = Decimal("100") * Decimal("1.085")
+cents = (euros * 100).to_integral_value(rounding=ROUND_HALF_UP)
+print(int(cents))  # 10850
+```
+
 ## Debits and credits
 
 **Debit** and **credit** are the two sides of an entry. Their effect depends on the account type.
@@ -51,7 +90,7 @@ flowchart LR
 ```python
 from datetime import date
 
-bank.debit(credit="deposits", amount=7_500, date=date(2026, 1, 1), description="Refundable deposit")
+bank.debit(credit="deposits", amount=deposit, date=date(2026, 1, 1), description="Refundable deposit")
 print(bank.balance())               # 7500
 print(ledger["deposits"].balance())  # -7500
 ```

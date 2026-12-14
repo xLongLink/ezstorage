@@ -129,6 +129,6 @@ Use explicit renames instead of accepting generated drop-and-create operations. 
 
 If `entries.key` exists, first save each old key and its `entries.id` in your application. Reuse those UUIDs when retrying historical events. Preserve posting references and reversal links. Remove the key's unique constraint and column in a separate migration before renaming the tables.
 
-If your application previously passed decimal amounts, convert requests and retries to [minor units](./amounts). Do not rescale stored `units`.
+If your application previously passed decimal amounts, convert requests and retries to [minor units](./books#major-and-minor-units). Do not rescale stored `units`.
 
 Compare entry counts, balances and closed periods with the backup. Check a known reversal and any [application references](./extensions). Retry one existing event with its original UUID and details. Its entry count and balances must stay unchanged.

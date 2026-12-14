@@ -1,4 +1,4 @@
-import { ArrowLeftRight, BookOpen, CalendarCheck, CodeXml, Database, FileChartColumn, Layers, Terminal, Wallet } from '@lucide/vue';
+import { ArrowLeftRight, BookOpen, CodeXml, Database, FileChartColumn, Layers, Terminal } from '@lucide/vue';
 
 export const sections = [
     {
@@ -16,10 +16,8 @@ export const sections = [
         description: 'Follow debits and credits from a journal entry to a trial balance.',
         items: [
             { text: 'Books and accounts', link: '/books', icon: BookOpen },
-            { text: 'Exact amounts', link: '/amounts', icon: Wallet },
-            { text: 'Balanced postings', link: '/postings', icon: ArrowLeftRight },
-            { text: 'Balances and reports', link: '/reports', icon: FileChartColumn },
-            { text: 'Closing and corrections', link: '/history', icon: CalendarCheck }
+            { text: 'Journal entries', link: '/postings', icon: ArrowLeftRight },
+            { text: 'Balances and reports', link: '/reports', icon: FileChartColumn }
         ]
     },
     {

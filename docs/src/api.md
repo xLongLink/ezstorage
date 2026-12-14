@@ -16,7 +16,7 @@ For both embedded APIs, start a transaction before calling any method, including
 
 ## Ledger operations
 
-Pass arguments after `*` by keyword. Use `uuid.UUID` for IDs, `datetime.date` for dates and integer [minor units](./amounts) for amounts.
+Pass arguments after `*` by keyword. Use `uuid.UUID` for IDs, `datetime.date` for dates and integer [minor units](./books#major-and-minor-units) for amounts.
 
 | Method | Result |
 | --- | --- |
@@ -37,7 +37,7 @@ Returned records are detached. Editing them does not update the database.
 - Description: 1–4,000 characters. The engine trims codes and descriptions before checking length.
 - Postings: 2–10,000 ordered `(account, amount)` pairs. Each amount must be a nonzero integer with absolute value at most 9,000,000,000,000,000,000.
 
-For the [EUR 75 settlement](./postings), debit Deposits and credit Bank and Fees. The signed amounts must sum to zero.
+For the [EUR 75 settlement](./postings#split-a-credit), debit Deposits and credit Bank and Fees. The signed amounts must sum to zero.
 
 ```python
 ledger.post(
