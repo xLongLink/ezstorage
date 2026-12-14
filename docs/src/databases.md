@@ -4,7 +4,9 @@ Use `create_all()` for a new database. For existing applications, use [migration
 
 ## SQLite
 
-Call `sqlite.configure(engine)` before the first connection. It enables foreign keys and explicit transactions with the default driver settings.
+EZstorages enables foreign keys on the first accounting write if SQLite has not yet started a transaction. The [Quickstart](./start) needs no extra setup.
+
+If your application writes first, call `sqlite.configure(engine)` before the first connection. SQLite cannot enable foreign keys inside a transaction. The examples below configure every connection using the default driver settings.
 
 ### Synchronous SQLite
 

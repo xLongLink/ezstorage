@@ -25,7 +25,6 @@ def _deposit(books: Accounting) -> models.Entry:
 def test_sync_transaction_boundaries(tmp_path: Path) -> None:
     """Persist successful host transactions and discard failed ones."""
     engine = create_engine(f"sqlite:///{tmp_path / 'books.db'}")
-    sqlite.configure(engine)
     try:
         SQLModel.metadata.create_all(engine)
         with Session(engine) as session, session.begin():

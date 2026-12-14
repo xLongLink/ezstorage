@@ -45,12 +45,14 @@ class Accounting:
         self._require_transaction()
         connection = self._session.connection()
         if connection.dialect.name == "sqlite":
+            driver = connection.connection.driver_connection
+            if driver is not None and not driver.in_transaction:
+                connection.exec_driver_sql("PRAGMA foreign_keys=ON")
             if not connection.exec_driver_sql("PRAGMA foreign_keys").scalar():
-                msg = "Enable SQLite foreign_keys before beginning host transactions"
+                msg = "Enable SQLite foreign_keys before the transaction with sqlite.configure(engine)"
                 raise ValueError(msg)
             # Reserve the writer before checking event IDs and closed periods.
             connection.exec_driver_sql("UPDATE accounting_closed_periods SET start = start WHERE 0")
-            driver = connection.connection.driver_connection
             if driver is None or not driver.in_transaction:
                 msg = "SQLite accounting writes require an outer transaction"
                 raise ValueError(msg)

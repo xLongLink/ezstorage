@@ -15,11 +15,10 @@ Record a EUR 12 cash sale in a temporary SQLite database. Pass the amount in cen
 ```python
 from uuid import uuid4
 from datetime import date
-from ezstorages import Accounting, sqlite
+from ezstorages import Accounting
 from sqlmodel import SQLModel, Session, create_engine
 
 engine = create_engine("sqlite://")
-sqlite.configure(engine)
 SQLModel.metadata.create_all(engine)
 
 with Session(engine) as session, session.begin():

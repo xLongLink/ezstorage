@@ -43,11 +43,13 @@ async def test_host_sqlite_outer_rollback(tmp_path: Path) -> None:
     engine = create_async_engine(f"sqlite+aiosqlite:///{tmp_path / 'host.db'}")
     try:
         async with engine.begin() as connection:
-            await connection.exec_driver_sql("PRAGMA foreign_keys=ON")
+            await connection.exec_driver_sql("PRAGMA foreign_keys=OFF")
             await connection.run_sync(SQLModel.metadata.create_all)
         async with AsyncSession(engine) as session, session.begin():
             accounting = Accounting(session)
             await accounting.post(**helpers.sale())
+            connection = await session.connection()
+            assert (await connection.exec_driver_sql("PRAGMA foreign_keys")).scalar_one() == 1
             await session.rollback()
         async with AsyncSession(engine) as session, session.begin():
             assert await session.scalar(select(models.Entry.id)) is None
