@@ -74,11 +74,7 @@ If a transaction reads first and cannot upgrade to a writer because another sess
 
 PostgreSQL locks the settings row to serialize accounting operations, including period closes and retries. For synchronous access, install the driver with `pip install "psycopg[binary]>=3,<4"`.
 
-For new tables, use `models.Base.metadata.create_all(engine)` or, with an async connection, `await connection.run_sync(models.Base.metadata.create_all)`. To upgrade existing tables, use [application migrations](./integration#schema-and-connection-setup).
-
-The earlier multi-ledger schema is incompatible. Keep the original database intact and migrate each set of books to a separate database before using this API.
-
-For existing single-ledger databases, keep `bh_accounts.kind` and `bh_lines.cost_center`. Their historical values remain in the database. The accounting API no longer reads these labels or accepts them as inputs. Balances include all postings in the selected dates, and reversals do not copy legacy labels.
+For a fresh database, run `import ezstorages` and `from sqlmodel import SQLModel` before calling `SQLModel.metadata.create_all(engine)`. For an async connection, use `await connection.run_sync(SQLModel.metadata.create_all)`. See [schema setup](./integration#schema-and-connection-setup) for shared host databases.
 
 ## Errors and retries
 

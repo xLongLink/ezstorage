@@ -1,7 +1,7 @@
 from tests import helpers
 from alembic import command
 from pathlib import Path
-from ezstorages import models
+from sqlmodel import SQLModel
 from sqlalchemy import Table, Column, Integer, MetaData, Connection, select
 from alembic.config import Config
 from alembic.migration import MigrationContext
@@ -17,9 +17,11 @@ async def test_host_migration(backend: AsyncEngine, tmp_path: Path) -> None:
     async with backend.begin() as connection:
         await connection.run_sync(metadata.create_all)
         await connection.execute(business.insert().values(id=record_id))
-    target_metadata = [metadata, models.Base.metadata]
+    target_metadata = [metadata, SQLModel.metadata]
     config = Config(str(tmp_path / "alembic.ini"))
     command.init(config, str(tmp_path / "migrations"))
+    template = tmp_path / "migrations" / "script.py.mako"
+    template.write_text(template.read_text().replace("import sqlalchemy as sa", "import sqlalchemy as sa\nimport sqlmodel"))
     (tmp_path / "migrations" / "env.py").write_text(
         "from alembic import context\n"
         "\n"

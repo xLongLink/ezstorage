@@ -2,6 +2,7 @@ import pytest
 from decimal import Decimal
 from pathlib import Path
 from datetime import date
+from sqlmodel import SQLModel
 from ezstorages import Accounting, models, schemas, database
 from sqlalchemy.orm import Session
 
@@ -26,7 +27,7 @@ def test_sync_transaction_boundaries(tmp_path: Path) -> None:
     """Persist successful host transactions and discard failed ones."""
     engine = database.create_engine(f"sqlite:///{tmp_path / 'books.db'}")
     try:
-        models.Base.metadata.create_all(engine)
+        SQLModel.metadata.create_all(engine)
         with Session(engine) as session, session.begin():
             books = Accounting(session, actor="owner")
             entry = _deposit(books)
@@ -50,7 +51,7 @@ def test_sync_shares_host_transaction() -> None:
     """Leave a caller's session and outer transaction usable after a savepoint rollback."""
     engine = database.create_engine("sqlite:///:memory:")
     try:
-        models.Base.metadata.create_all(engine)
+        SQLModel.metadata.create_all(engine)
         with Session(engine) as session, session.begin():
             books = Accounting(session, actor="owner")
             with session.begin_nested() as savepoint:

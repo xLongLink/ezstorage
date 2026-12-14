@@ -26,13 +26,14 @@ Save this script as `deposit.py` in a directory without `books.db`. Run `python 
 
 ```python
 from datetime import date
-from ezstorages import Accounting, database, models
+from ezstorages import Accounting, database
+from sqlmodel import SQLModel
 from sqlalchemy.orm import Session
 
 
 engine = database.create_engine("sqlite:///./books.db")
 try:
-    models.Base.metadata.create_all(engine)
+    SQLModel.metadata.create_all(engine)
     with Session(engine) as session, session.begin():
         books = Accounting(session, actor="user:42")
         books.initialize(currency="EUR")

@@ -1,4 +1,5 @@
 from uuid import UUID, uuid4
+from sqlmodel import col
 from ezstorages import models, schemas
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -24,7 +25,7 @@ def require_accounts(session: Session, requested: set[UUID]) -> None:
         ValueError: An account is missing from this ledger.
 
     """
-    count = session.scalar(select(func.count(models.Account.id)).where(models.Account.id.in_(requested)))
+    count = session.scalar(select(func.count()).select_from(models.Account).where(col(models.Account.id).in_(requested)))
     if count != len(requested):
         raise ValueError(_ACCOUNT_ERROR)
 
@@ -53,6 +54,6 @@ def chart(session: Session, source_id: UUID) -> tuple[schemas.Account, ...]:
         All accounts in code order.
 
     """
-    query = select(models.Account.id, models.Account.code, models.Account.name).order_by(models.Account.code)
+    query = select(col(models.Account.id), col(models.Account.code), col(models.Account.name)).order_by(col(models.Account.code))
     accounts = session.execute(query)
     return tuple(schemas.Account(source_id=source_id, **row) for row in accounts.mappings())

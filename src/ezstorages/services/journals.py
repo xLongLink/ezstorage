@@ -1,8 +1,9 @@
 from uuid import UUID, uuid4
 from datetime import UTC, date, datetime
+from sqlmodel import col
 from ezstorages import money, models, schemas
 from sqlalchemy import Select, ColumnElement, exists, insert, select
-from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.orm import Session
 from ezstorages.services import periods, accounts
 
 _CENT = money.amount(1)
@@ -35,7 +36,7 @@ def _posting(line: models.Line) -> schemas.Posting:
 
 
 def _entry_query() -> Select[tuple[models.Entry]]:
-    return select(models.Entry).options(joinedload(models.Entry.lines)).execution_options(populate_existing=True)
+    return select(models.Entry).execution_options(populate_existing=True)
 
 
 def _entry(entry: models.Entry, source_id: UUID) -> schemas.Entry:
@@ -64,7 +65,7 @@ def read(session: Session, source_id: UUID, dates: list[ColumnElement[bool]]) ->
         Entries in chronological order with their ledger provenance.
 
     """
-    query = _entry_query().where(*dates).order_by(models.Entry.date, models.Entry.recorded_at, models.Entry.id)
+    query = _entry_query().where(*dates).order_by(col(models.Entry.date), col(models.Entry.recorded_at), col(models.Entry.id))
     return tuple(_entry(record, source_id) for record in session.scalars(query).unique())
 
 
@@ -119,7 +120,7 @@ def reversal(  # ruff: ignore[too-many-arguments]
         ValueError: The original is missing or dated after the reversal.
 
     """
-    original = _find_entry(session, models.Entry.id == entry_id, source_id)
+    original = _find_entry(session, col(models.Entry.id) == entry_id, source_id)
     if original is None:
         msg = "Journal entry not found"
         raise ValueError(msg)
@@ -168,12 +169,12 @@ def post(  # ruff: ignore[too-many-arguments]
         ValueError: The entry is already reversed or the source currency is invalid.
 
     """
-    existing = _find_entry(session, models.Entry.key == journal.key, settings.source_id)
+    existing = _find_entry(session, col(models.Entry.key) == journal.key, settings.source_id)
     if existing is not None:
         _verify_retry(actor, existing, journal, reversal_of)
         return existing
     periods.require_open(session, journal.date)
-    if reversal_of is not None and session.scalar(select(exists().where(models.Entry.reversal_of == reversal_of))):
+    if reversal_of is not None and session.scalar(select(exists().where(col(models.Entry.reversal_of) == reversal_of))):
         msg = "Entry already reversed"
         raise ValueError(msg)
     postings = []

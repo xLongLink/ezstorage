@@ -3,8 +3,9 @@ import docker
 import pytest
 import secrets
 from uuid import uuid4
+from sqlmodel import SQLModel
 from contextlib import closing, asynccontextmanager
-from ezstorages import models, database
+from ezstorages import database
 from docker.errors import DockerException
 from collections.abc import Iterator, AsyncIterator, AsyncGenerator
 from docker.constants import DEFAULT_DOCKER_API_VERSION
@@ -100,5 +101,5 @@ async def engine(backend: AsyncEngine) -> AsyncEngine:
 
     """
     async with backend.begin() as connection:
-        await connection.run_sync(models.Base.metadata.create_all)
+        await connection.run_sync(SQLModel.metadata.create_all)
     return backend

@@ -2,6 +2,7 @@ from uuid import UUID
 from decimal import Decimal
 from datetime import date
 from pydantic import TypeAdapter
+from sqlmodel import col
 from contextlib import contextmanager
 from ezstorages import money, models, schemas, database
 from sqlalchemy import ColumnElement, select
@@ -18,13 +19,13 @@ def _dates(start: date | None, end: date) -> list[ColumnElement[bool]]:
     end = _DATE.validate_python(end)
     conditions = []
     if end != date.max:
-        conditions.append(models.Entry.date <= end)
+        conditions.append(col(models.Entry.date) <= end)
     if start is not None:
         start = _DATE.validate_python(start)
         if start > end:
             msg = "Report start must not exceed end"
             raise ValueError(msg)
-        conditions.append(models.Entry.date >= start)
+        conditions.append(col(models.Entry.date) >= start)
     return conditions
 
 

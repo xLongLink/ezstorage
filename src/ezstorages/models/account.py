@@ -1,13 +1,12 @@
 from uuid import UUID
-from sqlalchemy.orm import Mapped, mapped_column
-from ezstorages.models.base import Base
+from sqlmodel import Field, SQLModel
 
 
-class Account(Base):
+class Account(SQLModel, table=True):
     """Define an account in the database's chart."""
 
-    __tablename__ = "bh_accounts"
-    id: Mapped[UUID] = mapped_column(primary_key=True)
-    code: Mapped[str] = mapped_column(unique=True)
-    name: Mapped[str | None]
-    _legacy_kind: Mapped[str] = mapped_column("kind", server_default="unclassified", deferred=True)
+    __tablename__ = "accounts"
+
+    id: UUID = Field(primary_key=True)
+    code: str = Field(unique=True)
+    name: str | None = None

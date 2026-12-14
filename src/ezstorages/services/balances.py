@@ -1,5 +1,6 @@
 from uuid import UUID
 from decimal import Decimal
+from sqlmodel import col
 from ezstorages import money, models, schemas
 from sqlalchemy import Select, ColumnElement, select
 from sqlalchemy.orm import Session
@@ -7,7 +8,7 @@ from ezstorages.services import accounts
 
 
 def _movements(dates: list[ColumnElement[bool]]) -> Select[tuple[UUID, int]]:
-    query = select(models.Line.account_id, models.Line.units).execution_options(yield_per=1000)
+    query = select(col(models.Line.account_id), col(models.Line.units)).execution_options(yield_per=1000)
     if dates:
         query = query.join(models.Entry).where(*dates)
     return query
@@ -21,7 +22,7 @@ def balance(session: Session, account_id: UUID, dates: list[ColumnElement[bool]]
 
     """
     accounts.require_accounts(session, {account_id})
-    query = _movements(dates).where(models.Line.account_id == account_id).with_only_columns(models.Line.units)
+    query = _movements(dates).where(col(models.Line.account_id) == account_id).with_only_columns(col(models.Line.units))
     return money.amount(sum(session.scalars(query)))
 
 

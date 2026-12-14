@@ -1,34 +1,36 @@
 from uuid import UUID
+from sqlmodel import Field, SQLModel
 from ezstorages import money
-from sqlalchemy import BigInteger, ForeignKey, CheckConstraint
-from sqlalchemy.orm import Mapped, mapped_column
-from ezstorages.models.base import Base
+from sqlalchemy import BigInteger, CheckConstraint
 
 
-class Line(Base):
+def _amount(column: str) -> CheckConstraint:
+    return CheckConstraint(
+        f"{column} != 0 AND {column} = CAST({column} AS BIGINT) AND {column} BETWEEN -{money.MAX_UNITS} AND {money.MAX_UNITS}",
+    )
+
+
+class Line(SQLModel, table=True):
     """Store ordered postings in exact signed minor units."""
 
-    __tablename__ = "bh_lines"
+    __tablename__ = "lines"
     __table_args__ = (
-        CheckConstraint(f"units != 0 AND units BETWEEN -{money.MAX_UNITS} AND {money.MAX_UNITS}", name="units"),
+        _amount("units"),
+        _amount("foreign_units"),
+        CheckConstraint("position >= 0"),
+        CheckConstraint("(currency IS NULL) = (foreign_units IS NULL)"),
+        CheckConstraint("(units > 0) = (foreign_units > 0)"),
         CheckConstraint(
-            "(currency IS NULL AND foreign_units IS NULL) OR "
-            "(currency IS NOT NULL AND foreign_units IS NOT NULL "
-            "AND length(currency) = 3 "
+            "length(currency) = 3 "
             "AND substr(currency, 1, 1) BETWEEN 'A' AND 'Z' "
             "AND substr(currency, 2, 1) BETWEEN 'A' AND 'Z' "
-            "AND substr(currency, 3, 1) BETWEEN 'A' AND 'Z' "
-            "AND foreign_units = CAST(foreign_units AS BIGINT) "
-            f"AND foreign_units BETWEEN -{money.MAX_UNITS} AND {money.MAX_UNITS} "
-            "AND ((units > 0 AND foreign_units > 0) OR (units < 0 AND foreign_units < 0)))",
-            name="foreign_amount",
+            "AND substr(currency, 3, 1) BETWEEN 'A' AND 'Z'",
         ),
-        CheckConstraint("position >= 0", name="position"),
     )
-    entry_id: Mapped[UUID] = mapped_column(ForeignKey("bh_entries.id"), primary_key=True)
-    position: Mapped[int] = mapped_column(primary_key=True)
-    account_id: Mapped[UUID] = mapped_column(ForeignKey("bh_accounts.id"), index=True)
-    units: Mapped[int] = mapped_column(BigInteger)
-    _legacy_cost_center: Mapped[str | None] = mapped_column("cost_center", deferred=True)
-    currency: Mapped[str | None]
-    foreign_units: Mapped[int | None] = mapped_column(BigInteger)
+
+    entry_id: UUID = Field(foreign_key="entries.id", primary_key=True)
+    position: int = Field(primary_key=True)
+    account_id: UUID = Field(foreign_key="accounts.id", index=True)
+    units: int = Field(sa_type=BigInteger)
+    currency: str | None = None
+    foreign_units: int | None = Field(default=None, sa_type=BigInteger)

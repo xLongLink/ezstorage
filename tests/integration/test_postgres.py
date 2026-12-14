@@ -240,7 +240,7 @@ async def test_failed_line_insert_preserves_outer_transaction(engine: AsyncEngin
     """Remove partially inserted journals before recovery."""
     accounts = await seeded(engine)
     async with engine.begin() as connection:
-        await connection.execute(text("ALTER TABLE bh_lines ADD CONSTRAINT reject_test_units CHECK (units != 13)"))
+        await connection.execute(text("ALTER TABLE lines ADD CONSTRAINT reject_test_units CHECK (units != 13)"))
     async with AsyncSession(engine) as session, session.begin():
         accounting = Accounting(session, actor="postgres:accountant")
         entry = await accounting.post(helpers.sale(accounts, "valid"))

@@ -4,6 +4,7 @@ from uuid import uuid4
 from tests import helpers
 from decimal import Decimal, localcontext
 from datetime import date
+from sqlmodel import SQLModel
 from ezstorages import models, schemas, database
 from sqlalchemy import Insert, func, event, select
 from sqlalchemy.exc import IntegrityError
@@ -232,7 +233,7 @@ async def test_database_isolation(session: AsyncSession) -> None:
     engine = database.create_async_engine("sqlite+aiosqlite:///:memory:")
     try:
         async with engine.begin() as connection:
-            await connection.run_sync(models.Base.metadata.create_all)
+            await connection.run_sync(SQLModel.metadata.create_all)
         async with AsyncSession(engine) as second, second.begin():
             other, foreign = await helpers.setup(second)
             foreign_entry = await other.post(helpers.sale(foreign, amount="50"))

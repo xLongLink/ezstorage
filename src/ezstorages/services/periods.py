@@ -1,4 +1,5 @@
 from datetime import UTC, date, datetime
+from sqlmodel import col
 from ezstorages import models, schemas
 from sqlalchemy import Select, select
 from sqlalchemy.orm import Session
@@ -6,7 +7,7 @@ from sqlalchemy.orm import Session
 
 def _overlapping(start: date, end: date) -> Select[tuple[models.ClosedPeriod]]:
     period = models.ClosedPeriod
-    return select(period).where(period.start <= end, period.end >= start)
+    return select(period).where(col(period.start) <= end, col(period.end) >= start)
 
 
 def require_open(session: Session, day: date) -> None:
@@ -49,5 +50,5 @@ def closed(session: Session) -> tuple[schemas.ClosedPeriod, ...]:
 
     """
     period = models.ClosedPeriod
-    records = session.scalars(select(period).order_by(period.start))
+    records = session.scalars(select(period).order_by(col(period.start)))
     return tuple(schemas.ClosedPeriod.model_validate(record) for record in records)
