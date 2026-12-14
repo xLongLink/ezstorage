@@ -5,12 +5,11 @@ from pydantic import TypeAdapter
 from sqlmodel import col
 from contextlib import contextmanager
 from ezstorages import money, models, schemas, database
-from sqlalchemy import ColumnElement, select
-from sqlalchemy.orm import Session, SessionTransaction
+from sqlalchemy import ColumnElement
+from sqlalchemy.orm import Session
 from collections.abc import Generator
 from ezstorages.services import periods, balances, journals
 
-_CURRENCY = TypeAdapter(schemas.Currency)
 _ACTOR = TypeAdapter(schemas.Actor)
 _ACCOUNT = TypeAdapter(schemas.AccountCode)
 _DATE = TypeAdapter(date)
@@ -43,32 +42,14 @@ class Accounting:
             msg = "Begin a host transaction before using accounting"
             raise ValueError(msg)
 
-    def _savepoint(self) -> SessionTransaction:
+    @contextmanager
+    def _operation(self) -> Generator[None]:
         self._require_transaction()
         database.prepare_write(self._session)
-        return self._session.begin_nested()
-
-    @contextmanager
-    def _operation(self) -> Generator[models.Settings]:
-        with self._savepoint():
-            yield self._lock_settings()
-
-    def _lock_settings(self) -> models.Settings:
-        self._require_transaction()
-        settings = self._session.scalar(
-            select(models.Settings).with_for_update().execution_options(populate_existing=True),
-        )
-        if settings is None:
-            msg = "Books not initialized; call initialize() once on a new database"
-            raise ValueError(msg)
-        return settings
-
-    def initialize(self, *, currency: str | None = None) -> None:
-        """Set up the database's only set of books once."""
-        with self._savepoint():
-            if currency is not None:
-                currency = _CURRENCY.validate_python(currency)
-            self._session.add(models.Settings(currency=currency))
+        with self._session.begin_nested():
+            if self._session.get_bind().dialect.name == "postgresql":
+                self._session.connection().exec_driver_sql("LOCK TABLE closed_periods IN SHARE ROW EXCLUSIVE MODE")
+            yield
 
     def close_period(self, start: date, end: date) -> schemas.ClosedPeriod:
         """Lock an inclusive fiscal period against further postings.
@@ -93,7 +74,7 @@ class Accounting:
             Closed periods ordered by start date.
 
         """
-        self._lock_settings()
+        self._require_transaction()
         return periods.closed(self._session)
 
     def transfer(  # ruff: ignore[too-many-arguments]
@@ -122,9 +103,9 @@ class Accounting:
             A linked entry with opposite base and source amounts.
 
         """
-        with self._operation() as settings:
-            journal = journals.reversal(self._session, settings.source_id, entry_id, date=date, key=key, description=description)
-            return journals.post(self._session, settings, self._actor, journal, journals.amounts(journal), reversal_of=entry_id)
+        with self._operation():
+            journal = journals.reversal(self._session, entry_id, date=date, key=key, description=description)
+            return journals.post(self._session, self._actor, journal, journals.amounts(journal), reversal_of=entry_id)
 
     def post(self, journal: schemas.Journal) -> schemas.Entry:
         """Append a balanced journal to this ledger.
@@ -134,8 +115,8 @@ class Accounting:
 
         """
         amounts = journals.amounts(journal)
-        with self._operation() as settings:
-            return journals.post(self._session, settings, self._actor, journal, amounts)
+        with self._operation():
+            return journals.post(self._session, self._actor, journal, amounts)
 
     def balance(self, account: str, *, start: date | None = None, end: date = date.max) -> Decimal:
         """Calculate movement for a code, returning zero when no lines match.
@@ -146,7 +127,7 @@ class Accounting:
         """
         dates = _dates(start, end)
         code = _ACCOUNT.validate_python(account)
-        self._lock_settings()
+        self._require_transaction()
         return balances.balance(self._session, code, dates)
 
     def journal(self, *, start: date | None = None, end: date = date.max) -> tuple[schemas.Entry, ...]:
@@ -157,8 +138,8 @@ class Accounting:
 
         """
         dates = _dates(start, end)
-        settings = self._lock_settings()
-        return journals.read(self._session, settings.source_id, dates)
+        self._require_transaction()
+        return journals.read(self._session, dates)
 
     def trial_balance(self, *, start: date | None = None, end: date = date.max) -> tuple[schemas.Balance, ...]:
         """Aggregate movements in exact minor units.
@@ -168,5 +149,5 @@ class Accounting:
 
         """
         dates = _dates(start, end)
-        settings = self._lock_settings()
-        return balances.trial_balance(self._session, settings.source_id, dates)
+        self._require_transaction()
+        return balances.trial_balance(self._session, dates)

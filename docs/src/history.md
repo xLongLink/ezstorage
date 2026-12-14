@@ -11,7 +11,7 @@ flowchart LR
 
 **Idempotency** means repeating an identical request returns the original entry. Keys are unique across the database. Retry with the same key, actor, date, description and ordered postings. Different content or a different actor raises `ValueError`.
 
-This protection applies to journal entries, not to initialization or the host’s own business records.
+This protection applies to journal entries. The host handles retries for its own business records.
 
 ## Lock reviewed dates
 

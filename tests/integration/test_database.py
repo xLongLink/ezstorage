@@ -14,19 +14,16 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engin
 async def test_accounting_only_rollback(engine: AsyncEngine) -> None:
     """Never let a released accounting savepoint commit the host transaction."""
     async with AsyncSession(engine) as session, session.begin():
-        accounting = await helpers.setup(session)
+        accounting = Accounting(session, actor="test:accountant")
         await accounting.post(helpers.sale())
         await session.rollback()
     async with AsyncSession(engine) as session, session.begin():
-        assert await session.scalar(select(models.Settings.singleton)) is None
         assert await session.scalar(select(models.Entry.id)) is None
 
 
 @pytest.mark.parametrize("backend", ["sqlite"], indirect=True)
 async def test_sqlite_reader_does_not_reserve_writer(engine: AsyncEngine) -> None:
     """Allow a writer beside a reader without exposing uncommitted entries."""
-    async with AsyncSession(engine) as session, session.begin():
-        await helpers.setup(session)
     async with AsyncSession(engine) as reader, reader.begin():
         books = Accounting(reader, actor="reader")
         assert not await books.journal()
@@ -48,21 +45,19 @@ async def test_unconfigured_sqlite_outer_rollback(tmp_path: Path) -> None:
         async with engine.begin() as connection:
             await connection.run_sync(SQLModel.metadata.create_all)
         async with AsyncSession(engine) as session, session.begin():
-            accounting = await helpers.setup(session)
+            accounting = Accounting(session, actor="test:accountant")
             await accounting.post(helpers.sale())
             await session.rollback()
         async with AsyncSession(engine) as session, session.begin():
-            assert await session.scalar(select(models.Settings.singleton)) is None
             assert await session.scalar(select(models.Entry.id)) is None
-            settings = models.Settings()
             connection = await session.connection()
             await connection.exec_driver_sql("PRAGMA foreign_keys=OFF")
-            session.add(settings)
-            await session.flush()
+            await connection.exec_driver_sql("CREATE TEMP TABLE host_work (id INTEGER)")
+            await connection.exec_driver_sql("INSERT INTO host_work VALUES (1)")
             accounting = Accounting(session, actor="test:accountant")
             with pytest.raises(ValueError, match="foreign_keys"):
-                await accounting.initialize()
-            assert await session.scalar(select(models.Settings.singleton)) == settings.singleton
+                await accounting.post(helpers.sale())
+            assert (await connection.exec_driver_sql("SELECT id FROM host_work")).scalar_one() == 1
     finally:
         await engine.dispose()
 
@@ -70,7 +65,7 @@ async def test_unconfigured_sqlite_outer_rollback(tmp_path: Path) -> None:
 async def test_utc_round_trip_and_line_constraints(engine: AsyncEngine) -> None:
     """Restore UTC after reconnect and reject invalid direct line writes."""
     async with AsyncSession(engine) as session, session.begin():
-        accounting = await helpers.setup(session)
+        accounting = Accounting(session, actor="test:accountant")
         original = await accounting.post(helpers.sale())
     async with AsyncSession(engine) as session, session.begin():
         accounting = Accounting(session, actor="test:accountant")
@@ -102,7 +97,7 @@ async def test_utc_round_trip_and_line_constraints(engine: AsyncEngine) -> None:
 async def test_foreign_line_constraints(engine: AsyncEngine) -> None:
     """Reject incomplete or inconsistent source amounts even outside the posting API."""
     async with AsyncSession(engine) as session, session.begin():
-        accounting = await helpers.setup(session)
+        accounting = Accounting(session, actor="test:accountant")
         original = await accounting.post(helpers.sale())
         line = models.Line.__table__.insert().values(entry_id=original.id, position=2, account="Cash")
         for units, currency, foreign in (

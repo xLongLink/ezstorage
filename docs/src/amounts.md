@@ -43,4 +43,4 @@ print(posting.foreign_amount, posting.currency, posting.amount)
 
 This prints `100.00 USD 108.50`. The host calculates the base amount before posting.
 
-The source currency must differ from the configured base currency. Both amounts must be nonzero, use two decimals and have the same sign.
+The host chooses one base currency for the database and checks that the source currency differs from it. EZstorages checks that both amounts are nonzero, represent whole minor units and have the same sign.

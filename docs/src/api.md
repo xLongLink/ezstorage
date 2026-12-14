@@ -2,11 +2,11 @@
 
 ## Synchronous script
 
-For a new database, follow [Record a first entry](./books#record-a-first-entry). The script creates the tables, initializes the ledger and records a deposit.
+For a new database, follow [Record a first entry](./books#record-a-first-entry). The script creates the tables and records a deposit.
 
 ## Reopen a ledger
 
-Run this read-only script beside `books.db` after the first deposit. Bind `ezstorages.Accounting` to a SQLAlchemy `Session` and look up accounts by code. Calling `initialize()` again raises `IntegrityError`.
+Run this read-only script beside `books.db` after the first deposit. Bind `ezstorages.Accounting` to a SQLAlchemy `Session` and look up balances by account code.
 
 ```python
 from ezstorages import Accounting, database
@@ -34,7 +34,6 @@ Use `Accounting` inside the caller’s transaction. Both APIs accept [exact amou
 
 | Method | Purpose |
 | --- | --- |
-| `initialize(currency="EUR")` | Set up the ledger once. Foreign postings require a base currency. |
 | `transfer(...)` | Transfer a positive amount between two distinct [account codes](./books#choose-account-codes). |
 | `post(journal)` | Record a `schemas.Journal` with 2–10,000 postings. |
 | `balance(account, start=..., end=...)` | Return debits minus credits for one code, or zero if no postings match. |
@@ -69,7 +68,7 @@ SQLite allows one writer at a time. The engine helpers enable [foreign key check
 
 If a transaction reads first and cannot upgrade to a writer because another session is writing, SQLite can return `SQLITE_BUSY`. Roll back the host transaction, then retry the whole operation with the same retry key.
 
-PostgreSQL locks the settings row to serialize accounting operations, including period closes and retries. For synchronous access, install the driver with `pip install "psycopg[binary]>=3,<4"`.
+Use PostgreSQL’s default `READ COMMITTED` isolation for writes. Writers lock `closed_periods` until the host transaction ends. This serializes postings, reversals and period closes while allowing reports to read committed entries. For synchronous access, install the driver with `pip install "psycopg[binary]>=3,<4"`.
 
 For a fresh database, run `import ezstorages` and `from sqlmodel import SQLModel` before calling `SQLModel.metadata.create_all(engine)`. For an async connection, use `await connection.run_sync(SQLModel.metadata.create_all)`. See [schema setup](./integration#schema-and-connection-setup) for shared host databases.
 

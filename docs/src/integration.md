@@ -30,7 +30,6 @@ async def main() -> None:
 
         async with AsyncSession(engine) as session, session.begin():
             accounting = Accounting(session, actor="user:42")
-            await accounting.initialize(currency="EUR")
             await accounting.transfer(
                 debit="bank",
                 credit="deposits",
@@ -48,7 +47,7 @@ async def main() -> None:
 asyncio.run(main())
 ```
 
-After commit, the script prints `Bank balance: 75.00 EUR`. Create the schema and initialize the ledger once. Concurrent tasks can share the engine but need separate sessions.
+After commit, the script prints `Bank balance: 75.00 EUR`. Create the schema once. Concurrent tasks can share the engine but need separate sessions.
 
 ## Record business data atomically
 
@@ -73,10 +72,6 @@ async def main() -> None:
     try:
         async with engine.begin() as connection:
             await connection.run_sync(SQLModel.metadata.create_all)
-
-        async with AsyncSession(engine) as session, session.begin():
-            books = Accounting(session, actor="service:payments")
-            await books.initialize(currency="EUR")
 
         async def record(event_id: str, *, fail: bool = False) -> None:
             async with AsyncSession(engine) as session, session.begin():
@@ -122,9 +117,9 @@ Neither the failed event nor its journal survives. The accepted event and its jo
 
 ## Schema and connection setup
 
-Importing `ezstorages` registers `entries`, `lines`, `closed_periods` and `ledger_settings` in the same `SQLModel.metadata` as the SDK. Import all host models before creating tables. The host controls schema creation. Use a fresh database for this schema: `create_all()` does not change existing columns or transfer entries.
+Importing `ezstorages` registers `entries`, `lines` and `closed_periods` in the same `SQLModel.metadata` as the SDK. Import all host models before creating tables. The host controls schema creation. Use a fresh database for this schema: `create_all()` does not change existing columns or transfer entries.
 
 For SQLite, enable `PRAGMA foreign_keys=ON` on every connection before writes begin. The [library engine helper](./api#database-setup) configures this. A host engine must configure it too: SQLite cannot enable foreign keys after a write transaction starts, and accounting rejects writes in that state.
 
-A line must have either no source fields or both a three-letter uppercase currency and a nonzero integer `foreign_units` within the [posting limit](./amounts). Source and base amounts must have the same sign. The engine checks that the currency differs from the ledger currency.
+A line must have either no source fields or both a three-letter uppercase currency and a nonzero integer `foreign_units` within the [posting limit](./amounts). Source and base amounts must have the same sign. The host checks that the source currency differs from the base currency.
 

@@ -6,7 +6,6 @@ from datetime import date
 from sqlmodel import SQLModel
 from ezstorages import models, schemas, database
 from sqlalchemy import Insert, func, event, select
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.util import await_only
 from ezstorages.asyncio import Accounting
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
@@ -14,27 +13,8 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 END = date(2026, 12, 31)
 
 
-async def test_uninitialized_database_preserves_the_host_transaction(session: AsyncSession) -> None:
-    """Reject reads and writes until initialization succeeds."""
-    missing = Accounting(session, actor="test:accountant")
-    for report in (missing.journal, missing.trial_balance):
-        with pytest.raises(ValueError, match="not initialized"):
-            await report(end=END)
-        assert session.in_transaction()
-    with pytest.raises(ValueError, match="not initialized"):
-        await missing.balance("Cash")
-    assert session.in_transaction()
-    with pytest.raises(ValueError, match="not initialized"):
-        await missing.post(helpers.sale())
-    assert session.in_transaction()
-    await missing.initialize()
-    assert await missing.balance("Cash") == 0
-    assert await missing.journal(end=END) == ()
-
-
 async def test_maximum_length_actor_survives_posting_and_retry(session: AsyncSession) -> None:
     """Preserve the full accepted actor identity through persistence and idempotency."""
-    accounting = await helpers.setup(session)
     actor = "a" * 255
     accounting = Accounting(session, actor=actor)
     request = helpers.sale()
@@ -44,27 +24,10 @@ async def test_maximum_length_actor_survives_posting_and_retry(session: AsyncSes
     assert await accounting.post(request) == entry
 
 
-async def test_singleton_settings_preserve_existing_work(session: AsyncSession) -> None:
-    """Reject reinitialization and attempts to bypass the singleton key."""
-    accounting = await helpers.setup(session)
-    original = await accounting.post(helpers.sale())
-    with pytest.raises(IntegrityError):
-        await Accounting(session, actor="another").initialize(currency="EUR")
-    with pytest.raises(IntegrityError):
-        async with session.begin_nested():
-            session.add(models.Settings(singleton=2, currency="EUR"))
-    assert session.in_transaction()
-    assert await accounting.journal(end=END) == (original,)
-    recovered = await accounting.post(helpers.sale(key="recovered"))
-    assert {entry.id for entry in await accounting.journal(end=END)} == {original.id, recovered.id}
-    cash = next(row for row in await accounting.trial_balance(end=END) if row.account == "Cash")
-    assert cash.net == Decimal("20.02")
-
-
 async def test_accounting_with_autoflush_disabled(engine: AsyncEngine) -> None:
     """Persist complete journals without relying on session autoflush."""
     async with AsyncSession(engine, autoflush=False) as session, session.begin():
-        accounting = await helpers.setup(session)
+        accounting = Accounting(session, actor="test:accountant")
         request = helpers.sale()
         entry = await accounting.post(request)
         assert await accounting.journal(end=END) == (entry,)
@@ -82,7 +45,7 @@ async def test_reads_and_writes_require_a_host_transaction(engine: AsyncEngine) 
     """Reject calls before autobegin and preserve the previously committed journal."""
     async with AsyncSession(engine) as session:
         async with session.begin():
-            accounting = await helpers.setup(session)
+            accounting = Accounting(session, actor="test:accountant")
             original = await accounting.post(helpers.sale())
         for report in (accounting.journal, accounting.trial_balance):
             with pytest.raises(ValueError, match="Begin a host transaction"):
@@ -97,7 +60,7 @@ async def test_reads_and_writes_require_a_host_transaction(engine: AsyncEngine) 
 
 async def test_cancelled_post_rolls_back_its_inserted_header(session: AsyncSession) -> None:
     """Cancel between header and lines without losing earlier writes or the retry key."""
-    accounting = await helpers.setup(session)
+    accounting = Accounting(session, actor="test:accountant")
     original = await accounting.post(helpers.sale())
     inserted = asyncio.Event()
     blocked = asyncio.Event()
@@ -127,7 +90,7 @@ async def test_cancelled_post_rolls_back_its_inserted_header(session: AsyncSessi
 
 async def test_journal_balances_dates_and_corrections(session: AsyncSession) -> None:
     """Read complete journals, filter inclusive dates, and post a correcting journal."""
-    accounting = await helpers.setup(session)
+    accounting = Accounting(session, actor="test:accountant")
     request = helpers.sale(amount="100.000")
     original = await accounting.post(request)
     assert original == (await accounting.journal(end=END))[0]
@@ -156,7 +119,7 @@ async def test_journal_balances_dates_and_corrections(session: AsyncSession) -> 
 
 async def test_rejections_and_retries_preserve_the_transaction(session: AsyncSession) -> None:
     """Retain exact retries and earlier writes after validation or idempotency failures."""
-    accounting = await helpers.setup(session)
+    accounting = Accounting(session, actor="test:accountant")
     request = helpers.sale(amount="12.3400")
     original = await accounting.post(request)
     assert str(original.postings[0].amount) == "12.34"
@@ -193,7 +156,7 @@ async def test_rejections_and_retries_preserve_the_transaction(session: AsyncSes
 
 async def test_repeated_accounts_keep_journal_order_and_gross_movements(session: AsyncSession) -> None:
     """Keep individual posting order while aggregating both signs for the same account."""
-    accounting = await helpers.setup(session)
+    accounting = Accounting(session, actor="test:accountant")
     bank = "Bank"
     request = schemas.Journal(
         key="split",
@@ -220,7 +183,7 @@ async def test_repeated_accounts_keep_journal_order_and_gross_movements(session:
 
 async def test_database_isolation(session: AsyncSession) -> None:
     """Reuse codes and keys independently without mixing accounts, locks or reports."""
-    accounting = await helpers.setup(session)
+    accounting = Accounting(session, actor="test:accountant")
     original = await accounting.post(helpers.sale())
     before = await accounting.trial_balance(end=END)
     engine = database.create_async_engine("sqlite+aiosqlite:///:memory:")
@@ -228,7 +191,7 @@ async def test_database_isolation(session: AsyncSession) -> None:
         async with engine.begin() as connection:
             await connection.run_sync(SQLModel.metadata.create_all)
         async with AsyncSession(engine) as second, second.begin():
-            other = await helpers.setup(second)
+            other = Accounting(second, actor="test:accountant")
             foreign_entry = await other.post(helpers.sale(amount="50"))
             foreign_trial = await other.trial_balance()
             await other.close_period(original.date, original.date)
@@ -238,7 +201,6 @@ async def test_database_isolation(session: AsyncSession) -> None:
                 await other.reverse(original.id, date=original.date, key="undo", description="Wrong database")
             assert foreign_trial[0].net == Decimal("50.00")
             assert await other.journal() == (foreign_entry,)
-            assert foreign_trial[0].source_id != before[0].source_id
     finally:
         await engine.dispose()
     request = helpers.sale(key="next")
@@ -251,7 +213,7 @@ async def test_database_isolation(session: AsyncSession) -> None:
 
 async def test_balances_across_batches(session: AsyncSession) -> None:
     """Count every movement even when a single account spans multiple batches."""
-    accounting = await helpers.setup(session)
+    accounting = Accounting(session, actor="test:accountant")
     sale = helpers.sale(amount="0.01")
     await accounting.post(sale.model_copy(update={"postings": sale.postings * 1250}))
     cash, sales = await accounting.trial_balance()
@@ -261,7 +223,7 @@ async def test_balances_across_batches(session: AsyncSession) -> None:
 
 async def test_large_aggregate_reports_and_corrections_ignore_decimal_context(session: AsyncSession) -> None:
     """Keep totals exact beyond posting bounds under low ambient Decimal precision."""
-    accounting = await helpers.setup(session)
+    accounting = Accounting(session, actor="test:accountant")
     request = helpers.sale(amount="90000000000000000.00")
     with localcontext() as context:
         context.prec = 2

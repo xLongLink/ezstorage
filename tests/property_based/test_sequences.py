@@ -3,6 +3,7 @@ from tests import helpers
 from decimal import Decimal, localcontext
 from datetime import date
 from ezstorages import money
+from ezstorages.asyncio import Accounting
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 
@@ -11,7 +12,7 @@ async def test_posting_sequences_preserve_identities_and_corrections(engine: Asy
     """Preserve accounting identities and retries across sales and corrections."""
     async with AsyncSession(engine) as session:
         await session.begin()
-        accounting = await helpers.setup(session)
+        accounting = Accounting(session, actor="test:accountant")
         expected = Decimal(0)
         originals = []
         for value in values:

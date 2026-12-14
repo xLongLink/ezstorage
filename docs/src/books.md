@@ -43,7 +43,6 @@ try:
     SQLModel.metadata.create_all(engine)
     with Session(engine) as session, session.begin():
         books = Accounting(session, actor="user:42")
-        books.initialize(currency="EUR")
         books.transfer(
             debit="bank",
             credit="deposits",
@@ -58,7 +57,7 @@ finally:
     engine.dispose()
 ```
 
-`session.begin()` starts a **transaction**. A successful exit saves the settings and deposit together. An exception that leaves the block discards those changes. The `actor` identifies who recorded the deposit.
+`session.begin()` starts a **transaction**. A successful exit saves both sides of the deposit together. An exception that leaves the block discards both postings. The `actor` identifies who recorded the deposit.
 
 ## Follow the examples
 

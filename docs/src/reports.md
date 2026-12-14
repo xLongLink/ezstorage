@@ -50,4 +50,4 @@ The first line prints `-70.00 5.00`. The Bank row shows `bank 75.00 70.00 5.00` 
 
 ## Preserve provenance
 
-Trial balance rows and journal entries retain a `source_id`. Check this value before combining results outside the database. It identifies the source; it neither selects a database nor grants access.
+When exporting entries or trial balances, include the host’s identifier for the books and their base currency. Two projects can both use the code `bank` while keeping separate balances in different currencies.

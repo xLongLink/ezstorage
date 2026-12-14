@@ -3,12 +3,11 @@ from decimal import Decimal
 from pathlib import Path
 from datetime import date
 from sqlmodel import SQLModel
-from ezstorages import Accounting, models, schemas, database
+from ezstorages import Accounting, schemas, database
 from sqlalchemy.orm import Session
 
 
 def _deposit(books: Accounting) -> schemas.Entry:
-    books.initialize(currency="CHF")
     bank = "bank"
     capital = "capital"
     entry = books.transfer(
@@ -59,7 +58,7 @@ def test_sync_shares_host_transaction() -> None:
                 assert books.journal() == (entry,)
                 savepoint.rollback()
             assert session.in_transaction()
-            assert session.get(models.Settings, 1) is None
+            assert books.journal() == ()
             _deposit(books)
         with Session(engine) as session, session.begin():
             books = Accounting(session, actor="owner")

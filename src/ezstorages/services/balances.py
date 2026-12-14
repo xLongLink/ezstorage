@@ -1,4 +1,3 @@
-from uuid import UUID
 from decimal import Decimal
 from sqlmodel import col
 from ezstorages import money, models, schemas
@@ -24,7 +23,7 @@ def balance(session: Session, account: str, dates: list[ColumnElement[bool]]) ->
     return money.amount(sum(session.scalars(query)))
 
 
-def trial_balance(session: Session, source_id: UUID, dates: list[ColumnElement[bool]]) -> tuple[schemas.Balance, ...]:
+def trial_balance(session: Session, dates: list[ColumnElement[bool]]) -> tuple[schemas.Balance, ...]:
     """Aggregate gross movements for codes with postings in the selected period.
 
     Returns:
@@ -39,7 +38,6 @@ def trial_balance(session: Session, source_id: UUID, dates: list[ColumnElement[b
     for account, (debit_units, credit_units) in sorted(movements.items()):
         balances.append(
             schemas.Balance(
-                source_id=source_id,
                 account=account,
                 debit=money.amount(debit_units),
                 credit=money.amount(credit_units),

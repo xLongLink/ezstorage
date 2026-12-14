@@ -75,4 +75,4 @@ def prepare_write(session: Session) -> None:
         msg = "Enable SQLite foreign_keys on every connection before beginning host transactions"
         raise ValueError(msg)
     # Reserve the writer before reading ledger state without changing any rows.
-    connection.execute(update(models.Settings).where(false()).values(singleton=1))
+    connection.execute(update(models.ClosedPeriod).where(false()).values(start=models.ClosedPeriod.start))

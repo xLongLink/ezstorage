@@ -56,7 +56,6 @@ class Entry(Journal):
     """Expose a posted journal without persistence-model access."""
 
     id: UUID
-    source_id: UUID
     reversal_of: UUID | None = None
     recorded_at: RecordedAt
     actor: Actor
@@ -74,7 +73,6 @@ class ClosedPeriod(Schema):
 class Balance(Schema):
     """Report gross movements and debit-minus-credit net."""
 
-    source_id: UUID
     account: AccountCode
     debit: Decimal
     credit: Decimal

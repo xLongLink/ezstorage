@@ -39,10 +39,9 @@ def _entry_query() -> Select[tuple[models.Entry]]:
     return select(models.Entry).execution_options(populate_existing=True)
 
 
-def _entry(entry: models.Entry, source_id: UUID) -> schemas.Entry:
+def _entry(entry: models.Entry) -> schemas.Entry:
     return schemas.Entry(
         id=entry.id,
-        source_id=source_id,
         date=entry.date,
         key=entry.key,
         description=entry.description,
@@ -53,20 +52,20 @@ def _entry(entry: models.Entry, source_id: UUID) -> schemas.Entry:
     )
 
 
-def _find_entry(session: Session, condition: ColumnElement[bool], source_id: UUID) -> schemas.Entry | None:
+def _find_entry(session: Session, condition: ColumnElement[bool]) -> schemas.Entry | None:
     record = session.scalars(_entry_query().where(condition)).unique().one_or_none()
-    return _entry(record, source_id) if record is not None else None
+    return _entry(record) if record is not None else None
 
 
-def read(session: Session, source_id: UUID, dates: list[ColumnElement[bool]]) -> tuple[schemas.Entry, ...]:
+def read(session: Session, dates: list[ColumnElement[bool]]) -> tuple[schemas.Entry, ...]:
     """Load complete entries with ordered lines.
 
     Returns:
-        Entries in chronological order with their ledger provenance.
+        Entries in chronological order.
 
     """
     query = _entry_query().where(*dates).order_by(col(models.Entry.date), col(models.Entry.recorded_at), col(models.Entry.id))
-    return tuple(_entry(record, source_id) for record in session.scalars(query).unique())
+    return tuple(_entry(record) for record in session.scalars(query).unique())
 
 
 def transfer(  # ruff: ignore[too-many-arguments]
@@ -101,9 +100,8 @@ def transfer(  # ruff: ignore[too-many-arguments]
     )
 
 
-def reversal(  # ruff: ignore[too-many-arguments]
+def reversal(
     session: Session,
-    source_id: UUID,
     entry_id: UUID,
     *,
     date: date,
@@ -119,7 +117,7 @@ def reversal(  # ruff: ignore[too-many-arguments]
         ValueError: The original is missing or dated after the reversal.
 
     """
-    original = _find_entry(session, col(models.Entry.id) == entry_id, source_id)
+    original = _find_entry(session, col(models.Entry.id) == entry_id)
     if original is None:
         msg = "Journal entry not found"
         raise ValueError(msg)
@@ -150,9 +148,8 @@ def _verify_retry(actor: str, existing: schemas.Entry, journal: schemas.Journal,
         raise ValueError(msg)
 
 
-def post(  # ruff: ignore[too-many-arguments]
+def post(
     session: Session,
-    settings: models.Settings,
     actor: str,
     journal: schemas.Journal,
     units_by_line: tuple[int, ...],
@@ -165,10 +162,10 @@ def post(  # ruff: ignore[too-many-arguments]
         The original entry for an identical retry, otherwise the new entry.
 
     Raises:
-        ValueError: The entry is already reversed or the source currency is invalid.
+        ValueError: The entry is already reversed.
 
     """
-    existing = _find_entry(session, col(models.Entry.key) == journal.key, settings.source_id)
+    existing = _find_entry(session, col(models.Entry.key) == journal.key)
     if existing is not None:
         _verify_retry(actor, existing, journal, reversal_of)
         return existing
@@ -176,29 +173,25 @@ def post(  # ruff: ignore[too-many-arguments]
     if reversal_of is not None and session.scalar(select(exists().where(col(models.Entry.reversal_of) == reversal_of))):
         msg = "Entry already reversed"
         raise ValueError(msg)
-    postings = []
-    for line, units in zip(journal.postings, units_by_line, strict=True):
-        if line.currency and (not settings.currency or settings.currency == line.currency):
-            msg = "Foreign postings require a distinct ledger currency"
-            raise ValueError(msg)
-        postings.append(line if line.amount.same_quantum(_CENT) else line.model_copy(update={"amount": money.amount(units)}))
     entry = schemas.Entry(
         date=journal.date,
         key=journal.key,
         description=journal.description,
         reversal_of=reversal_of,
         id=uuid4(),
-        source_id=settings.source_id,
         recorded_at=datetime.now(UTC),
         actor=actor,
-        postings=tuple(postings),
+        postings=tuple(
+            line if line.amount.same_quantum(_CENT) else line.model_copy(update={"amount": money.amount(units)})
+            for line, units in zip(journal.postings, units_by_line, strict=True)
+        ),
     )
     _insert(session, entry, units_by_line)
     return entry
 
 
 def _insert(session: Session, entry: schemas.Entry, units_by_line: tuple[int, ...]) -> None:
-    header = entry.model_dump(exclude={"postings", "source_id"})
+    header = entry.model_dump(exclude={"postings"})
     session.execute(insert(models.Entry).values(**header))
     lines = [
         {

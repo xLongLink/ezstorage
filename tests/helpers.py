@@ -1,20 +1,6 @@
 from decimal import Decimal
 from datetime import date
 from ezstorages import schemas
-from ezstorages.asyncio import Accounting
-from sqlalchemy.ext.asyncio import AsyncSession
-
-
-async def setup(session: AsyncSession) -> Accounting:
-    """Initialize the test ledger.
-
-    Returns:
-        The bound accounting service.
-
-    """
-    accounting = Accounting(session, actor="test:accountant")
-    await accounting.initialize()
-    return accounting
 
 
 def sale(key: str = "sale", amount: Decimal | str = "10.01") -> schemas.Journal:

@@ -1,0 +1,7 @@
+/* Fallback for the pinned Vitetheme revision. */
+:root:has(.Layout[data-accent="Blue"]) {
+    --vp-c-brand-1: var(--accent-blue, light-dark(#1856b5, #79baff));
+    --vp-c-brand-3: #1856b5;
+    --landing-highlight: light-dark(#0073ad, #8fe2ff);
+    --engine-preview-background: radial-gradient(ellipse at top right, #c3eaff, transparent 62%), linear-gradient(155deg, #78b7f8, #183f87);
+}

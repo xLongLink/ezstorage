@@ -5,6 +5,7 @@ from sqlmodel import SQLModel
 from sqlalchemy import Table, Column, Integer, MetaData, Connection, select
 from alembic.config import Config
 from alembic.migration import MigrationContext
+from ezstorages.asyncio import Accounting
 from alembic.autogenerate import compare_metadata
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
@@ -52,6 +53,6 @@ async def test_host_migration(backend: AsyncEngine, tmp_path: Path) -> None:
     async with backend.begin() as connection:
         await connection.run_sync(generate_and_round_trip)
     async with AsyncSession(backend) as session, session.begin():
-        accounting = await helpers.setup(session)
+        accounting = Accounting(session, actor="test:accountant")
         entry = await accounting.post(helpers.sale())
         assert await accounting.journal(end=entry.date) == (entry,)

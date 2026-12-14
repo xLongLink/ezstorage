@@ -23,7 +23,6 @@ class Accounting:
         self._session = session
         self._accounting = engine.Accounting(session.sync_session, actor=actor)
 
-    initialize = _async(engine.Accounting.initialize)
     close_period = _async(engine.Accounting.close_period)
     closed_periods = _async(engine.Accounting.closed_periods)
     transfer = _async(engine.Accounting.transfer)
