@@ -9,8 +9,9 @@ from sqlalchemy.orm import Session, SessionTransaction, joinedload
 from collections.abc import Generator
 
 _CURRENCY = TypeAdapter(schemas.Currency)
-_ALL_DATES = schemas.ReportFilter()
-_MAX_ACTOR_LENGTH = 255
+_ACTOR = TypeAdapter(schemas.Actor)
+_DATE = TypeAdapter(date)
+_CENT = money.amount(1)
 _ACCOUNT_ERROR = "Account must belong to this ledger"
 
 
@@ -19,13 +20,26 @@ def _require_source(source_id: UUID, *accounts: schemas.Account) -> None:
         raise ValueError(_ACCOUNT_ERROR)
 
 
-def _dates(filters: schemas.ReportFilter) -> list[ColumnElement[bool]]:
+def _dates(start: date | None, end: date) -> list[ColumnElement[bool]]:
+    end = _DATE.validate_python(end)
     conditions = []
-    if filters.end != date.max:
-        conditions.append(models.Entry.date <= filters.end)
-    if filters.start is not None:
-        conditions.append(models.Entry.date >= filters.start)
+    if end != date.max:
+        conditions.append(models.Entry.date <= end)
+    if start is not None:
+        start = _DATE.validate_python(start)
+        if start > end:
+            msg = "Report start must not exceed end"
+            raise ValueError(msg)
+        conditions.append(models.Entry.date >= start)
     return conditions
+
+
+def _amounts(journal: schemas.Journal) -> tuple[int, ...]:
+    amounts = tuple(money.units(posting.amount) for posting in journal.postings)
+    if not amounts or 0 in amounts or sum(amounts) != 0:
+        msg = "At least two nonzero postings must sum exactly to zero"
+        raise ValueError(msg)
+    return amounts
 
 
 def _closed_periods(start: date, end: date) -> Select[tuple[models.ClosedPeriod]]:
@@ -64,25 +78,17 @@ class Accounting:
     """Operate on the database's books inside a caller-owned transaction."""
 
     def __init__(self, session: Session, *, actor: str) -> None:
-        """Bind the actor to a caller-owned session.
-
-        Raises:
-            ValueError: The actor is blank or longer than 255 characters.
-
-        """
-        if not actor.strip() or len(actor) > _MAX_ACTOR_LENGTH:
-            msg = f"Actor must contain 1-{_MAX_ACTOR_LENGTH} characters"
-            raise ValueError(msg)
+        """Bind a nonblank actor of up to 255 characters to a caller-owned session."""
         self._session = session
-        self._actor = actor
+        self._actor = _ACTOR.validate_python(actor)
 
-    def _check(self) -> None:
+    def _require_transaction(self) -> None:
         if not self._session.in_transaction():
             msg = "Begin a host transaction before using accounting"
             raise ValueError(msg)
 
     def _savepoint(self) -> SessionTransaction:
-        self._check()
+        self._require_transaction()
         database.prepare_write(self._session)
         return self._session.begin_nested()
 
@@ -91,11 +97,8 @@ class Accounting:
         with self._savepoint():
             yield self._lock_settings()
 
-    def _settings(self) -> models.Settings:
-        self._check()
-        return self._lock_settings()
-
     def _lock_settings(self) -> models.Settings:
+        self._require_transaction()
         settings = self._session.scalar(
             select(models.Settings).with_for_update().execution_options(populate_existing=True),
         )
@@ -135,7 +138,7 @@ class Accounting:
                 code=code,
                 name=name,
             )
-            self._session.add(models.Account(**account.model_dump(exclude={"source_id"})))
+            self._session.add(models.Account(id=account.id, code=account.code, name=account.name))
             return account
 
     def chart(self) -> tuple[schemas.Account, ...]:
@@ -145,7 +148,7 @@ class Accounting:
             All accounts in code order, including unused accounts.
 
         """
-        settings = self._settings()
+        settings = self._lock_settings()
         query = select(models.Account.id, models.Account.code, models.Account.name).order_by(models.Account.code)
         accounts = self._session.execute(query)
         return tuple(schemas.Account(source_id=settings.source_id, **row) for row in accounts.mappings())
@@ -185,7 +188,7 @@ class Accounting:
             Closed periods ordered by start date.
 
         """
-        self._settings()
+        self._lock_settings()
         period = models.ClosedPeriod
         records = self._session.scalars(select(period).order_by(period.start))
         return tuple(schemas.ClosedPeriod.model_validate(record) for record in records)
@@ -222,9 +225,10 @@ class Accounting:
                 schemas.Posting(account_id=credit.id, amount=value.copy_negate()),
             ),
         )
+        amounts = _amounts(journal)
         with self._operation() as settings:
             _require_source(settings.source_id, debit, credit)
-            return self._post(settings, journal)
+            return self._post(settings, journal, amounts)
 
     def reverse(self, entry_id: UUID, *, date: date, key: str, description: str) -> schemas.Entry:
         """Offset an entry once without modifying its history.
@@ -254,7 +258,7 @@ class Accounting:
                 for line in original.postings
             )
             journal = schemas.Journal(date=date, key=key, description=description, postings=postings)
-            return self._post(settings, journal, reversal_of=entry_id)
+            return self._post(settings, journal, _amounts(journal), reversal_of=entry_id)
 
     def post(self, journal: schemas.Journal) -> schemas.Entry:
         """Append a balanced journal to this ledger.
@@ -263,8 +267,9 @@ class Accounting:
             The posted entry or the original entry on an identical retry.
 
         """
+        amounts = _amounts(journal)
         with self._operation() as settings:
-            return self._post(settings, journal)
+            return self._post(settings, journal, amounts)
 
     def _verify_retry(self, existing: schemas.Entry, journal: schemas.Journal, reversal_of: UUID | None) -> None:
         if (
@@ -277,11 +282,14 @@ class Accounting:
             msg = "Idempotency key was used with a different payload or actor"
             raise ValueError(msg)
 
-    def _post(self, settings: models.Settings, journal: schemas.Journal, *, reversal_of: UUID | None = None) -> schemas.Entry:
-        amounts = tuple(money.units(posting.amount) for posting in journal.postings)
-        if 0 in amounts or sum(amounts) != 0:
-            msg = "At least two nonzero postings must sum exactly to zero"
-            raise ValueError(msg)
+    def _post(
+        self,
+        settings: models.Settings,
+        journal: schemas.Journal,
+        amounts: tuple[int, ...],
+        *,
+        reversal_of: UUID | None = None,
+    ) -> schemas.Entry:
         existing = self._find_entry(models.Entry.key == journal.key, settings.source_id)
         if existing is not None:
             self._verify_retry(existing, journal, reversal_of)
@@ -292,12 +300,14 @@ class Accounting:
         if reversal_of is not None and self._session.scalar(select(exists().where(models.Entry.reversal_of == reversal_of))):
             msg = "Entry already reversed"
             raise ValueError(msg)
+        postings = []
         account_ids = set()
-        for line in journal.postings:
+        for line, units in zip(journal.postings, amounts, strict=True):
             if line.currency and (not settings.currency or settings.currency == line.currency):
                 msg = "Foreign postings require a distinct ledger currency"
                 raise ValueError(msg)
             account_ids.add(line.account_id)
+            postings.append(line if line.amount.same_quantum(_CENT) else line.model_copy(update={"amount": money.amount(units)}))
         self._require_accounts(account_ids)
         entry = schemas.Entry(
             date=journal.date,
@@ -308,9 +318,7 @@ class Accounting:
             source_id=settings.source_id,
             recorded_at=datetime.now(UTC),
             actor=self._actor,
-            postings=tuple(
-                posting.model_copy(update={"amount": money.amount(value)}) for posting, value in zip(journal.postings, amounts, strict=True)
-            ),
+            postings=tuple(postings),
         )
         self._insert(entry, amounts)
         return entry
@@ -331,7 +339,7 @@ class Accounting:
         ]
         self._session.execute(insert(models.Line).execution_options(render_nulls=True), lines)
 
-    def balance(self, account: schemas.Account, filters: schemas.ReportFilter = _ALL_DATES) -> Decimal:
+    def balance(self, account: schemas.Account, *, start: date | None = None, end: date = date.max) -> Decimal:
         """Calculate movement for an account in this database.
 
         An unknown account or one from another database raises ValueError.
@@ -340,48 +348,48 @@ class Accounting:
             Debits minus credits within the selected date range.
 
         """
-        settings = self._settings()
+        query = self._movements(start, end).where(models.Line.account_id == account.id).with_only_columns(models.Line.units)
+        settings = self._lock_settings()
         _require_source(settings.source_id, account)
         self._require_accounts({account.id})
-        query = self._movements(filters).where(models.Line.account_id == account.id).with_only_columns(models.Line.units)
         return money.amount(sum(self._session.scalars(query)))
 
-    def journal(self, filters: schemas.ReportFilter = _ALL_DATES) -> tuple[schemas.Entry, ...]:
+    def journal(self, *, start: date | None = None, end: date = date.max) -> tuple[schemas.Entry, ...]:
         """Read journals within the inclusive date range.
 
         Returns:
             Complete entries in chronological order.
 
         """
-        settings = self._settings()
-        query = _entry_query().where(*_dates(filters))
+        query = _entry_query().where(*_dates(start, end))
+        settings = self._lock_settings()
         query = query.order_by(models.Entry.date, models.Entry.recorded_at, models.Entry.id)
         return tuple(_entry(record, settings.source_id) for record in self._session.scalars(query).unique())
 
     @staticmethod
-    def _movements(filters: schemas.ReportFilter) -> Select[tuple[UUID, int]]:
-        query = select(models.Line.account_id, models.Line.units)
-        dates = _dates(filters)
+    def _movements(start: date | None, end: date) -> Select[tuple[UUID, int]]:
+        query = select(models.Line.account_id, models.Line.units).execution_options(yield_per=1000)
+        dates = _dates(start, end)
         if dates:
             query = query.join(models.Entry).where(*dates)
         return query
 
-    def trial_balance(self, filters: schemas.ReportFilter = _ALL_DATES) -> tuple[schemas.Balance, ...]:
+    def trial_balance(self, *, start: date | None = None, end: date = date.max) -> tuple[schemas.Balance, ...]:
         """Aggregate movements in exact minor units.
 
         Returns:
             Gross debits, gross credits and net movement for each account in code order.
 
         """
+        query = self._movements(start, end)
         accounts = self.chart()
         if not accounts:
             return ()
-        result = self._session.execute(self._movements(filters))
+        result = self._session.execute(query)
         movements: dict[UUID, tuple[int, int]] = {}
         for account_id, units in result:
-            debit, credit = money.debit_credit(units)
-            gross_debit, gross_credit = movements.get(account_id, (0, 0))
-            movements[account_id] = (gross_debit + debit, gross_credit + credit)
+            debit, credit = movements.get(account_id, (0, 0))
+            movements[account_id] = (debit + units, credit) if units > 0 else (debit, credit - units)
         balances = []
         for account in accounts:
             debit_units, credit_units = movements.get(account.id, (0, 0))

@@ -2,7 +2,8 @@ import sqlite3
 import sqlalchemy
 from typing import TYPE_CHECKING, cast
 from contextlib import closing
-from sqlalchemy import event
+from ezstorages import models
+from sqlalchemy import event, false, update
 from sqlalchemy.ext import asyncio
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import ConnectionPoolEntry
@@ -51,7 +52,7 @@ def _configure(engine: Engine) -> None:
 
     @event.listens_for(engine, "begin")
     def begin(connection: Connection) -> None:
-        connection.exec_driver_sql("BEGIN IMMEDIATE")
+        connection.exec_driver_sql("BEGIN")
 
 
 def prepare_write(session: Session) -> None:
@@ -73,3 +74,5 @@ def prepare_write(session: Session) -> None:
     if not foreign_keys.scalar():
         msg = "Enable SQLite foreign_keys on every connection before beginning host transactions"
         raise ValueError(msg)
+    # Reserve the writer before reading ledger state without changing any rows.
+    connection.execute(update(models.Settings).where(false()).values(singleton=1))

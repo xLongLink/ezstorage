@@ -4,7 +4,7 @@ from decimal import Decimal, InvalidOperation
 DecimalInput = Decimal | str | int
 
 MAX_UNITS = 9_000_000_000_000_000_000
-_MAX_TOTAL_DIGITS = 64
+_MAX_AMOUNT = Decimal(f"{MAX_UNITS}e-2")
 
 
 def decimal(value: DecimalInput) -> Decimal:
@@ -42,23 +42,6 @@ def units(value: DecimalInput) -> int:
         ValueError: The amount is invalid, contains fractional minor units or exceeds the storage limit.
 
     """
-    value_units = total_units(value)
-    if abs(value_units) > MAX_UNITS:
-        msg = "Amount exceeds the supported range"
-        raise ValueError(msg)
-    return value_units
-
-
-def total_units(value: DecimalInput) -> int:
-    """Convert totals that may exceed a single posting's storage range.
-
-    Returns:
-        The exact number of minor units.
-
-    Raises:
-        ValueError: The amount is invalid, contains fractional units or exceeds the digit limit.
-
-    """
     amount = decimal(value)
     if amount.is_zero():
         return 0
@@ -70,20 +53,10 @@ def total_units(value: DecimalInput) -> int:
             raise ValueError(msg)
         digits = digits[:shift]
         shift = 0
-    if len(digits) + shift > _MAX_TOTAL_DIGITS:
+    if amount.copy_abs() > _MAX_AMOUNT:
         msg = "Amount exceeds the supported range"
         raise ValueError(msg)
     return int(Decimal((sign, digits, shift)))
-
-
-def debit_credit(units: int) -> tuple[int, int]:
-    """Split a signed movement into its debit and credit sides.
-
-    Returns:
-        Nonnegative debit and credit amounts in minor units, in that order.
-
-    """
-    return max(units, 0), max(-units, 0)
 
 
 def amount(value: int) -> Decimal:

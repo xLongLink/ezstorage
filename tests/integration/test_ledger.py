@@ -59,7 +59,7 @@ async def test_close_retry_and_correct(session: AsyncSession) -> None:
     with pytest.raises(ValueError, match="already reversed"):
         await books.reverse(original.id, date=FEB, key="again", description="Duplicate invoice")
     assert await books.journal() == (original, reversal)
-    assert await books.balance(bank, schemas.ReportFilter(end=close.end)) == Decimal("-150.01")
+    assert await books.balance(bank, end=close.end) == Decimal("-150.01")
     assert await books.balance(bank) == 0
 
 

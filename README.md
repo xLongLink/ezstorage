@@ -39,6 +39,8 @@ Requires Python 3.12 or later.
 pip install ezstorages
 ```
 
+Synchronous SQLite needs no extra driver. For async SQLite, install `ezstorages[aiosqlite]`. For async PostgreSQL, install `ezstorages[asyncpg]`.
+
 Follow the [first entry example](https://xlonglink.github.io/ezstorage/books.html#record-a-first-entry)
 to create a SQLite database, add two accounts and check the bank balance.
 

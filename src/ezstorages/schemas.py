@@ -1,4 +1,4 @@
-from uuid import UUID, uuid4
+from uuid import UUID
 from typing import Self, Annotated
 from decimal import Decimal
 from datetime import date
@@ -17,7 +17,7 @@ class Account(Schema):
     """Identify a bookkeeping account and the books it belongs to."""
 
     source_id: UUID
-    id: UUID = Field(default_factory=uuid4)
+    id: UUID
     code: Text
     name: Text | None = None
 
@@ -69,29 +69,6 @@ class Entry(Journal):
     reversal_of: UUID | None = None
     recorded_at: RecordedAt
     actor: Actor
-
-
-class ReportFilter(Schema):
-    """Select inclusive reporting dates."""
-
-    start: date | None = None
-    end: date = date.max
-
-    @model_validator(mode="after")
-    def dates(self) -> Self:
-        """Check the inclusive reporting range.
-
-        Returns:
-            The validated filter.
-
-        Raises:
-            ValueError: The start date follows the end date.
-
-        """
-        if self.start is not None and self.start > self.end:
-            msg = "Report start must not exceed end"
-            raise ValueError(msg)
-        return self
 
 
 class ClosedPeriod(Schema):

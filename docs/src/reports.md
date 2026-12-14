@@ -14,18 +14,18 @@ Set `start` and `end` for movement over an inclusive date range. Set only `end` 
 
 ```python
 from datetime import date
-from ezstorages import Accounting, database, schemas
+from ezstorages import Accounting, database
 from sqlalchemy.orm import Session
 
 
 def inspect(books: Accounting) -> None:
     accounts = books.chart()
     bank = next(account for account in accounts if account.code == "bank")
-    period = schemas.ReportFilter(start=date(2026, 1, 2), end=date(2026, 1, 3))
-    cutoff = schemas.ReportFilter(end=period.end)
-    print(books.balance(bank, period), books.balance(bank, cutoff))
+    start = date(2026, 1, 2)
+    end = date(2026, 1, 3)
+    print(books.balance(bank, start=start, end=end), books.balance(bank, end=end))
 
-    for row in books.trial_balance(cutoff):
+    for row in books.trial_balance(end=end):
         print(row.account.code, row.debit, row.credit, row.net)
 
 
@@ -42,7 +42,7 @@ finally:
 
 The **trial balance** lists each account’s gross debits, gross credits and net movement. Equal totals detect imbalance, not omissions or incorrect classification.
 
-The first line prints `-70.00 5.00`. The Bank row shows `bank 75.00 70.00 5.00` because the cutoff includes the initial deposit. Use `books.journal(period)` to inspect the entries behind the January 2–3 movement.
+The first line prints `-70.00 5.00`. The Bank row shows `bank 75.00 70.00 5.00` because the cutoff includes the initial deposit. Use `books.journal(start=start, end=end)` to inspect the entries behind the January 2–3 movement.
 
 ## Preserve provenance
 

@@ -54,8 +54,7 @@ def correct(books: Accounting) -> None:
     )
     print("Linked:", reversal.reversal_of == original.id)
     bank = next(account for account in books.chart() if account.code == "bank")
-    january = schemas.ReportFilter(end=date(2026, 1, 31))
-    print("Bank at January end:", books.balance(bank, january))
+    print("Bank at January end:", books.balance(bank, end=date(2026, 1, 31)))
     print("Bank after reversal:", books.balance(bank))
 
 

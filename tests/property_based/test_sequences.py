@@ -2,7 +2,7 @@ import pytest
 from tests import helpers
 from decimal import Decimal, localcontext
 from datetime import date
-from ezstorages import money, schemas
+from ezstorages import money
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 
@@ -12,7 +12,6 @@ async def test_posting_sequences_preserve_identities_and_corrections(engine: Asy
     async with AsyncSession(engine) as session:
         await session.begin()
         accounting, accounts = await helpers.setup(session)
-        filters = schemas.ReportFilter(end=date(2026, 12, 31))
         expected = Decimal(0)
         originals = []
         for value in values:
@@ -22,15 +21,15 @@ async def test_posting_sequences_preserve_identities_and_corrections(engine: Asy
             originals.append(entry)
             assert (await accounting.post(journal)).id == entry.id
             expected += amount
-            trial = await accounting.trial_balance(filters)
+            trial = await accounting.trial_balance()
             assert sum(row.debit for row in trial) == sum(row.credit for row in trial) == expected
             assert next(row.net for row in trial if row.account.id == accounts["Cash"]) == expected
         for entry in originals:
             await accounting.reverse(entry.id, key=f"correct:{entry.key}", date=date(2026, 1, 2), description="Correct sale")
-        entries = await accounting.journal(filters)
+        entries = await accounting.journal()
         reconstructed = sum(posting.amount for entry in entries for posting in entry.postings if posting.account_id == accounts["Cash"])
         assert reconstructed == 0
-        assert all(row.net == 0 for row in await accounting.trial_balance(filters))
+        assert all(row.net == 0 for row in await accounting.trial_balance())
         assert len(entries) == len(values) * 2
 
 

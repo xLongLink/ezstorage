@@ -40,16 +40,16 @@ Use `Accounting` inside the caller’s transaction. Both APIs accept [exact amou
 | `chart()` | List all accounts in code order, including unused accounts. |
 | `transfer(...)` | Transfer a positive amount between two distinct accounts. |
 | `post(journal)` | Record a `schemas.Journal` with 2–10,000 postings. |
-| `balance(account, filters)` | Return debits minus credits for one account. |
-| `journal(filters)` | Read complete entries in date order. |
-| `trial_balance(filters)` | Return each account’s debits, credits and net movement. |
+| `balance(account, start=..., end=...)` | Return debits minus credits for one account. |
+| `journal(start=..., end=...)` | Read complete entries in date order. |
+| `trial_balance(start=..., end=...)` | Return each account’s debits, credits and net movement. |
 | `reverse(entry_id, date=..., key=..., description=...)` | Offset an entry once while preserving the original. |
 | `close_period(start, end)` | Block new postings in an inclusive date range. |
 | `closed_periods()` | List closed periods and the actors who closed them. |
 
 ## Reports
 
-Omit `filters` for all activity or pass `schemas.ReportFilter(start=..., end=...)`. Both dates are inclusive. The [report example](./reports) shows when to omit `start` to include opening balances.
+Pass `start` and `end` as optional keyword arguments. Both dates are inclusive. Omit both for all activity. The [report example](./reports) shows when to omit `start` to include opening balances.
 
 ## Database setup
 
@@ -61,7 +61,16 @@ Use `database.create_engine()` for synchronous sessions and `database.create_asy
 | SQLite file | `sqlite:///./books.db` | `sqlite+aiosqlite:///./books.db` |
 | PostgreSQL | `postgresql+psycopg://user:password@localhost/books` | `postgresql+asyncpg://user:password@localhost/books` |
 
-SQLite allows one writer at a time. The engine helpers enable [foreign key checks](./integration#schema-and-connection-setup).
+Synchronous SQLite uses Python's built-in driver. For async sessions, install the driver for your database:
+
+```sh
+pip install "ezstorages[aiosqlite]"  # SQLite
+pip install "ezstorages[asyncpg]"    # PostgreSQL
+```
+
+SQLite allows one writer at a time. The engine helpers enable [foreign key checks](./integration#schema-and-connection-setup) and start deferred transactions. Reading balances does not reserve the writer. An accounting write reserves it before checking retry keys and closed periods. Keep read transactions short: they can delay a writer's commit.
+
+If a transaction reads first and cannot upgrade to a writer because another session is writing, SQLite can return `SQLITE_BUSY`. Roll back the host transaction, then retry the whole operation with the same retry key.
 
 PostgreSQL locks the settings row to serialize accounting operations, including period closes and retries. For synchronous access, install the driver with `pip install "psycopg[binary]>=3,<4"`.
 

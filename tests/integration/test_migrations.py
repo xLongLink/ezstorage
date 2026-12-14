@@ -1,7 +1,7 @@
 from tests import helpers
 from alembic import command
 from pathlib import Path
-from ezstorages import models, schemas
+from ezstorages import models
 from sqlalchemy import Table, Column, Integer, MetaData, Connection, select
 from alembic.config import Config
 from alembic.migration import MigrationContext
@@ -52,4 +52,4 @@ async def test_host_migration(backend: AsyncEngine, tmp_path: Path) -> None:
     async with AsyncSession(backend) as session, session.begin():
         accounting, accounts = await helpers.setup(session)
         entry = await accounting.post(helpers.sale(accounts))
-        assert (await accounting.journal(schemas.ReportFilter(end=entry.date))) == (entry,)
+        assert await accounting.journal(end=entry.date) == (entry,)

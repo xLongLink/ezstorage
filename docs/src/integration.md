@@ -8,7 +8,7 @@ The **host** is the application that calls EZstorages. It authorizes access, sel
 
 Pass a SQLAlchemy or SQLModel `AsyncSession` to `ezstorages.asyncio.Accounting`. The host starts the transaction, commits or rolls it back, and closes the session. [Synchronous applications](./api#reopen-a-ledger) use `ezstorages.Accounting` with a `Session`.
 
-Both examples run independently in memory. The first records the [refundable deposit](./books#record-a-first-entry): EUR 75 received and EUR 75 owed.
+Install `pip install "ezstorages[aiosqlite]"` before running either example. Both run independently in memory. The first records the [refundable deposit](./books#record-a-first-entry): EUR 75 received and EUR 75 owed.
 
 ```python
 import asyncio
@@ -128,4 +128,10 @@ Neither the failed event nor its journal survives. The accepted event and its jo
 The SDK uses `SQLModel.metadata` for its migrations and test schema. Include `ezstorages.models.Base.metadata` alongside it in Alembic’s `target_metadata`. Create both sets of tables in test setup. The host owns revisions and deployment; `create_all()` does not upgrade existing tables.
 
 For SQLite, enable `PRAGMA foreign_keys=ON` on every connection before writes begin. The [library engine helper](./api#database-setup) configures this. A host engine must configure it too: SQLite cannot enable foreign keys after a write transaction starts, and accounting rejects writes in that state.
+
+### Upgrade existing posting tables
+
+New tables include `ck_bh_lines_foreign_amount`. A line must have either no source fields or both a three-letter uppercase currency and a nonzero integer `foreign_units` within the [posting limit](./amounts). Source and base amounts must have the same sign. The engine checks that the currency differs from the ledger currency.
+
+For an existing `bh_lines` table, back up the database and validate historical rows before deployment. Add the check explicitly in a host Alembic revision; autogeneration may omit check constraints. Copy the check expression from `models.Line` into the revision. Use `op.create_check_constraint` on PostgreSQL or `op.batch_alter_table` on SQLite. Stop the migration if validation fails rather than rewriting posted entries. Test the upgrade on a copy and verify that the journal and trial balance are unchanged.
 
