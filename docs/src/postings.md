@@ -60,7 +60,7 @@ def record(books: Accounting) -> None:
 engine = database.create_engine("sqlite:///./books.db")
 try:
     with Session(engine) as session, session.begin():
-        books = Accounting(session, actor="user:42")
+        books = Accounting(session)
         record(books)
 finally:
     engine.dispose()
@@ -68,4 +68,4 @@ finally:
 
 Bank falls to EUR 65 after the transfer and EUR 5 after the refund. Deposits is now zero. The EUR 15 credit to Fees represents earned income.
 
-`schemas.Journal` accepts 2–10,000 nonzero postings, a [retry key](./history#retry-the-same-event) of 1–255 characters and a description of 1–4,000 characters. Schemas reject unknown fields. `post()` returns an immutable `schemas.Entry` with its ID, actor, timestamp and source.
+`schemas.Journal` accepts 2–10,000 nonzero postings, a [retry key](./history#retry-the-same-event) of 1–255 characters and a description of 1–4,000 characters. Schemas reject unknown fields. `post()` returns an immutable `schemas.Entry` with its ID and recording timestamp.

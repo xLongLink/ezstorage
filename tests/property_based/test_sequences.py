@@ -12,7 +12,7 @@ async def test_posting_sequences_preserve_identities_and_corrections(engine: Asy
     """Preserve accounting identities and retries across sales and corrections."""
     async with AsyncSession(engine) as session:
         await session.begin()
-        accounting = Accounting(session, actor="test:accountant")
+        accounting = Accounting(session)
         expected = Decimal(0)
         originals = []
         for value in values:

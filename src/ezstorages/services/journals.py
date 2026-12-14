@@ -46,7 +46,6 @@ def _entry(entry: models.Entry) -> schemas.Entry:
         key=entry.key,
         description=entry.description,
         recorded_at=entry.recorded_at,
-        actor=entry.actor,
         reversal_of=entry.reversal_of,
         postings=tuple(_posting(line) for line in entry.lines),
     )
@@ -136,21 +135,19 @@ def reversal(
     return schemas.Journal(date=date, key=key, description=description, postings=postings)
 
 
-def _verify_retry(actor: str, existing: schemas.Entry, journal: schemas.Journal, reversal_of: UUID | None) -> None:
+def _verify_retry(existing: schemas.Entry, journal: schemas.Journal, reversal_of: UUID | None) -> None:
     if (
         existing.date != journal.date
         or existing.description != journal.description
         or existing.postings != journal.postings
-        or existing.actor != actor
         or existing.reversal_of != reversal_of
     ):
-        msg = "Idempotency key was used with a different payload or actor"
+        msg = "Idempotency key was used with a different payload"
         raise ValueError(msg)
 
 
 def post(
     session: Session,
-    actor: str,
     journal: schemas.Journal,
     units_by_line: tuple[int, ...],
     *,
@@ -167,7 +164,7 @@ def post(
     """
     existing = _find_entry(session, col(models.Entry.key) == journal.key)
     if existing is not None:
-        _verify_retry(actor, existing, journal, reversal_of)
+        _verify_retry(existing, journal, reversal_of)
         return existing
     periods.require_open(session, journal.date)
     if reversal_of is not None and session.scalar(select(exists().where(col(models.Entry.reversal_of) == reversal_of))):
@@ -180,7 +177,6 @@ def post(
         reversal_of=reversal_of,
         id=uuid4(),
         recorded_at=datetime.now(UTC),
-        actor=actor,
         postings=tuple(
             line if line.amount.same_quantum(_CENT) else line.model_copy(update={"amount": money.amount(units)})
             for line, units in zip(journal.postings, units_by_line, strict=True)

@@ -9,7 +9,7 @@ flowchart LR
 
 ## Retry the same event
 
-**Idempotency** means repeating an identical request returns the original entry. Keys are unique across the database. Retry with the same key, actor, date, description and ordered postings. Different content or a different actor raises `ValueError`.
+**Idempotency** means repeating an identical request returns the original entry. Keys are unique across the database. Retry with the same key, date, description and ordered postings. Reusing a key with different content raises `ValueError`.
 
 This protection applies to journal entries. The host handles retries for its own business records.
 
@@ -63,7 +63,7 @@ def correct(books: Accounting) -> None:
 engine = database.create_engine("sqlite:///./books.db")
 try:
     with Session(engine) as session, session.begin():
-        books = Accounting(session, actor="user:42")
+        books = Accounting(session)
         correct(books)
 finally:
     engine.dispose()
@@ -75,4 +75,4 @@ To replace a mistaken transaction, reverse it and post the correct one with a ne
 
 Invalid accounting state or amounts raise Python’s `ValueError`. Invalid schemas raise Pydantic’s `ValidationError`. Database errors propagate to the caller. Individual accounting writes use savepoints; they do not commit or roll back the host’s outer transaction.
 
-An exception escaping `session.begin()` rolls back that transaction. Cancellation can invalidate a connection. Roll back the entire transaction and retry in a new session with the same actor and event keys.
+An exception escaping `session.begin()` rolls back that transaction. Cancellation can invalidate a connection. Roll back the entire transaction and retry in a new session with the same event keys.

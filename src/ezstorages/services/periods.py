@@ -22,7 +22,7 @@ def require_open(session: Session, day: date) -> None:
         raise ValueError(msg)
 
 
-def close(session: Session, start: date, end: date, actor: str) -> schemas.ClosedPeriod:
+def close(session: Session, start: date, end: date) -> schemas.ClosedPeriod:
     """Record an inclusive period lock.
 
     Returns:
@@ -34,7 +34,7 @@ def close(session: Session, start: date, end: date, actor: str) -> schemas.Close
     """
     record = session.scalar(_overlapping(start, end).limit(1))
     if record is None:
-        record = models.ClosedPeriod(start=start, end=end, actor=actor, recorded_at=datetime.now(UTC))
+        record = models.ClosedPeriod(start=start, end=end, recorded_at=datetime.now(UTC))
         session.add(record)
     elif (record.start, record.end) != (start, end):
         msg = "Period overlaps an existing close"

@@ -29,7 +29,7 @@ async def main() -> None:
             await connection.run_sync(SQLModel.metadata.create_all)
 
         async with AsyncSession(engine) as session, session.begin():
-            accounting = Accounting(session, actor="user:42")
+            accounting = Accounting(session)
             await accounting.transfer(
                 debit="bank",
                 credit="deposits",
@@ -76,7 +76,7 @@ async def main() -> None:
         async def record(event_id: str, *, fail: bool = False) -> None:
             async with AsyncSession(engine) as session, session.begin():
                 await session.execute(events.insert().values(id=event_id))
-                books = Accounting(session, actor="service:payments")
+                books = Accounting(session)
                 await books.transfer(
                     debit="bank",
                     credit="deposits",
@@ -95,7 +95,7 @@ async def main() -> None:
         await record("accepted")
 
         async with AsyncSession(engine) as session, session.begin():
-            books = Accounting(session, actor="service:payments")
+            books = Accounting(session)
             event_ids = await session.scalars(select(events.c.id))
             print(*event_ids)
             print(len(await books.journal()))
@@ -111,7 +111,6 @@ Neither the failed event nor its journal survives. The accepted event and its jo
 ## LongLink Solutions
 
 - **Session:** `context.database` is a request-scoped SQLModel `AsyncSession`. Use it only when it points to the authorized entity’s database.
-- **Actor:** after authorization, use the signed-in user’s ID as the actor. `context.user` can be absent; authorize a service identity or reject the operation in that case.
 - **Active transaction:** the SDK’s user lookup may already have started one. Join that transaction instead of calling `begin()` again. The host explicitly commits on success or rolls back on failure. Request cleanup closes the session; it does not commit.
 - **Database boundary:** a local transaction cannot commit changes across independently provisioned databases. The host chooses the correct database before accounting begins.
 
@@ -119,7 +118,7 @@ Neither the failed event nor its journal survives. The accepted event and its jo
 
 Importing `ezstorages` registers `entries`, `lines` and `closed_periods` in the same `SQLModel.metadata` as the SDK. Import all host models before creating tables. The host controls schema creation. Use a fresh database for this schema: `create_all()` does not change existing columns or transfer entries.
 
-For SQLite, enable `PRAGMA foreign_keys=ON` on every connection before writes begin. The [library engine helper](./api#database-setup) configures this. A host engine must configure it too: SQLite cannot enable foreign keys after a write transaction starts, and accounting rejects writes in that state.
+For SQLite, enable `PRAGMA foreign_keys=ON` on every connection before starting a transaction. The [library engine helpers](./api#database-setup) configure this automatically. If the host supplies its own engine, accounting rejects writes with foreign keys disabled or without an outer database transaction.
 
 A line must have either no source fields or both a three-letter uppercase currency and a nonzero integer `foreign_units` within the [posting limit](./amounts). Source and base amounts must have the same sign. The host checks that the source currency differs from the base currency.
 

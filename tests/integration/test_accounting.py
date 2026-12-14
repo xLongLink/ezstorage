@@ -13,21 +13,10 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 END = date(2026, 12, 31)
 
 
-async def test_maximum_length_actor_survives_posting_and_retry(session: AsyncSession) -> None:
-    """Preserve the full accepted actor identity through persistence and idempotency."""
-    actor = "a" * 255
-    accounting = Accounting(session, actor=actor)
-    request = helpers.sale()
-    entry = await accounting.post(request)
-    assert entry.actor == actor
-    assert await accounting.journal(end=END) == (entry,)
-    assert await accounting.post(request) == entry
-
-
 async def test_accounting_with_autoflush_disabled(engine: AsyncEngine) -> None:
     """Persist complete journals without relying on session autoflush."""
     async with AsyncSession(engine, autoflush=False) as session, session.begin():
-        accounting = Accounting(session, actor="test:accountant")
+        accounting = Accounting(session)
         request = helpers.sale()
         entry = await accounting.post(request)
         assert await accounting.journal(end=END) == (entry,)
@@ -36,7 +25,7 @@ async def test_accounting_with_autoflush_disabled(engine: AsyncEngine) -> None:
         assert cash.debit == sales.credit == Decimal("10.01")
         assert cash.credit == sales.debit == 0
     async with AsyncSession(engine, autoflush=False) as session, session.begin():
-        accounting = Accounting(session, actor="test:accountant")
+        accounting = Accounting(session)
         assert await accounting.journal(end=END) == (entry,)
         assert await accounting.post(request) == entry
 
@@ -45,7 +34,7 @@ async def test_reads_and_writes_require_a_host_transaction(engine: AsyncEngine) 
     """Reject calls before autobegin and preserve the previously committed journal."""
     async with AsyncSession(engine) as session:
         async with session.begin():
-            accounting = Accounting(session, actor="test:accountant")
+            accounting = Accounting(session)
             original = await accounting.post(helpers.sale())
         for report in (accounting.journal, accounting.trial_balance):
             with pytest.raises(ValueError, match="Begin a host transaction"):
@@ -60,7 +49,7 @@ async def test_reads_and_writes_require_a_host_transaction(engine: AsyncEngine) 
 
 async def test_cancelled_post_rolls_back_its_inserted_header(session: AsyncSession) -> None:
     """Cancel between header and lines without losing earlier writes or the retry key."""
-    accounting = Accounting(session, actor="test:accountant")
+    accounting = Accounting(session)
     original = await accounting.post(helpers.sale())
     inserted = asyncio.Event()
     blocked = asyncio.Event()
@@ -90,11 +79,10 @@ async def test_cancelled_post_rolls_back_its_inserted_header(session: AsyncSessi
 
 async def test_journal_balances_dates_and_corrections(session: AsyncSession) -> None:
     """Read complete journals, filter inclusive dates, and post a correcting journal."""
-    accounting = Accounting(session, actor="test:accountant")
+    accounting = Accounting(session)
     request = helpers.sale(amount="100.000")
     original = await accounting.post(request)
     assert original == (await accounting.journal(end=END))[0]
-    assert original.actor == "test:accountant"
     later = await accounting.post(helpers.sale(key="later", amount="25").model_copy(update={"date": date(2026, 2, 1)}))
     assert await accounting.journal(start=later.date, end=later.date) == (later,)
     assert await accounting.journal(end=date(2026, 1, 31)) == (original,)
@@ -119,7 +107,7 @@ async def test_journal_balances_dates_and_corrections(session: AsyncSession) -> 
 
 async def test_rejections_and_retries_preserve_the_transaction(session: AsyncSession) -> None:
     """Retain exact retries and earlier writes after validation or idempotency failures."""
-    accounting = Accounting(session, actor="test:accountant")
+    accounting = Accounting(session)
     request = helpers.sale(amount="12.3400")
     original = await accounting.post(request)
     assert str(original.postings[0].amount) == "12.34"
@@ -132,16 +120,6 @@ async def test_rejections_and_retries_preserve_the_transaction(session: AsyncSes
     ):
         with pytest.raises(ValueError, match="Idempotency key"):
             await accounting.post(request.model_copy(update=changes))
-    other_actor = Accounting(session, actor="other")
-    with pytest.raises(ValueError, match="Idempotency key"):
-        await other_actor.post(request)
-    padded_actor = Accounting(session, actor=" other ")
-    padded_request = request.model_copy(update={"key": "padded-actor"})
-    padded_entry = await padded_actor.post(padded_request)
-    assert padded_entry.actor == " other "
-    assert await padded_actor.post(padded_request) == padded_entry
-    with pytest.raises(ValueError, match="Idempotency key"):
-        await other_actor.post(padded_request)
     for amounts in (("1", "-2"), ("0", "0"), ("1.001", "-1.001")):
         postings = tuple(
             schemas.Posting(account=account, amount=amount) for account, amount in zip(("Cash", "Sales"), amounts, strict=True)
@@ -149,14 +127,14 @@ async def test_rejections_and_retries_preserve_the_transaction(session: AsyncSes
         with pytest.raises(ValueError, match=r"nonzero postings must sum exactly to zero|fractional minor units"):
             await accounting.post(request.model_copy(update={"key": "invalid", "postings": postings}))
     assert await accounting.post(request) == original
-    assert {entry.id for entry in await accounting.journal(end=END)} == {original.id, padded_entry.id}
+    assert await accounting.journal(end=END) == (original,)
     await accounting.post(request.model_copy(update={"key": "old-date", "date": date(1900, 1, 1)}))
-    assert next(row.debit for row in await accounting.trial_balance(end=END) if row.account == "Cash") == Decimal("37.02")
+    assert next(row.debit for row in await accounting.trial_balance(end=END) if row.account == "Cash") == Decimal("24.68")
 
 
 async def test_repeated_accounts_keep_journal_order_and_gross_movements(session: AsyncSession) -> None:
     """Keep individual posting order while aggregating both signs for the same account."""
-    accounting = Accounting(session, actor="test:accountant")
+    accounting = Accounting(session)
     bank = "Bank"
     request = schemas.Journal(
         key="split",
@@ -183,7 +161,7 @@ async def test_repeated_accounts_keep_journal_order_and_gross_movements(session:
 
 async def test_database_isolation(session: AsyncSession) -> None:
     """Reuse codes and keys independently without mixing accounts, locks or reports."""
-    accounting = Accounting(session, actor="test:accountant")
+    accounting = Accounting(session)
     original = await accounting.post(helpers.sale())
     before = await accounting.trial_balance(end=END)
     engine = database.create_async_engine("sqlite+aiosqlite:///:memory:")
@@ -191,7 +169,7 @@ async def test_database_isolation(session: AsyncSession) -> None:
         async with engine.begin() as connection:
             await connection.run_sync(SQLModel.metadata.create_all)
         async with AsyncSession(engine) as second, second.begin():
-            other = Accounting(second, actor="test:accountant")
+            other = Accounting(second)
             foreign_entry = await other.post(helpers.sale(amount="50"))
             foreign_trial = await other.trial_balance()
             await other.close_period(original.date, original.date)
@@ -213,7 +191,7 @@ async def test_database_isolation(session: AsyncSession) -> None:
 
 async def test_balances_across_batches(session: AsyncSession) -> None:
     """Count every movement even when a single account spans multiple batches."""
-    accounting = Accounting(session, actor="test:accountant")
+    accounting = Accounting(session)
     sale = helpers.sale(amount="0.01")
     await accounting.post(sale.model_copy(update={"postings": sale.postings * 1250}))
     cash, sales = await accounting.trial_balance()
@@ -223,7 +201,7 @@ async def test_balances_across_batches(session: AsyncSession) -> None:
 
 async def test_large_aggregate_reports_and_corrections_ignore_decimal_context(session: AsyncSession) -> None:
     """Keep totals exact beyond posting bounds under low ambient Decimal precision."""
-    accounting = Accounting(session, actor="test:accountant")
+    accounting = Accounting(session)
     request = helpers.sale(amount="90000000000000000.00")
     with localcontext() as context:
         context.prec = 2

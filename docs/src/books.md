@@ -42,7 +42,7 @@ engine = database.create_engine("sqlite:///./books.db")
 try:
     SQLModel.metadata.create_all(engine)
     with Session(engine) as session, session.begin():
-        books = Accounting(session, actor="user:42")
+        books = Accounting(session)
         books.transfer(
             debit="bank",
             credit="deposits",
@@ -57,7 +57,7 @@ finally:
     engine.dispose()
 ```
 
-`session.begin()` starts a **transaction**. A successful exit saves both sides of the deposit together. An exception that leaves the block discards both postings. The `actor` identifies who recorded the deposit.
+`session.begin()` starts a **transaction**. A successful exit saves both sides of the deposit together. An exception that leaves the block discards both postings.
 
 ## Follow the examples
 

@@ -4,23 +4,22 @@ from ezstorages import money
 from sqlalchemy import BigInteger, CheckConstraint
 
 
-def _amount(column: str) -> CheckConstraint:
-    return CheckConstraint(
-        f"{column} != 0 AND {column} = CAST({column} AS BIGINT) AND {column} BETWEEN -{money.MAX_UNITS} AND {money.MAX_UNITS}",
-    )
-
-
 class Line(SQLModel, table=True):
     """Store ordered postings in exact signed minor units."""
 
     __tablename__ = "lines"
     __table_args__ = (
-        _amount("units"),
-        _amount("foreign_units"),
         CheckConstraint("position >= 0"),
-        CheckConstraint("length(account) BETWEEN 1 AND 255 AND account = trim(account)"),
-        CheckConstraint("(currency IS NULL) = (foreign_units IS NULL)"),
         CheckConstraint("(units > 0) = (foreign_units > 0)"),
+        CheckConstraint("(currency IS NULL) = (foreign_units IS NULL)"),
+        CheckConstraint("length(account) BETWEEN 1 AND 255 AND account = trim(account)"),
+        CheckConstraint(
+            f"units != 0 AND units = CAST(units AS BIGINT) AND units BETWEEN -{money.MAX_UNITS} AND {money.MAX_UNITS}",
+        ),
+        CheckConstraint(
+            "foreign_units != 0 AND foreign_units = CAST(foreign_units AS BIGINT) "
+            f"AND foreign_units BETWEEN -{money.MAX_UNITS} AND {money.MAX_UNITS}",
+        ),
         CheckConstraint(
             "length(currency) = 3 "
             "AND substr(currency, 1, 1) BETWEEN 'A' AND 'Z' "
@@ -31,7 +30,7 @@ class Line(SQLModel, table=True):
 
     entry_id: UUID = Field(foreign_key="entries.id", primary_key=True)
     position: int = Field(primary_key=True)
+    currency: str | None = None
     account: str = Field(index=True)
     units: int = Field(sa_type=BigInteger)
-    currency: str | None = None
     foreign_units: int | None = Field(default=None, sa_type=BigInteger)

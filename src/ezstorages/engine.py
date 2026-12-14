@@ -4,14 +4,14 @@ from datetime import date
 from pydantic import TypeAdapter
 from sqlmodel import col
 from contextlib import contextmanager
-from ezstorages import money, models, schemas, database
+from ezstorages import money, models, schemas
 from sqlalchemy import ColumnElement
 from sqlalchemy.orm import Session
 from collections.abc import Generator
+from ezstorages.types import AccountCode
 from ezstorages.services import periods, balances, journals
 
-_ACTOR = TypeAdapter(schemas.Actor)
-_ACCOUNT = TypeAdapter(schemas.AccountCode)
+_ACCOUNT = TypeAdapter(AccountCode)
 _DATE = TypeAdapter(date)
 
 
@@ -32,10 +32,9 @@ def _dates(start: date | None, end: date) -> list[ColumnElement[bool]]:
 class Accounting:
     """Operate on the database's books inside a caller-owned transaction."""
 
-    def __init__(self, session: Session, *, actor: str) -> None:
-        """Bind a nonblank actor of up to 255 characters to a caller-owned session."""
+    def __init__(self, session: Session) -> None:
+        """Bind a caller-owned session."""
         self._session = session
-        self._actor = _ACTOR.validate_python(actor)
 
     def _require_transaction(self) -> None:
         if not self._session.in_transaction():
@@ -45,9 +44,19 @@ class Accounting:
     @contextmanager
     def _operation(self) -> Generator[None]:
         self._require_transaction()
-        database.prepare_write(self._session)
+        connection = self._session.connection()
+        if connection.dialect.name == "sqlite":
+            if not connection.exec_driver_sql("PRAGMA foreign_keys").scalar():
+                msg = "Enable SQLite foreign_keys before beginning host transactions"
+                raise ValueError(msg)
+            # Reserve the writer before checking retry keys and closed periods.
+            connection.exec_driver_sql("UPDATE closed_periods SET start = start WHERE 0")
+            driver = connection.connection.driver_connection
+            if driver is None or not driver.in_transaction:
+                msg = "SQLite accounting writes require an outer transaction"
+                raise ValueError(msg)
         with self._session.begin_nested():
-            if self._session.get_bind().dialect.name == "postgresql":
+            if connection.dialect.name == "postgresql":
                 self._session.connection().exec_driver_sql("LOCK TABLE closed_periods IN SHARE ROW EXCLUSIVE MODE")
             yield
 
@@ -65,10 +74,10 @@ class Accounting:
             msg = "Period start must not exceed end"
             raise ValueError(msg)
         with self._operation():
-            return periods.close(self._session, start, end, self._actor)
+            return periods.close(self._session, start, end)
 
     def closed_periods(self) -> tuple[schemas.ClosedPeriod, ...]:
-        """List fiscal locks and their authors.
+        """List fiscal locks.
 
         Returns:
             Closed periods ordered by start date.
@@ -105,7 +114,7 @@ class Accounting:
         """
         with self._operation():
             journal = journals.reversal(self._session, entry_id, date=date, key=key, description=description)
-            return journals.post(self._session, self._actor, journal, journals.amounts(journal), reversal_of=entry_id)
+            return journals.post(self._session, journal, journals.amounts(journal), reversal_of=entry_id)
 
     def post(self, journal: schemas.Journal) -> schemas.Entry:
         """Append a balanced journal to this ledger.
@@ -116,7 +125,7 @@ class Accounting:
         """
         amounts = journals.amounts(journal)
         with self._operation():
-            return journals.post(self._session, self._actor, journal, amounts)
+            return journals.post(self._session, journal, amounts)
 
     def balance(self, account: str, *, start: date | None = None, end: date = date.max) -> Decimal:
         """Calculate movement for a code, returning zero when no lines match.

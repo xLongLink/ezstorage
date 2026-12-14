@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 engine = database.create_engine("sqlite:///./books.db")
 try:
     with Session(engine) as session, session.begin():
-        books = Accounting(session, actor="user:42")
+        books = Accounting(session)
         print(books.balance("deposits"))
 finally:
     engine.dispose()
@@ -41,7 +41,7 @@ Use `Accounting` inside the caller’s transaction. Both APIs accept [exact amou
 | `trial_balance(start=..., end=...)` | Return debits, credits and net movement for codes with postings in the period. |
 | `reverse(entry_id, date=..., key=..., description=...)` | Offset an entry once while preserving the original. |
 | `close_period(start, end)` | Block new postings in an inclusive date range. |
-| `closed_periods()` | List closed periods and the actors who closed them. |
+| `closed_periods()` | List closed periods in order of start date. |
 
 ## Reports
 

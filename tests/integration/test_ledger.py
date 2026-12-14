@@ -12,7 +12,7 @@ FEB = date(2026, 2, 1)
 
 async def test_taxable_sale_trial_balance(session: AsyncSession) -> None:
     """Reconcile a tax-inclusive receipt without counting tax as revenue."""
-    books = Accounting(session, actor="checkout:7")
+    books = Accounting(session)
     assert await books.trial_balance() == ()
     bank = "till"
     vat = "tax-due"
@@ -38,7 +38,7 @@ async def test_taxable_sale_trial_balance(session: AsyncSession) -> None:
 
 async def test_close_retry_and_correct(session: AsyncSession) -> None:
     """Preserve the closed month and offset an error in the next one."""
-    books = Accounting(session, actor="owner")
+    books = Accounting(session)
     rent = "6000"
     bank = "1000"
     original = await books.transfer(date=JAN, key="rent", debit=rent, credit=bank, amount="150.01", description="January rent")
@@ -62,7 +62,7 @@ async def test_close_retry_and_correct(session: AsyncSession) -> None:
 
 async def test_foreign_reversal(session: AsyncSession) -> None:
     """Offset source and base amounts without changing the original journal."""
-    books = Accounting(session, actor="owner")
+    books = Accounting(session)
     expense = "6100"
     bank = "1000"
     request = schemas.Journal(
@@ -92,7 +92,7 @@ async def test_foreign_reversal(session: AsyncSession) -> None:
 
 async def test_invalid_transfers(session: AsyncSession) -> None:
     """Reject inconsistent currencies or ambiguous transfers without posting."""
-    books = Accounting(session, actor="owner")
+    books = Accounting(session)
     cash = "1000"
     rent = "6000"
     with pytest.raises(ValueError, match="distinct"):

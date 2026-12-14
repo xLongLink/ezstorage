@@ -18,10 +18,10 @@ def _async[**P, T](operation: Callable[Concatenate[engine.Accounting, P], T]) ->
 class Accounting:
     """Operate on the database's books inside a caller-owned async transaction."""
 
-    def __init__(self, session: AsyncSession, *, actor: str) -> None:
-        """Bind the actor to a caller-owned async session."""
+    def __init__(self, session: AsyncSession) -> None:
+        """Bind a caller-owned async session."""
         self._session = session
-        self._accounting = engine.Accounting(session.sync_session, actor=actor)
+        self._accounting = engine.Accounting(session.sync_session)
 
     close_period = _async(engine.Accounting.close_period)
     closed_periods = _async(engine.Accounting.closed_periods)

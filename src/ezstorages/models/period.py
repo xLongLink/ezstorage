@@ -11,5 +11,4 @@ class ClosedPeriod(SQLModel, table=True):
 
     start: date = Field(primary_key=True)
     end: date
-    actor: str
     recorded_at: datetime = Field(sa_type=DateTime(timezone=True))

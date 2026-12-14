@@ -28,7 +28,7 @@ def test_sync_transaction_boundaries(tmp_path: Path) -> None:
     try:
         SQLModel.metadata.create_all(engine)
         with Session(engine) as session, session.begin():
-            books = Accounting(session, actor="owner")
+            books = Accounting(session)
             entry = _deposit(books)
 
         def correct(books: Accounting) -> None:
@@ -37,10 +37,10 @@ def test_sync_transaction_boundaries(tmp_path: Path) -> None:
             books.close_period(date(2026, 2, 1), entry.date)
 
         with pytest.raises(ValueError, match="Period start must not exceed end"), Session(engine) as session, session.begin():
-            correct(Accounting(session, actor="owner"))
+            correct(Accounting(session))
 
         with Session(engine) as session, session.begin():
-            books = Accounting(session, actor="owner")
+            books = Accounting(session)
             assert books.journal() == (entry,)
     finally:
         engine.dispose()
@@ -52,7 +52,7 @@ def test_sync_shares_host_transaction() -> None:
     try:
         SQLModel.metadata.create_all(engine)
         with Session(engine) as session, session.begin():
-            books = Accounting(session, actor="owner")
+            books = Accounting(session)
             with session.begin_nested() as savepoint:
                 entry = _deposit(books)
                 assert books.journal() == (entry,)
@@ -61,7 +61,7 @@ def test_sync_shares_host_transaction() -> None:
             assert books.journal() == ()
             _deposit(books)
         with Session(engine) as session, session.begin():
-            books = Accounting(session, actor="owner")
+            books = Accounting(session)
             assert len(books.journal()) == 1
     finally:
         engine.dispose()

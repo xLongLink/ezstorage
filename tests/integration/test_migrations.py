@@ -53,6 +53,6 @@ async def test_host_migration(backend: AsyncEngine, tmp_path: Path) -> None:
     async with backend.begin() as connection:
         await connection.run_sync(generate_and_round_trip)
     async with AsyncSession(backend) as session, session.begin():
-        accounting = Accounting(session, actor="test:accountant")
+        accounting = Accounting(session)
         entry = await accounting.post(helpers.sale())
         assert await accounting.journal(end=entry.date) == (entry,)

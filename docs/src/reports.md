@@ -36,7 +36,7 @@ def inspect(books: Accounting) -> None:
 engine = database.create_engine("sqlite:///./books.db")
 try:
     with Session(engine) as session, session.begin():
-        books = Accounting(session, actor="user:42")
+        books = Accounting(session)
         inspect(books)
 finally:
     engine.dispose()
