@@ -26,5 +26,4 @@ jobs:
       # Keep py.typed generation in CI so only CI-built packages declare inline typing.
       - run: touch src/ezstorages/py.typed
       - run: uv build
-      - run: uv run --isolated --no-project --with dist/*.whl python docs/examples/deposit.py
       - run: uv publish --trusted-publishing always

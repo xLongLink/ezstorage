@@ -10,9 +10,45 @@ Pass a SQLAlchemy or SQLModel `AsyncSession` to `ezstorages.asyncio.Accounting`.
 
 Both examples run independently in memory. The first records the [refundable deposit](./books#record-a-first-entry): EUR 75 received and EUR 75 owed.
 
-<<< @/../examples/deposit.py
+```python
+import asyncio
+from datetime import date
+from ezstorages import models
+from ezstorages.asyncio import Accounting, database
+from sqlalchemy.ext.asyncio import AsyncSession
 
-The script prints the balance after commit. In an application, create the schema, settings and accounts once. Concurrent tasks can share the engine but need separate sessions.
+
+async def main() -> None:
+    engine = database.create_async_engine("sqlite+aiosqlite:///:memory:")
+    try:
+        async with engine.begin() as connection:
+            await connection.run_sync(models.Base.metadata.create_all)
+
+        async with AsyncSession(engine) as session, session.begin():
+            accounting = Accounting(session, actor="user:42")
+            await accounting.initialize(currency="EUR")
+            bank = await accounting.create_account(code="bank", kind="cash")
+            deposits = await accounting.create_account(
+                code="deposits", kind="liability"
+            )
+            await accounting.transfer(
+                debit=bank,
+                credit=deposits,
+                amount="75.00",
+                date=date(2026, 1, 1),
+                key="deposit:1",
+                description="Refundable deposit",
+            )
+            balance = await accounting.balance(bank)
+        print("Bank balance:", balance, "EUR")
+    finally:
+        await engine.dispose()
+
+
+asyncio.run(main())
+```
+
+After commit, the script prints `Bank balance: 75.00 EUR`. In an application, create the schema, settings and accounts once. Concurrent tasks can share the engine but need separate sessions.
 
 ## Record business data atomically
 

@@ -5,7 +5,7 @@ from tests import helpers
 from decimal import Decimal, localcontext
 from datetime import date
 from ezstorages import models, reports, schemas, database
-from sqlalchemy import func, select
+from sqlalchemy import Insert, func, event, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.util import await_only
 from ezstorages.asyncio import Accounting
@@ -97,31 +97,29 @@ async def test_reads_and_writes_require_a_host_transaction(engine: AsyncEngine) 
             assert await accounting.journal(END) == (original,)
 
 
-async def test_cancelled_post_rolls_back_its_flushed_header(session: AsyncSession, monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_cancelled_post_rolls_back_its_inserted_header(session: AsyncSession) -> None:
     """Cancel between header and lines without losing earlier writes or the retry key."""
     accounting, accounts = await helpers.setup(session)
     original = await accounting.post(helpers.sale(accounts))
-    flushed = asyncio.Event()
+    inserted = asyncio.Event()
     blocked = asyncio.Event()
-    flush = session.sync_session.flush
+    connection = (await session.connection()).sync_connection
 
-    def flush_then_wait() -> None:
-        header = any(isinstance(record, models.Entry) and record.key == "cancelled" for record in session.new)
-        flush()
-        if header:
-            flushed.set()
+    def pause_after_header(_connection: object, statement: object, *_args: object) -> None:
+        if isinstance(statement, Insert) and statement.table.name == models.Entry.__tablename__:
+            inserted.set()
             await_only(blocked.wait())
 
     request = helpers.sale(accounts, key="cancelled")
-    with monkeypatch.context() as patch:
-        patch.setattr(session.sync_session, "flush", flush_then_wait)
-        task = asyncio.create_task(accounting.post(request))
-        try:
-            await asyncio.wait_for(flushed.wait(), timeout=5)
-        finally:
-            task.cancel()
-            with pytest.raises(asyncio.CancelledError):
-                await task
+    event.listen(connection, "after_execute", pause_after_header)
+    task = asyncio.create_task(accounting.post(request))
+    try:
+        await asyncio.wait_for(inserted.wait(), timeout=5)
+    finally:
+        event.remove(connection, "after_execute", pause_after_header)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
     assert session.in_transaction()
     assert await accounting.journal(END) == (original,)
     assert await session.scalar(select(func.count()).select_from(models.Entry)) == 1

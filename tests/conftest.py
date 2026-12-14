@@ -3,7 +3,6 @@ import docker
 import pytest
 import secrets
 from uuid import uuid4
-from pathlib import Path
 from contextlib import closing, asynccontextmanager
 from ezstorages import models, database
 from docker.errors import DockerException
@@ -73,7 +72,7 @@ async def postgres_engine(postgres_url: str) -> AsyncGenerator[AsyncEngine]:
 
 
 @pytest.fixture(params=["sqlite", "postgresql"])
-async def backend(request: pytest.FixtureRequest, tmp_path: Path) -> AsyncIterator[AsyncEngine]:
+async def backend(request: pytest.FixtureRequest) -> AsyncIterator[AsyncEngine]:
     """Run the same accounting contracts against both supported databases.
 
     Yields:
@@ -84,6 +83,7 @@ async def backend(request: pytest.FixtureRequest, tmp_path: Path) -> AsyncIterat
         async with postgres_engine(request.getfixturevalue("postgres_url")) as engine:
             yield engine
         return
+    tmp_path = request.getfixturevalue("tmp_path")
     engine = database.create_async_engine(f"sqlite+aiosqlite:///{tmp_path / 'accounting.db'}")
     try:
         yield engine

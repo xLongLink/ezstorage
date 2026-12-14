@@ -194,6 +194,10 @@ def _natural_units(balance: schemas.Balance) -> int:
     return -units if balance.account.kind in {"income", "liability", "equity"} else units
 
 
+def _unclassified_row(balance: schemas.Balance) -> AccountAmount:
+    return AccountAmount(account=balance.account, amount=money.amount(_natural_units(balance)))
+
+
 @dataclass
 class _Section:
     rows: list[AccountAmount] = field(default_factory=list)
@@ -293,19 +297,23 @@ def income_statement(balances: tuple[schemas.Balance, ...]) -> IncomeStatement:
         Credit-positive income, debit-positive expenses and their difference.
 
     """
-    income, expenses, unclassified = _Section(), _Section(), _Section()
-    sections = {"income": income, "expense": expenses, "unclassified": unclassified}
+    income, expenses = _Section(), _Section()
+    unclassified = []
     for balance in _balances(balances):
-        section = sections.get(balance.account.kind)
-        if section is not None:
-            section.add(balance)
+        match balance.account.kind:
+            case "income":
+                income.add(balance)
+            case "expense":
+                expenses.add(balance)
+            case "unclassified":
+                unclassified.append(_unclassified_row(balance))
     return IncomeStatement(
         income=tuple(income.rows),
         expenses=tuple(expenses.rows),
         total_income=money.amount(income.total),
         total_expenses=money.amount(expenses.total),
         net_income=money.amount(income.total - expenses.total),
-        unclassified=tuple(unclassified.rows),
+        unclassified=tuple(unclassified),
     )
 
 
@@ -316,13 +324,16 @@ def balance_sheet(balances: tuple[schemas.Balance, ...]) -> BalanceSheet:
         Assets, liabilities and equity including unclosed earnings, plus any imbalance.
 
     """
-    assets, liabilities, equity, unclassified = _Section(), _Section(), _Section(), _Section()
-    sections = {"asset": assets, "cash": assets, "liability": liabilities, "equity": equity, "unclassified": unclassified}
+    assets, liabilities, equity = _Section(), _Section(), _Section()
+    sections = {"asset": assets, "cash": assets, "liability": liabilities, "equity": equity}
+    unclassified = []
     earnings = 0
     for balance in _balances(balances):
         kind = balance.account.kind
         if kind in {"income", "expense"}:
             earnings -= money.total_units(balance.net)
+        elif kind == "unclassified":
+            unclassified.append(_unclassified_row(balance))
         else:
             sections[kind].add(balance)
     total_equity = equity.total + earnings
@@ -335,7 +346,7 @@ def balance_sheet(balances: tuple[schemas.Balance, ...]) -> BalanceSheet:
         total_equity=money.amount(total_equity),
         earnings=money.amount(earnings),
         difference=money.amount(assets.total - liabilities.total - total_equity),
-        unclassified=tuple(unclassified.rows),
+        unclassified=tuple(unclassified),
     )
 
 

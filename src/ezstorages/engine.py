@@ -28,6 +28,11 @@ def _dates(filters: schemas.ReportFilter) -> list[ColumnElement[bool]]:
     return conditions
 
 
+def _closed_periods(start: date, end: date) -> Select[tuple[models.ClosedPeriod]]:
+    period = models.ClosedPeriod
+    return select(period).where(period.start <= end, period.end >= start)
+
+
 def _posting(line: models.Line) -> schemas.Posting:
     return schemas.Posting(
         account_id=line.account_id,
@@ -153,11 +158,6 @@ class Accounting:
         if count != len(requested):
             raise ValueError(_ACCOUNT_ERROR)
 
-    @staticmethod
-    def _closed_periods(start: date, end: date) -> Select[tuple[models.ClosedPeriod]]:
-        period = models.ClosedPeriod
-        return select(period).where(period.start <= end, period.end >= start)
-
     def close_period(self, start: date, end: date) -> schemas.ClosedPeriod:
         """Lock an inclusive fiscal period against further postings.
 
@@ -172,7 +172,7 @@ class Accounting:
             msg = "Period start must not exceed end"
             raise ValueError(msg)
         with self._operation():
-            record = self._session.scalar(self._closed_periods(start, end).limit(1))
+            record = self._session.scalar(_closed_periods(start, end).limit(1))
             if record is None:
                 record = models.ClosedPeriod(start=start, end=end, actor=self._actor, recorded_at=datetime.now(UTC))
                 self._session.add(record)
@@ -290,7 +290,7 @@ class Accounting:
         if existing is not None:
             self._verify_retry(existing, journal, reversal_of)
             return existing
-        if self._session.scalar(select(self._closed_periods(journal.date, journal.date).exists())):
+        if self._session.scalar(select(_closed_periods(journal.date, journal.date).exists())):
             msg = "Cannot post to a closed period"
             raise ValueError(msg)
         if reversal_of is not None and self._session.scalar(select(exists().where(models.Entry.reversal_of == reversal_of))):
@@ -320,9 +320,8 @@ class Accounting:
         return entry
 
     def _insert(self, entry: schemas.Entry, amounts: tuple[int, ...]) -> None:
-        self._session.add(models.Entry(**entry.model_dump(exclude={"postings", "source_id"})))
-        # Flush the header before its foreign-key lines.
-        self._session.flush()
+        header = entry.model_dump(exclude={"postings", "source_id"})
+        self._session.execute(insert(models.Entry).values(**header))
         lines = [
             {
                 "entry_id": entry.id,

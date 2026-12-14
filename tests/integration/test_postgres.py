@@ -236,8 +236,8 @@ async def test_concurrent_conflicting_payloads_have_one_winner(engine: AsyncEngi
 
 
 @pytest.mark.parametrize("backend", ["postgresql"], indirect=True)
-async def test_failed_flush_preserves_outer_transaction(engine: AsyncEngine) -> None:
-    """Remove partially flushed journals before recovery."""
+async def test_failed_line_insert_preserves_outer_transaction(engine: AsyncEngine) -> None:
+    """Remove partially inserted journals before recovery."""
     accounts = await seeded(engine)
     async with engine.begin() as connection:
         await connection.execute(text("ALTER TABLE bh_lines ADD CONSTRAINT reject_test_units CHECK (units != 13)"))
