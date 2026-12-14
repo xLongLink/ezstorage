@@ -77,6 +77,6 @@ For [async operations](./api#async-application) with persistent books, use `sqli
 
 ## Concurrent writes
 
-SQLite allows one writer. Accounting writes reserve it before key and period checks. Reads do not reserve it but can delay commits.
+SQLite allows one writer. Accounting writes reserve it before checking event IDs and periods. Reads do not reserve it but can delay commits.
 
-If a read-to-write upgrade returns `SQLITE_BUSY`, roll back and retry the entire host transaction with the [same key](./api#retry-the-same-event).
+If a read-to-write upgrade returns `SQLITE_BUSY`, roll back and retry the entire host transaction with the [same event IDs](./api#retry-the-same-event).

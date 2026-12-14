@@ -29,5 +29,6 @@ class Accounting:
     reverse = _async(engine.Accounting.reverse)
     post = _async(engine.Accounting.post)
     balance = _async(engine.Accounting.balance)
+    entry = _async(engine.Accounting.entry)
     journal = _async(engine.Accounting.journal)
     trial_balance = _async(engine.Accounting.trial_balance)

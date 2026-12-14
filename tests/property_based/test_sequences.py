@@ -1,4 +1,5 @@
 import pytest
+from uuid import uuid4
 from tests import helpers
 from datetime import date
 from ezstorages.asyncio import Accounting
@@ -14,16 +15,16 @@ async def test_posting_sequences_preserve_identities_and_corrections(engine: Asy
         expected = 0
         originals = []
         for amount in values:
-            journal = helpers.sale(key=f"sale:{len(originals)}", amount=amount)
-            entry = await accounting.post(journal)
+            journal = helpers.sale(amount=amount)
+            entry = await accounting.post(**journal)
             originals.append(entry)
-            assert (await accounting.post(journal)).id == entry.id
+            assert (await accounting.post(**journal)).id == entry.id
             expected += amount
             trial = await accounting.trial_balance()
             assert sum(row.debit for row in trial) == sum(row.credit for row in trial) == expected
             assert next(row.net for row in trial if row.account == "Cash") == expected
         for entry in originals:
-            await accounting.reverse(entry.id, key=f"correct:{entry.key}", date=date(2026, 1, 2), description="Correct sale")
+            await accounting.reverse(entry.id, id=uuid4(), date=date(2026, 1, 2), description="Correct sale")
         entries = await accounting.journal()
         reconstructed = sum(posting.amount for entry in entries for posting in entry.postings if posting.account == "Cash")
         assert reconstructed == 0

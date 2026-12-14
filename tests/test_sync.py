@@ -1,4 +1,5 @@
 import pytest
+from uuid import uuid4
 from tests import helpers
 from pathlib import Path
 from datetime import date
@@ -15,7 +16,7 @@ def _deposit(books: Accounting) -> models.Entry:
         credit=capital,
         amount=amount,
         date=date(2026, 1, 1),
-        key="deposit",
+        id=uuid4(),
         description="Owner deposit",
     )
     assert books.balance(bank) == amount
@@ -33,7 +34,7 @@ def test_sync_transaction_boundaries(tmp_path: Path) -> None:
             entry = _deposit(books)
 
         def correct(books: Accounting) -> None:
-            books.reverse(entry.id, date=entry.date, key="correction", description="Duplicate deposit")
+            books.reverse(entry.id, date=entry.date, id=uuid4(), description="Duplicate deposit")
             assert all(balance.net == 0 for balance in books.trial_balance())
             books.close_period(date(2026, 2, 1), entry.date)
 

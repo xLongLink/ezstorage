@@ -6,7 +6,7 @@ EZstorages records transactions in your Python application’s database. In **do
 | --- | --- |
 | Authorizes access and selects the books | Uses the supplied session |
 | Chooses accounts, currency and unit | Checks that debits equal credits |
-| Assigns event keys and prevents duplicate business records | Returns the original entry on identical retries |
+| Assigns event UUIDs and prevents duplicate business records | Returns the original entry on identical retries |
 | Commits or rolls back | Writes each entry and its account movements together |
 
 ## Installation
@@ -30,6 +30,7 @@ flowchart LR
 Save `sale.py` beside [`sqlite_setup.py`](./sqlite#connection-settings). Run `python sale.py` for a fresh in-memory database.
 
 ```python
+from uuid import uuid4
 from datetime import date
 from ezstorages import Accounting
 from sqlmodel import SQLModel, Session, create_engine
@@ -38,6 +39,7 @@ from sqlite_setup import configure_sqlite
 engine = create_engine("sqlite:///:memory:")
 configure_sqlite(engine)
 SQLModel.metadata.create_all(engine)
+sale_id = uuid4()
 
 with Session(engine) as session, session.begin():
     books = Accounting(session)
@@ -46,7 +48,7 @@ with Session(engine) as session, session.begin():
         credit="service-income",
         amount=1_200,
         date=date(2026, 3, 1),
-        key="sale:42",
+        id=sale_id,
         description="Repair service",
     )
 
@@ -56,6 +58,8 @@ with Session(engine) as session, session.begin():
 
 engine.dispose()
 ```
+
+Generate `sale_id` once per sale. In an application, reuse the stored sale UUID for [retries](./api#retry-the-same-event).
 
 The second session prints `1200 -1200` because the first committed. Negative revenue here means a credit, not a loss.
 

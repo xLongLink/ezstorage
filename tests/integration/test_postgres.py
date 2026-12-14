@@ -2,7 +2,7 @@ import pytest
 import asyncio
 from uuid import UUID, uuid4
 from tests import helpers, conftest
-from ezstorages import models, schemas
+from ezstorages import models
 from sqlalchemy import Uuid, Table, Column, Integer, MetaData, func, text, select
 from sqlalchemy.exc import IntegrityError, PendingRollbackError
 from ezstorages.asyncio import Accounting
@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engin
 async def test_overlapping_period_closes(engine: AsyncEngine) -> None:
     """Only one overlapping lock may commit, even on an empty ledger."""
     ready = asyncio.Barrier(2)
-    day = helpers.sale().date
+    day = helpers.sale()["date"]
 
     async def close(end: int) -> models.ClosedPeriod | None:
         async with AsyncSession(engine) as session, session.begin():
@@ -35,15 +35,16 @@ async def test_overlapping_period_closes(engine: AsyncEngine) -> None:
 async def test_concurrent_posting_and_idempotency(engine: AsyncEngine) -> None:
     """Serialize concurrent retries without duplicating entries or losing independent writes."""
 
-    async def post(key: str) -> UUID:
+    async def post(event_id: UUID) -> UUID:
         async with AsyncSession(engine) as session, session.begin():
             accounting = Accounting(session)
-            return (await accounting.post(helpers.sale(key))).id
+            return (await accounting.post(**helpers.sale(event_id))).id
 
     workers = 8
-    repeated = await asyncio.wait_for(asyncio.gather(*(post("same") for _ in range(workers))), timeout=20)
-    assert len(set(repeated)) == 1
-    unique = await asyncio.wait_for(asyncio.gather(*(post(f"unique:{index}") for index in range(workers))), timeout=20)
+    shared_id = uuid4()
+    repeated = await asyncio.wait_for(asyncio.gather(*(post(shared_id) for _ in range(workers))), timeout=20)
+    assert set(repeated) == {shared_id}
+    unique = await asyncio.wait_for(asyncio.gather(*(post(uuid4()) for _ in range(workers))), timeout=20)
     assert len(set(unique)) == workers
     async with AsyncSession(engine) as session, session.begin():
         accounting = Accounting(session)
@@ -51,8 +52,8 @@ async def test_concurrent_posting_and_idempotency(engine: AsyncEngine) -> None:
         assert trial[0].debit == trial[1].credit == (workers + 1) * 1001
         assert trial[0].credit == trial[1].debit == 0
         assert len(await accounting.journal()) == workers + 1
-        with pytest.raises(ValueError, match="Idempotency key"):
-            await accounting.post(helpers.sale("same").model_copy(update={"description": "Changed"}))
+        with pytest.raises(ValueError, match="Entry ID"):
+            await accounting.post(**(helpers.sale(shared_id) | {"description": "Changed"}))
 
 
 async def test_business_and_accounting_rollback_together(engine: AsyncEngine) -> None:
@@ -62,14 +63,14 @@ async def test_business_and_accounting_rollback_together(engine: AsyncEngine) ->
     async with engine.begin() as connection:
         await connection.run_sync(metadata.create_all)
     operation_id = uuid4()
-    request = helpers.sale("rollback")
+    request = helpers.sale(operation_id)
 
     async def fail_host_transaction() -> None:
         async with sqlmodel.AsyncSession(engine) as session:
             assert await session.scalar(select(business.c.id)) is None
             await session.exec(business.insert().values(id=operation_id, amount=1001))
             accounting = Accounting(session)
-            await accounting.post(request)
+            await accounting.post(**request)
             assert session.in_transaction()
             msg = "business failure"
             raise RuntimeError(msg)
@@ -81,14 +82,14 @@ async def test_business_and_accounting_rollback_together(engine: AsyncEngine) ->
         accounting = Accounting(session)
         assert not await accounting.journal()
         await session.exec(business.insert().values(id=operation_id, amount=1001))
-        recovered = await accounting.post(request)
+        recovered = await accounting.post(**request)
     async with AsyncSession(engine) as session, session.begin():
         assert await session.scalar(select(func.count()).select_from(business)) == 1
         accounting = Accounting(session)
-        assert await accounting.journal() == (recovered,)
-        assert await accounting.post(request) == recovered
+        assert await accounting.entry(operation_id) == recovered
+        assert await accounting.post(**request) == recovered
         assert await session.scalar(select(func.count()).select_from(models.Entry)) == 1
-        assert await session.scalar(select(func.count()).select_from(models.Posting)) == len(request.postings)
+        assert await session.scalar(select(func.count()).select_from(models.Posting)) == len(request["postings"])
 
 
 async def test_host_savepoint_rollback_preserves_outer_work(engine: AsyncEngine) -> None:
@@ -98,16 +99,16 @@ async def test_host_savepoint_rollback_preserves_outer_work(engine: AsyncEngine)
     async with engine.begin() as connection:
         await connection.run_sync(metadata.create_all)
     earlier_id, retried_id = uuid4(), uuid4()
-    request = helpers.sale("nested")
+    request = helpers.sale(retried_id)
     async with AsyncSession(engine) as session, session.begin():
         accounting = Accounting(session)
         await session.execute(business.insert().values(id=earlier_id))
-        original = await accounting.post(helpers.sale("earlier"))
+        original = await accounting.post(**helpers.sale(earlier_id))
 
         async def fail_host_savepoint() -> None:
             async with session.begin_nested():
                 await session.execute(business.insert().values(id=retried_id))
-                await accounting.post(request)
+                await accounting.post(**request)
                 msg = "host savepoint failed"
                 raise RuntimeError(msg)
 
@@ -118,12 +119,12 @@ async def test_host_savepoint_rollback_preserves_outer_work(engine: AsyncEngine)
         assert surviving_operations.all() == [earlier_id]
         assert await accounting.journal() == (original,)
         await session.execute(business.insert().values(id=retried_id))
-        recovered = await accounting.post(request)
+        recovered = await accounting.post(**request)
     async with AsyncSession(engine) as session, session.begin():
         assert set(await session.scalars(select(business.c.id))) == {earlier_id, retried_id}
         accounting = Accounting(session)
         assert {entry.id for entry in await accounting.journal()} == {original.id, recovered.id}
-        assert await accounting.post(request) == recovered
+        assert await accounting.post(**request) == recovered
 
 
 async def _wait_for_lock(engine: AsyncEngine, blocker_pid: int, waiter_pid: int) -> None:
@@ -142,13 +143,13 @@ async def test_post_waits_for_period_close(engine: AsyncEngine) -> None:
         async with AsyncSession(engine) as closer, closer.begin():
             blocker_pid = await closer.scalar(text("SELECT pg_backend_pid()"))
             closing = Accounting(closer)
-            original = await closing.post(request)
-            await closing.close_period(request.date, request.date)
-            task = asyncio.create_task(books.post(helpers.sale("late")))
+            original = await closing.post(**request)
+            await closing.close_period(request["date"], request["date"])
+            task = asyncio.create_task(books.post(**helpers.sale()))
             await _wait_for_lock(engine, blocker_pid, waiter_pid)
         with pytest.raises(ValueError, match="closed period"):
             await asyncio.wait_for(task, timeout=5)
-        assert await books.post(request) == original
+        assert await books.post(**request) == original
         assert await books.journal() == (original,)
 
 
@@ -162,8 +163,8 @@ async def test_cancelled_ledger_lock_wait_requires_host_rollback(engine: AsyncEn
         waiter_pid = await session.scalar(text("SELECT pg_backend_pid()"))
         async with AsyncSession(engine) as blocker, blocker.begin():
             blocker_pid = await blocker.scalar(text("SELECT pg_backend_pid()"))
-            await Accounting(blocker).close_period(request.date, request.date)
-            task = asyncio.create_task(accounting.post(request))
+            await Accounting(blocker).close_period(request["date"], request["date"])
+            task = asyncio.create_task(accounting.post(**request))
             try:
                 await _wait_for_lock(engine, blocker_pid, waiter_pid)
             finally:
@@ -178,27 +179,28 @@ async def test_cancelled_ledger_lock_wait_requires_host_rollback(engine: AsyncEn
         assert await session.scalar(text("SELECT to_regclass('pending_work')")) is None
         accounting = Accounting(session)
         assert await accounting.journal() == ()
-        recovered = await accounting.post(request)
+        recovered = await accounting.post(**request)
     async with AsyncSession(engine) as session, session.begin():
         accounting = Accounting(session)
         assert await accounting.journal() == (recovered,)
-        assert await accounting.post(request) == recovered
+        assert await accounting.post(**request) == recovered
 
 
 async def test_concurrent_conflicting_payloads_have_one_winner(engine: AsyncEngine) -> None:
     """Commit one payload and reject the competing payload without extra rows."""
     ready = asyncio.Barrier(2)
-    requests = (helpers.sale(amount=1_001), helpers.sale(amount=2_002))
+    event_id = uuid4()
+    requests = (helpers.sale(event_id, amount=1_001), helpers.sale(event_id, amount=2_002))
 
-    async def post(request: schemas.Journal) -> models.Entry:
+    async def post(request: helpers.Sale) -> models.Entry:
         async with AsyncSession(engine) as session, session.begin():
             accounting = Accounting(session)
             await ready.wait()
-            return await accounting.post(request)
+            return await accounting.post(**request)
 
     results = await asyncio.wait_for(asyncio.gather(*(post(request) for request in requests), return_exceptions=True), timeout=20)
     entries = [result for result in results if isinstance(result, models.Entry)]
-    conflicts = [result for result in results if isinstance(result, ValueError) and "Idempotency key" in str(result)]
+    conflicts = [result for result in results if isinstance(result, ValueError) and "Entry ID" in str(result)]
     assert len(entries) == 1
     assert len(conflicts) == 1
     winner = entries[0]
@@ -220,11 +222,12 @@ async def test_failed_line_insert_preserves_outer_transaction(engine: AsyncEngin
         await connection.execute(text("ALTER TABLE postings ADD CONSTRAINT reject_test_units CHECK (units != 13)"))
     async with AsyncSession(engine) as session, session.begin():
         accounting = Accounting(session)
-        entry = await accounting.post(helpers.sale("valid"))
+        rejected_id = uuid4()
+        entry = await accounting.post(**helpers.sale())
         with pytest.raises(IntegrityError):
-            await accounting.post(helpers.sale("rejected", amount=13))
+            await accounting.post(**helpers.sale(rejected_id, amount=13))
         assert await accounting.journal() == (entry,)
-        recovered = await accounting.post(helpers.sale("rejected"))
+        recovered = await accounting.post(**helpers.sale(rejected_id))
     async with AsyncSession(engine) as session, session.begin():
         accounting = Accounting(session)
         assert {item.id for item in await accounting.journal()} == {entry.id, recovered.id}

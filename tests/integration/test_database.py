@@ -15,7 +15,7 @@ async def test_accounting_only_rollback(engine: AsyncEngine) -> None:
     """Never let a released accounting savepoint commit the host transaction."""
     async with AsyncSession(engine) as session, session.begin():
         accounting = Accounting(session)
-        await accounting.post(helpers.sale())
+        await accounting.post(**helpers.sale())
         await session.rollback()
     async with AsyncSession(engine) as session, session.begin():
         assert await session.scalar(select(models.Entry.id)) is None
@@ -29,12 +29,12 @@ async def test_sqlite_reader_does_not_reserve_writer(engine: AsyncEngine) -> Non
         assert not await books.journal()
         async with AsyncSession(engine) as writer, writer.begin():
             other = Accounting(writer)
-            await other.post(helpers.sale())
+            await other.post(**helpers.sale())
             assert not await books.journal()
             await writer.rollback()
     async with AsyncSession(engine) as session, session.begin():
         books = Accounting(session)
-        entry = await books.post(helpers.sale(amount=2_000))
+        entry = await books.post(**helpers.sale(amount=2_000))
         assert await books.journal() == (entry,)
 
 
@@ -47,7 +47,7 @@ async def test_host_sqlite_outer_rollback(tmp_path: Path) -> None:
             await connection.run_sync(SQLModel.metadata.create_all)
         async with AsyncSession(engine) as session, session.begin():
             accounting = Accounting(session)
-            await accounting.post(helpers.sale())
+            await accounting.post(**helpers.sale())
             await session.rollback()
         async with AsyncSession(engine) as session, session.begin():
             assert await session.scalar(select(models.Entry.id)) is None
@@ -57,7 +57,7 @@ async def test_host_sqlite_outer_rollback(tmp_path: Path) -> None:
             await connection.exec_driver_sql("INSERT INTO host_work VALUES (1)")
             accounting = Accounting(session)
             with pytest.raises(ValueError, match="foreign_keys"):
-                await accounting.post(helpers.sale())
+                await accounting.post(**helpers.sale())
             assert (await connection.exec_driver_sql("SELECT id FROM host_work")).scalar_one() == 1
     finally:
         await engine.dispose()
@@ -67,7 +67,7 @@ async def test_utc_round_trip_and_posting_constraints(engine: AsyncEngine) -> No
     """Restore UTC after reconnect and reject invalid direct posting writes."""
     async with AsyncSession(engine) as session, session.begin():
         accounting = Accounting(session)
-        original = await accounting.post(helpers.sale())
+        original = await accounting.post(**helpers.sale())
     async with AsyncSession(engine) as session, session.begin():
         accounting = Accounting(session)
         restored = (await accounting.journal())[0]

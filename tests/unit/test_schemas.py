@@ -16,6 +16,6 @@ async def test_unbalanced_journal_fails_before_database_access() -> None:
     """Reject an unbalanced request before opening a savepoint or locking the ledger."""
     books = Accounting(AsyncSession())
     request = helpers.sale()
-    unbalanced = request.model_copy(update={"postings": request.postings[:1] * 2})
+    request["postings"] = (("Cash", 1), ("Sales", -2))
     with pytest.raises(ValueError, match="sum exactly to zero"):
-        await books.post(unbalanced)
+        await books.post(**request)

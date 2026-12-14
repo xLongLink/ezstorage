@@ -12,7 +12,6 @@ class Entry(SQLModel, table=True):
 
     id: UUID = Field(primary_key=True)
     description: str
-    key: str = Field(unique=True)
     date: dt.date = Field(index=True)
     recorded_at: dt.datetime = Field(sa_type=DateTime(timezone=True))
     reversal_of: UUID | None = Field(default=None, foreign_key="entries.id", unique=True)

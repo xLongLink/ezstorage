@@ -23,13 +23,14 @@ Pass an `AsyncSession` to `ezstorages.asyncio.Accounting` and `await` each metho
 
 `ezstorages.Accounting` takes a SQLModel or SQLAlchemy `Session`. Both APIs require an active host transaction.
 
-After `*`, pass arguments by keyword. Use `datetime.date` for dates, `str` for codes, keys and descriptions, and `int` for amounts in [minor units](./amounts) (`7525` for EUR 75.25).
+Pass arguments after `*` by keyword. Use `datetime.date` for dates and `uuid.UUID` for `id` and `entry_id`. Codes and descriptions are strings. Amounts are integers in [minor units](./amounts).
 
 | Method | Result |
 | --- | --- |
-| `transfer(*, debit, credit, amount, date, key, description)` | Calls `post()` with the debit first and returns `models.Entry`. Supply two distinct [account codes](#account-codes) and a positive integer amount. |
-| `post(journal)` | `models.Entry` with the ordered postings of a [`schemas.Journal`](#journal-requirements). |
-| `reverse(entry_id, *, date, key, description)` | `models.Entry` with opposite amounts and `reversal_of` set to the original UUID. |
+| `transfer(*, debit, credit, amount, date, id, description)` | Returns `models.Entry` with the debit first. Supply two distinct [account codes](#account-codes) and a positive integer amount. |
+| `post(*, id, date, description, postings)` | Records ordered [account and amount pairs](#journal-requirements) and returns `models.Entry`. |
+| `entry(entry_id)` | Returns the entry for this event UUID, or `None` if absent. |
+| `reverse(entry_id, *, date, id, description)` | `models.Entry` with opposite amounts and `reversal_of` set to the original UUID. |
 | `close_period(start, end)` | `models.ClosedPeriod` for the inclusive range. An identical range returns the existing record. |
 | `closed_periods()` | Tuple of `models.ClosedPeriod` records in start date order. |
 | `balance(account, *, start=None, end=date.max)` | Integer debits minus credits for one code, or zero when no postings match. |
@@ -46,14 +47,14 @@ The host validates its [chart of accounts](./books#choose-account-codes). EZstor
 
 ## Journal requirements
 
-| `schemas.Journal` field | Required value |
+| `post()` argument | Required value |
 | --- | --- |
 | `date` | Accounting date |
-| [`key`](#retry-the-same-event) | 1–255 characters |
+| [`id`](#retry-the-same-event) | The event’s UUID |
 | `description` | 1–4,000 characters |
-| `postings` | 2–10,000 `schemas.Posting` objects, each with `account` and nonzero integer `amount` |
+| `postings` | 2–10,000 ordered `(account, amount)` pairs with nonzero integer amounts |
 
-Schemas reject unknown fields. `post()` requires a [zero total](./postings).
+The engine trims surrounding whitespace from descriptions before checking their length. `post()` requires a [zero total](./postings).
 
 Each posting’s absolute amount must not exceed 9,000,000,000,000,000,000 minor units. Report totals may exceed this limit. Amounts reject `bool`, `str`, `float` and `Decimal`.
 
@@ -69,9 +70,17 @@ The host authorizes access and selects one [SQLite](./sqlite) or [PostgreSQL](./
 
 ## Retry the same event
 
-If confirmation is lost, repeat the original request. **Idempotency** means an identical retry returns the original entry even after closing. Keep the database-wide key, date, description, ordered postings and reversal target unchanged. The host handles duplicate business records separately.
+Use the UUID of the business event as `id`. For example, use the payment ID, not the order ID, because one order can have several payments. Save the payment and its entry in the same transaction.
 
-For an incorrect entry, [reverse it](./walkthrough#close-january-and-reverse) instead. Each entry permits one direct reversal. A replacement can share that transaction but needs a new key.
+If confirmation is lost, repeat the request with the same UUID. An identical retry returns the original entry, even after closing. Changing the date, description, ordered postings or reversal target raises `ValueError`. You do not need to call `entry()` before posting.
+
+A new UUID identifies a new event. Prevent duplicate business records in the host, for example with a unique constraint on the provider and payment reference.
+
+To [reverse an entry](./walkthrough#close-january-and-reverse), pass the original UUID as `entry_id` and the cancellation UUID as `id`. Each original permits one direct reversal.
+
+### Migrate existing entries
+
+Before removing `entries.key`, save the mapping from each old key to `entries.id` in the host. Use those existing UUIDs for retries. Preserve entry IDs, posting references and reversal links. Drop the old key column and its unique constraint in a host migration. `create_all()` does not update existing tables.
 
 ## Errors and retries
 
@@ -80,7 +89,7 @@ Invalid fields raise Pydantic’s `ValidationError`, a `ValueError` subclass. Ot
 | Operation | Rejection conditions |
 | --- | --- |
 | All writes | SQLite foreign keys are disabled or the outer database transaction is missing. |
-| `post`, `transfer`, `reverse` | A key conflicts with another request or a new entry falls in a closed period. |
+| `post`, `transfer`, `reverse` | An event ID conflicts with another request or a new entry falls in a closed period. |
 | `post` | The entry does not balance. |
 | `transfer` | The amount is not positive or both codes identify the same account. |
 | `reverse` | The original is missing, is dated later than the reversal or already has a different reversal. |
@@ -91,4 +100,4 @@ Invalid fields raise Pydantic’s `ValidationError`, a `ValueError` subclass. Ot
 
 Each write uses a [savepoint](./architecture#transaction-lifecycle). Validation and database errors propagate. The host’s `session.begin()` commits on success and rolls back if an exception escapes.
 
-Cancellation can invalidate the connection. Roll back fully and retry in a new session with the same keys.
+Cancellation can invalidate the connection. Roll back fully and retry in a new session with the same event IDs.

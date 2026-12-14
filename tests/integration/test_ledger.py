@@ -1,7 +1,6 @@
 import pytest
 from uuid import uuid4
 from datetime import date
-from ezstorages import schemas
 from ezstorages.asyncio import Accounting
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -16,17 +15,16 @@ async def test_taxable_sale_trial_balance(session: AsyncSession) -> None:
     bank = "till"
     vat = "tax-due"
     sales = "meals"
-    invoice = schemas.Journal(
+    await books.post(
         date=JAN,
-        key="invoice",
+        id=uuid4(),
         description="Cash sale",
         postings=(
-            schemas.Posting(account=bank, amount=10_810),
-            schemas.Posting(account=sales, amount=-10_000),
-            schemas.Posting(account=vat, amount=-810),
+            (bank, 10_810),
+            (sales, -10_000),
+            (vat, -810),
         ),
     )
-    await books.post(invoice)
     balances = await books.trial_balance()
     assert {row.account: row.net for row in balances} == {
         bank: 10_810,
@@ -41,20 +39,25 @@ async def test_close_retry_and_correct(session: AsyncSession) -> None:
     rent = "6000"
     bank = "1000"
     amount = 15_001
-    original = await books.transfer(date=JAN, key="rent", debit=rent, credit=bank, amount=amount, description="January rent")
+    rent_id, undo_id = uuid4(), uuid4()
+    assert await books.entry(rent_id) is None
+    original = await books.transfer(date=JAN, id=rent_id, debit=rent, credit=bank, amount=amount, description="January rent")
     close = await books.close_period(JAN, date(2026, 1, 31))
     assert await books.closed_periods() == (close,)
     assert await books.close_period(close.start, close.end) == close
     with pytest.raises(ValueError, match="overlap"):
         await books.close_period(close.end, FEB)
-    assert await books.transfer(date=JAN, key="rent", debit=rent, credit=bank, amount=amount, description="January rent") == original
+    assert await books.transfer(date=JAN, id=rent_id, debit=rent, credit=bank, amount=amount, description="January rent") == original
     with pytest.raises(ValueError, match="closed"):
-        await books.reverse(original.id, date=close.end, key="undo", description="Duplicate invoice")
-    reversal = await books.reverse(original.id, date=FEB, key="undo", description="Duplicate invoice")
-    assert reversal.reversal_of == original.id
-    assert await books.reverse(original.id, date=FEB, key="undo", description="Duplicate invoice") == reversal
+        await books.reverse(original.id, date=close.end, id=undo_id, description="Duplicate invoice")
+    reversal = await books.reverse(original.id, date=FEB, id=undo_id, description="Duplicate invoice")
+    assert reversal.reversal_of == rent_id
+    assert await books.entry(undo_id) == reversal
+    with pytest.raises(ValueError, match="Entry ID"):
+        await books.post(id=undo_id, date=FEB, description="Duplicate invoice", postings=[(rent, -amount), (bank, amount)])
+    assert await books.reverse(original.id, date=FEB, id=undo_id, description="Duplicate invoice") == reversal
     with pytest.raises(ValueError, match="already reversed"):
-        await books.reverse(original.id, date=FEB, key="again", description="Duplicate invoice")
+        await books.reverse(original.id, date=FEB, id=uuid4(), description="Duplicate invoice")
     assert await books.journal() == (original, reversal)
     assert await books.balance(bank, end=close.end) == -amount
     assert await books.balance(bank) == 0
@@ -65,22 +68,21 @@ async def test_compound_reversal(session: AsyncSession) -> None:
     books = Accounting(session)
     expense = "6100"
     bank = "1000"
-    request = schemas.Journal(
+    entry = await books.post(
         date=JAN,
-        key="invoice",
+        id=uuid4(),
         description="Shared expense",
         postings=(
-            schemas.Posting(account=expense, amount=9_000),
-            schemas.Posting(account=expense, amount=4_500),
-            schemas.Posting(account=bank, amount=-13_500),
+            (expense, 9_000),
+            (expense, 4_500),
+            (bank, -13_500),
         ),
     )
-    entry = await books.post(request)
     expense_total = 13_500
     assert await books.balance(expense) == expense_total
     with pytest.raises(ValueError, match="not found"):
-        await books.reverse(uuid4(), date=FEB, key="undo", description="Unknown entry")
-    await books.reverse(entry.id, date=FEB, key="undo", description="Returned")
+        await books.reverse(uuid4(), date=FEB, id=uuid4(), description="Unknown entry")
+    await books.reverse(entry.id, date=FEB, id=uuid4(), description="Returned")
     original, reversal = await books.journal()
     assert original == entry
     assert [item.amount for item in reversal.postings] == [-9000, -4500, expense_total]
@@ -93,9 +95,9 @@ async def test_invalid_transfers(session: AsyncSession) -> None:
     cash = "1000"
     rent = "6000"
     with pytest.raises(ValueError, match="distinct"):
-        await books.transfer(date=JAN, key="same", debit=" 1000 ", credit=cash, amount=2_000, description="Same code")
+        await books.transfer(date=JAN, id=uuid4(), debit=" 1000 ", credit=cash, amount=2_000, description="Same code")
     with pytest.raises(ValueError, match="account"):
-        await books.transfer(date=JAN, key="blank", debit="  ", credit=cash, amount=2_000, description="Blank code")
+        await books.transfer(date=JAN, id=uuid4(), debit="  ", credit=cash, amount=2_000, description="Blank code")
     with pytest.raises(ValueError, match="positive"):
-        await books.transfer(date=JAN, key="rent", debit=rent, credit=cash, amount=-2_000, description="Rent")
+        await books.transfer(date=JAN, id=uuid4(), debit=rent, credit=cash, amount=-2_000, description="Rent")
     assert not await books.journal()

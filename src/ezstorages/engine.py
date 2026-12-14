@@ -6,7 +6,7 @@ from contextlib import contextmanager
 from ezstorages import models, schemas
 from sqlalchemy import ColumnElement
 from sqlalchemy.orm import Session
-from collections.abc import Generator
+from collections.abc import Sequence, Generator
 from ezstorages.types import Money, AccountCode
 from ezstorages.services import periods, balances, journals
 
@@ -48,7 +48,7 @@ class Accounting:
             if not connection.exec_driver_sql("PRAGMA foreign_keys").scalar():
                 msg = "Enable SQLite foreign_keys before beginning host transactions"
                 raise ValueError(msg)
-            # Reserve the writer before checking retry keys and closed periods.
+            # Reserve the writer before checking event IDs and closed periods.
             connection.exec_driver_sql("UPDATE closed_periods SET start = start WHERE 0")
             driver = connection.connection.driver_connection
             if driver is None or not driver.in_transaction:
@@ -92,7 +92,7 @@ class Accounting:
         credit: str,
         amount: Money,
         date: date,
-        key: str,
+        id: UUID,  # ruff: ignore[builtin-argument-shadowing]
         description: str,
     ) -> models.Entry:
         """Transfer a positive number of minor units between distinct accounts.
@@ -100,11 +100,22 @@ class Accounting:
         Returns:
             The posted entry with the debit first.
 
-        """
-        journal = journals.transfer(debit=debit, credit=credit, amount=amount, date=date, key=key, description=description)
-        return self.post(journal)
+        Raises:
+            ValueError: The amount is not positive or the accounts coincide.
 
-    def reverse(self, entry_id: UUID, *, date: date, key: str, description: str) -> models.Entry:
+        """
+        debit_line = schemas.Posting(account=debit, amount=amount)
+        if debit_line.amount < 0:
+            msg = "Transfer amount must be positive"
+            raise ValueError(msg)
+        credit_line = schemas.Posting(account=credit, amount=-debit_line.amount)
+        if debit_line.account == credit_line.account:
+            msg = "Transfer requires distinct accounts"
+            raise ValueError(msg)
+        journal = schemas.Journal(id=id, date=date, description=description, postings=(debit_line, credit_line))
+        return self._post(journal)
+
+    def reverse(self, entry_id: UUID, *, date: date, id: UUID, description: str) -> models.Entry:  # ruff: ignore[builtin-argument-shadowing]
         """Offset an existing entry once, on or after its original date.
 
         Returns:
@@ -112,20 +123,33 @@ class Accounting:
 
         """
         with self._operation():
-            journal = journals.reversal(self._session, entry_id, date=date, key=key, description=description)
-            journals.validate(journal)
+            journal = journals.reversal(self._session, entry_id, date=date, reversal_id=id, description=description)
             return journals.post(self._session, journal, reversal_of=entry_id)
 
-    def post(self, journal: schemas.Journal) -> models.Entry:
+    def post(self, *, id: UUID, date: date, description: str, postings: Sequence[tuple[str, Money]]) -> models.Entry:  # ruff: ignore[builtin-argument-shadowing]
         """Append a balanced journal to this ledger.
 
         Returns:
             The posted entry or the original entry on an identical retry.
 
         """
-        journals.validate(journal)
+        lines = tuple(schemas.Posting(account=account, amount=amount) for account, amount in postings)
+        journal = schemas.Journal(id=id, date=date, description=description, postings=lines)
+        return self._post(journal)
+
+    def _post(self, journal: schemas.Journal) -> models.Entry:
         with self._operation():
             return journals.post(self._session, journal)
+
+    def entry(self, entry_id: UUID) -> models.Entry | None:
+        """Look up an event in the current ledger.
+
+        Returns:
+            The entry with this UUID, or None if it has not been posted.
+
+        """
+        self._require_transaction()
+        return journals.find(self._session, entry_id)
 
     def balance(self, account: str, *, start: date | None = None, end: date = date.max) -> int:
         """Calculate movement for a code, returning zero when no postings match.
