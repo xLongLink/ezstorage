@@ -18,6 +18,15 @@ def test_numeric_date_is_not_a_timestamp() -> None:
         )
 
 
+def test_account_whitespace_in_transfers() -> None:
+    """Reject blank codes and transfers between equivalent account codes."""
+    ledger = Ledger(AsyncSession())
+    with pytest.raises(ValueError, match="distinct"):
+        _ = ledger["1000"] >> ledger[" 1000 "](2_000)
+    with pytest.raises(ValueError, match="at least 1 character"):
+        _ = ledger["  "]
+
+
 async def test_inverted_dates_fail_before_database_access() -> None:
     """Reject reversed dates even when no database is bound."""
     ledger = Ledger(AsyncSession())

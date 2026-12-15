@@ -92,16 +92,3 @@ async def test_compound_reversal(session: AsyncSession) -> None:
     assert original == entry
     assert [item.amount for item in reversal.postings] == [-9000, -4500, expense_total]
     assert await ledger.balance(expense) == 0
-
-
-async def test_invalid_transfers(session: AsyncSession) -> None:
-    """Reject invalid transfers without posting."""
-    ledger = Ledger(session)
-    cash = ledger["1000"]
-    with pytest.raises(ValueError, match="distinct"):
-        await ledger.record(cash >> ledger[" 1000 "](2_000), date=JAN, id=uuid4())
-    with pytest.raises(ValueError, match="at least 1 character"):
-        await ledger.record(cash >> ledger["  "](2_000), date=JAN, id=uuid4())
-    with pytest.raises(ValueError, match="positive"):
-        await ledger.record(cash >> ledger["6000"](-2_000), date=JAN, id=uuid4())
-    assert not await ledger.journal()

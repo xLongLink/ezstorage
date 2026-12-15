@@ -70,6 +70,7 @@ async def test_utc_round_trip_and_posting_constraints(engine: AsyncEngine) -> No
     async with AsyncSession(engine) as session, session.begin():
         ledger = Ledger(session)
         original = await ledger.post(**helpers.sale())
+    assert {posting.entry_id for posting in original.postings} == {original.id}
     async with AsyncSession(engine) as session, session.begin():
         ledger = Ledger(session)
         restored = (await ledger.journal())[0]

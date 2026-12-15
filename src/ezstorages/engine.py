@@ -13,19 +13,23 @@ from collections.abc import Sequence, Generator
 from ezstorages.types import ACCOUNT_CODE, DateInput, AmountInput, AccountingDate, major_units
 from ezstorages.services import periods, balances, journals
 
-_DATE = TypeAdapter(AccountingDate)
+_date = TypeAdapter(AccountingDate).validate_python
+
+
+def _validate_range(start: date, end: date, subject: str) -> None:
+    if start > end:
+        msg = f"{subject} start must not exceed end"
+        raise ValueError(msg)
 
 
 def _dates(start: DateInput | None, end: DateInput) -> list[ColumnElement[bool]]:
-    end = _DATE.validate_python(end)
+    end = _date(end)
     conditions = []
     if end != date.max:
         conditions.append(col(models.Entry.date) <= end)
     if start is not None:
-        start = _DATE.validate_python(start)
-        if start > end:
-            msg = "Report start must not exceed end"
-            raise ValueError(msg)
+        start = _date(start)
+        _validate_range(start, end, "Report")
         conditions.append(col(models.Entry.date) >= start)
     return conditions
 
@@ -95,20 +99,14 @@ class Ledger:
             yield
 
     def close_period(self, start: DateInput, end: DateInput) -> models.ClosedPeriod:
-        """Lock an inclusive fiscal period against further postings.
+        """Lock an inclusive fiscal period, rejecting inverted or overlapping ranges.
 
         Returns:
             The new lock or the original lock for an identical range.
 
-        Raises:
-            ValueError: The range is inverted or overlaps a different lock.
-
         """
-        start = _DATE.validate_python(start)
-        end = _DATE.validate_python(end)
-        if start > end:
-            msg = "Period start must not exceed end"
-            raise ValueError(msg)
+        start, end = _date(start), _date(end)
+        _validate_range(start, end, "Period")
         with self._operation():
             return periods.close(self._session, start, end)
 
@@ -129,7 +127,7 @@ class Ledger:
             A linked entry with opposite amounts.
 
         """
-        date = _DATE.validate_python(date)
+        date = _date(date)
         with self._operation():
             return journals.reversal(self._session, entry_id, date=date, reversal_id=id, description=description)
 

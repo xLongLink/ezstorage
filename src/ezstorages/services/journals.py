@@ -96,7 +96,7 @@ def post(
         reversal_of=reversal_of,
         recorded_at=datetime.now(UTC),
         postings=[
-            models.Posting(entry_id=journal.id, position=position, account=posting.account, amount=posting.amount)
+            models.Posting(position=position, account=posting.account, amount=posting.amount)  # ty: ignore[missing-argument]  # Flush sets entry_id.
             for position, posting in enumerate(journal.postings)
         ],
     )
