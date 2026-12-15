@@ -1,0 +1,90 @@
+name: Cleanup
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: opencode-cleanup
+  cancel-in-progress: false
+
+jobs:
+  cleanup:
+    if: github.ref == 'refs/heads/main'
+    runs-on:
+      group: ezstorage-pi4
+      labels: [self-hosted, Linux, ARM64, pi4]
+    timeout-minutes: 90
+    env:
+      CLEANUP_BRANCH: automation/opencode-cleanup
+    steps:
+      - name: Check for an existing cleanup PR
+        id: pending
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        with:
+          script: |
+            const { data } = await github.rest.pulls.list({
+              ...context.repo,
+              state: 'open',
+              head: `${context.repo.owner}:${process.env.CLEANUP_BRANCH}`,
+              per_page: 1,
+            });
+            if (data.length) {
+              core.setOutput('skip', 'true');
+              await core.summary.addLink('Cleanup PR awaiting review', data[0].html_url).write();
+            }
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.pending.outputs.skip != 'true'
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
+        if: steps.pending.outputs.skip != 'true'
+        with:
+          version: "0.13.4"
+          python-version: "3.13"
+
+      - name: Run the installed OpenCode cleanup skill
+        if: steps.pending.outputs.skip != 'true'
+        shell: bash
+        run: |
+          export PATH="$HOME/.opencode/bin:$HOME/.local/bin:$PATH"
+          unset OPENAI_API_KEY
+          opencode --version
+          uv sync --locked
+          export CLEANUP_REPORT="$RUNNER_TEMP/cleanup-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.md"
+          echo "CLEANUP_REPORT=$CLEANUP_REPORT" >> "$GITHUB_ENV"
+          opencode run --standalone --auto --agent loop \
+            "@cleanup Find simplification opportunities. Rank findings by severity."
+          opencode run --standalone --auto --continue --agent build \
+            "Implement High and Medium cleanup findings. Preserve behavior and test coverage. Do not modify .github, commit, push, or open a pull request."
+          opencode run --standalone --auto --continue --agent build \
+            "Write a Markdown PR description to $CLEANUP_REPORT based on the final diff. Use ## Summary and ## Validation. Report only checks actually performed and any limitations. Do not include secrets or environment output. Do not modify repository files or commit."
+          test -s "$CLEANUP_REPORT"
+
+      - name: Validate cleanup
+        if: steps.pending.outputs.skip != 'true'
+        shell: bash
+        run: |
+          uv run --locked ruff format --check .
+          uv run --locked ruff check .
+          uv run --locked ty check
+          uv run --locked pytest
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git add -A
+          git diff --cached --exit-code --quiet -- .github
+          git diff --cached --check
+
+      - name: Create cleanup pull request
+        if: steps.pending.outputs.skip != 'true'
+        uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8.1.3
+        with:
+          base: main
+          branch: ${{ env.CLEANUP_BRANCH }}
+          commit-message: 'refactor: cleanup'
+          title: 'refactor: cleanup'
+          body-path: ${{ env.CLEANUP_REPORT }}
