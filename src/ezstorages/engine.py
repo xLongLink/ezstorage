@@ -85,7 +85,13 @@ class Ledger:
                 raise ValueError(msg)
         with self._session.begin_nested():
             if connection.dialect.name == "postgresql":
-                self._session.connection().exec_driver_sql("LOCK TABLE accounting_closed_periods IN SHARE ROW EXCLUSIVE MODE")
+                connection = self._session.connection()
+                if connection.get_isolation_level() != "READ COMMITTED":
+                    msg = "PostgreSQL accounting writes require READ COMMITTED isolation"
+                    raise ValueError(msg)
+                # Coordinate with older writers that take SHARE ROW EXCLUSIVE.
+                connection.exec_driver_sql("LOCK TABLE accounting_closed_periods IN ROW EXCLUSIVE MODE")
+                connection.exec_driver_sql("SELECT pg_advisory_xact_lock('accounting_closed_periods'::regclass::bigint)")
             yield
 
     def close_period(self, start: DateInput, end: DateInput) -> models.ClosedPeriod:

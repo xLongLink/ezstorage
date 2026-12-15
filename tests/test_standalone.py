@@ -78,8 +78,9 @@ def test_invalid_string_dates() -> None:
     """Reject invalid dates and reversed ranges without changing the ledger."""
     with closing(Ledger()) as ledger:
         cash = ledger["cash"]
-        with pytest.raises(ValueError, match="Unknown string format"):
-            ledger.record(ledger["income"] >> cash(100), date="not a date", description="Invalid sale")
+        for invalid in ("not a date", "2026-02", "12:30", "03/04/2026", "January 2"):
+            with pytest.raises(ValueError, match="accounting date"):
+                ledger.record(ledger["income"] >> cash(100), date=invalid, description="Invalid sale")
         with pytest.raises(ValueError, match="2026-02-30"):
             ledger.close_period("2026-02-30", "2026-03-01")
         with pytest.raises(ValueError, match="Period start must not exceed end"):

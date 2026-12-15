@@ -1,8 +1,21 @@
 import pytest
 from tests import helpers
 from datetime import date
+from ezstorages import schemas
 from ezstorages.asyncio import Ledger
 from sqlalchemy.ext.asyncio import AsyncSession
+
+
+def test_numeric_date_is_not_a_timestamp() -> None:
+    """Reject numeric dates instead of silently posting to the Unix epoch."""
+    with pytest.raises(ValueError, match="date"):
+        schemas.Journal.model_validate(
+            {
+                **helpers.sale(),
+                "date": 0,
+                "postings": [{"account": "Cash", "amount": 100}, {"account": "Sales", "amount": -100}],
+            },
+        )
 
 
 async def test_inverted_dates_fail_before_database_access() -> None:

@@ -128,6 +128,41 @@ async def test_host_savepoint_rollback_preserves_outer_work(engine: AsyncEngine)
         assert await ledger.post(**request) == recovered
 
 
+@pytest.mark.parametrize("backend", ["postgresql"], indirect=True)
+async def test_stale_snapshot_cannot_post_after_close(engine: AsyncEngine) -> None:
+    """Reject writes when a host transaction cannot see a committed close."""
+    request = helpers.sale()
+    day = request["date"]
+    async with AsyncSession(engine) as writer, writer.begin():
+        await writer.execute(text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ"))
+        ledger = Ledger(writer)
+        assert await ledger.closed_periods() == ()
+        async with AsyncSession(engine) as closer, closer.begin():
+            await Ledger(closer).close_period(day, day)
+        with pytest.raises(ValueError, match="READ COMMITTED"):
+            await ledger.post(**request)
+    async with AsyncSession(engine) as reader, reader.begin():
+        assert await Ledger(reader).journal() == ()
+
+
+@pytest.mark.parametrize("backend", ["postgresql"], indirect=True)
+async def test_append_only_role(engine: AsyncEngine) -> None:
+    """Post, reverse and close without granting permission to change history."""
+    async with AsyncSession(engine) as session, session.begin():
+        await session.execute(text("CREATE ROLE ledger_writer"))
+        await session.execute(text("DO $$ BEGIN EXECUTE format('GRANT USAGE ON SCHEMA %I TO ledger_writer', current_schema()); END $$"))
+        await session.execute(
+            text("GRANT SELECT, INSERT ON accounting_entries, accounting_postings, accounting_closed_periods TO ledger_writer"),
+        )
+        await session.execute(text("SET LOCAL ROLE ledger_writer"))
+        ledger = Ledger(session)
+        entry = await ledger.post(**helpers.sale())
+        await ledger.reverse(entry.id, date=entry.date, id=uuid4(), description="Cancel")
+        await ledger.close_period(entry.date, entry.date)
+        assert await ledger.balance("Cash") == 0
+        await session.rollback()
+
+
 async def _wait_for_lock(engine: AsyncEngine, blocker_pid: int, waiter_pid: int) -> None:
     async with engine.connect() as observer, asyncio.timeout(5):
         while blocker_pid not in await observer.scalar(text("SELECT pg_blocking_pids(:pid)"), {"pid": waiter_pid}):
