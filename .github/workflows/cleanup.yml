@@ -48,11 +48,22 @@ jobs:
           version: "0.13.4"
           python-version: "3.13"
 
+      - name: Install OpenCode configuration
+        if: steps.pending.outputs.skip != 'true'
+        shell: bash
+        run: |
+          config_home=$(mktemp -d "$RUNNER_TEMP/openconfig.XXXXXX")
+          git clone --depth 1 --branch main https://github.com/Sau1707/openconfig.git "$config_home/opencode"
+          test -s "$config_home/opencode/agents/loop.md"
+          test -s "$config_home/opencode/skills/cleanup/SKILL.md"
+          echo "CLEANUP_CONFIG_HOME=$config_home" >> "$GITHUB_ENV"
+
       - name: Run the installed OpenCode cleanup skill
         if: steps.pending.outputs.skip != 'true'
         shell: bash
         run: |
           export PATH="$HOME/.opencode/bin:$HOME/.local/bin:$PATH"
+          export XDG_CONFIG_HOME="$CLEANUP_CONFIG_HOME"
           unset OPENAI_API_KEY
           opencode --version
           uv sync --locked
