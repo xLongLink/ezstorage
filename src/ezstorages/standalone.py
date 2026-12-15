@@ -67,6 +67,16 @@ class Ledger:
         tables = [inspect(model).local_table for model in (models.Entry, models.Posting, models.ClosedPeriod)]
         SQLModel.metadata.create_all(self._engine, tables=tables)
 
+    def __repr__(self) -> str:
+        """Summarize the ledger without querying the database.
+
+        Returns:
+            The database type and a flag for closed ledgers.
+
+        """
+        state = ", closed=True" if self._closed else ""
+        return f"Ledger(database={self._engine.dialect.name!r}{state})"
+
     @contextmanager
     def _transaction(self) -> Generator[sync.Ledger]:
         with self._lock:

@@ -8,6 +8,7 @@ A **ledger** is a record of a business’s transactions, grouped by account.
 from ezstorages import Ledger
 
 ledger = Ledger()
+print(ledger)  # Ledger(database='sqlite')
 ```
 
 ## Accounts
