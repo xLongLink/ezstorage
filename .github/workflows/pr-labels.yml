@@ -1,0 +1,29 @@
+name: PR labels
+
+on:
+  pull_request:
+    types: [opened, edited, reopened]
+
+permissions: {}
+
+concurrency:
+  group: pr-labels-${{ github.event.pull_request.number }}
+
+jobs:
+  label:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write
+    steps:
+      # Only read event metadata; never check out pull request code.
+      - name: Apply change-type label from title
+        uses: bcoe/conventional-release-labels@886f696738527c7be444262c327c89436dfb95a8 # v1.3.1
+        env:
+          FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
+        with:
+          type_labels: >-
+            {"feat": "feature", "fix": "fix", "docs": "docs", "refactor": "refactor",
+             "perf": "performance", "style": "improvement", "breaking": "breaking"}
+          ignored_types: "[]"
