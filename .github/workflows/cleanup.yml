@@ -39,26 +39,19 @@ jobs:
 
       - name: Ensure Docker is ready for Testcontainers
         if: steps.pending.outputs.skip != 'true'
-        timeout-minutes: 10
+        timeout-minutes: 1
         shell: bash
         run: |
-          if docker info >/dev/null 2>&1; then
-            exit 0
-          fi
-          if ! command -v docker >/dev/null; then
-            sudo -n apt-get update
-            sudo -n apt-get install -y docker.io
-          fi
           if ! systemctl is-active --quiet docker; then
             sudo -n systemctl start docker
           fi
-          if [[ -S /var/run/docker.sock && ! -w /var/run/docker.sock ]]; then
-            if ! command -v setfacl >/dev/null; then
-              sudo -n apt-get install -y acl
-            fi
-            sudo -n setfacl -m "u:$(id -u):rw" /var/run/docker.sock
+          if [[ ! -w /var/run/docker.sock ]]; then
+            id
+            ls -l /var/run/docker.sock
+            echo "::error::Restart the runner service after adding its user to the docker group."
+            exit 1
           fi
-          docker info --format 'Docker server {{.ServerVersion}}'
+          curl --fail --show-error --silent --unix-socket /var/run/docker.sock http://localhost/_ping
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: steps.pending.outputs.skip != 'true'
