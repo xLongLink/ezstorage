@@ -1,8 +1,7 @@
 from uuid import UUID
-from decimal import Decimal
 from sqlmodel import Field, SQLModel
 from sqlalchemy import Column, BigInteger, CheckConstraint
-from ezstorages.types import MAX_UNITS
+from ezstorages.types import MAX_UNITS, major_units
 
 
 class Posting(SQLModel, table=True):
@@ -29,5 +28,4 @@ class Posting(SQLModel, table=True):
             The account code and signed amount in major units.
 
         """
-        amount = Decimal(f"{self.amount}e-2")
-        return f"Posting(account={self.account!r}, amount={amount})"
+        return f"Posting(account={self.account!r}, amount={major_units(self.amount)})"

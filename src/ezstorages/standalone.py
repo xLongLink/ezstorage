@@ -2,7 +2,6 @@ from uuid import UUID, uuid4
 from typing import Self, overload
 from decimal import Decimal
 from datetime import date
-from pydantic import TypeAdapter
 from sqlmodel import SQLModel
 from threading import Lock
 from contextlib import contextmanager
@@ -12,7 +11,7 @@ from dataclasses import dataclass
 from sqlalchemy.orm import Session
 from collections.abc import Sequence, Generator
 from sqlalchemy.pool import StaticPool
-from ezstorages.types import DateInput, AccountCode, AmountInput
+from ezstorages.types import ACCOUNT_CODE, DateInput, AmountInput
 from sqlalchemy.engine import make_url
 
 
@@ -46,9 +45,6 @@ class Account(expressions.Account["Ledger"]):
 
         """
         return self.ledger.journal(account=self.code, start=start, end=end)
-
-
-_ACCOUNT = TypeAdapter(AccountCode)
 
 
 class Ledger:
@@ -100,7 +96,7 @@ class Ledger:
             A reference that creates no database records.
 
         """
-        return Account(self, _ACCOUNT.validate_python(account))
+        return Account(self, ACCOUNT_CODE.validate_python(account))
 
     def __iadd__(self, transaction: expressions.Transaction) -> Self:
         """Record an expression.

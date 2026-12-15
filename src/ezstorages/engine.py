@@ -10,10 +10,9 @@ from ezstorages import models, schemas, expressions
 from sqlalchemy import ColumnElement, exists
 from sqlalchemy.orm import Session
 from collections.abc import Sequence, Generator
-from ezstorages.types import DateInput, AccountCode, AmountInput, AccountingDate, major_units
+from ezstorages.types import ACCOUNT_CODE, DateInput, AmountInput, AccountingDate, major_units
 from ezstorages.services import periods, balances, journals
 
-_ACCOUNT = TypeAdapter(AccountCode)
 _DATE = TypeAdapter(AccountingDate)
 
 
@@ -45,7 +44,7 @@ class Ledger:
             An account reference without accessing the database.
 
         """
-        return expressions.Account(self, _ACCOUNT.validate_python(account))
+        return expressions.Account(self, ACCOUNT_CODE.validate_python(account))
 
     def record(
         self,
@@ -126,8 +125,7 @@ class Ledger:
         """
         date = _DATE.validate_python(date)
         with self._operation():
-            journal = journals.reversal(self._session, entry_id, date=date, reversal_id=id, description=description)
-            return journals.post(self._session, journal, reversal_of=entry_id)
+            return journals.reversal(self._session, entry_id, date=date, reversal_id=id, description=description)
 
     def post(
         self,
@@ -188,7 +186,7 @@ class Ledger:
         self._require_transaction()
         if account is None:
             return balances.report(self._session, dates)
-        code = _ACCOUNT.validate_python(account)
+        code = ACCOUNT_CODE.validate_python(account)
         return major_units(balances.balance(self._session, code, dates))
 
     def journal(self, *, account: str | None = None, start: DateInput | None = None, end: DateInput = date.max) -> tuple[models.Entry, ...]:
@@ -200,7 +198,7 @@ class Ledger:
         """
         dates = _dates(start, end)
         if account is not None:
-            code = _ACCOUNT.validate_python(account)
+            code = ACCOUNT_CODE.validate_python(account)
             dates.append(exists().where(col(models.Posting.entry_id) == col(models.Entry.id), col(models.Posting.account) == code))
         self._require_transaction()
         return journals.read(self._session, dates)

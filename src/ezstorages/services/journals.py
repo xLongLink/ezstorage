@@ -15,8 +15,7 @@ def find(session: Session, entry_id: UUID) -> models.Entry | None:
         The detached entry, or None if the event has not been posted.
 
     """
-    query = select(models.Entry).where(col(models.Entry.id) == entry_id).execution_options(populate_existing=True)
-    record = session.scalars(query).unique().one_or_none()
+    record = session.get(models.Entry, entry_id, populate_existing=True)
     return detach(session, record) if record is not None else None
 
 
@@ -43,14 +42,14 @@ def reversal(
     date: date,
     reversal_id: UUID,
     description: str,
-) -> schemas.Journal:
-    """Build an offsetting journal without editing posted history.
+) -> models.Entry:
+    """Post an offsetting journal without editing posted history.
 
     Returns:
-        The original postings with all amounts negated.
+        The linked entry with all original amounts negated.
 
     Raises:
-        ValueError: The original is missing or dated after the reversal.
+        ValueError: The original is missing, the reversal predates it or posting is rejected.
 
     """
     original = find(session, entry_id)
@@ -61,7 +60,8 @@ def reversal(
         msg = "Reversal cannot precede its original"
         raise ValueError(msg)
     postings = tuple(schemas.Posting(account=item.account, amount=-item.amount) for item in original.postings)
-    return schemas.Journal(date=date, id=reversal_id, description=description, postings=postings)
+    journal = schemas.Journal(date=date, id=reversal_id, description=description, postings=postings)
+    return post(session, journal, reversal_of=entry_id)
 
 
 def post(

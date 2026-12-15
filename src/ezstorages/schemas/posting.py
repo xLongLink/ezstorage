@@ -5,7 +5,7 @@ from pydantic import BaseModel, field_validator
 from ezstorages.types import Money, AccountCode, AmountInput
 
 
-class Posting(BaseModel, frozen=True, extra="forbid", str_strip_whitespace=True):
+class Posting(BaseModel, frozen=True, extra="forbid"):
     """Describe one debit-positive or credit-negative journal line in minor units."""
 
     account: AccountCode
