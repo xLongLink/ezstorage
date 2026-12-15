@@ -2,6 +2,7 @@ import pytest
 import asyncio
 from uuid import UUID, uuid4
 from tests import helpers, conftest
+from decimal import Decimal
 from ezstorages import models
 from sqlalchemy import Uuid, Table, Column, Integer, MetaData, func, text, select
 from sqlalchemy.exc import IntegrityError, PendingRollbackError
@@ -48,8 +49,8 @@ async def test_concurrent_posting_and_idempotency(engine: AsyncEngine) -> None:
     assert len(set(unique)) == workers
     async with AsyncSession(engine) as session, session.begin():
         ledger = Ledger(session)
-        trial = await ledger.trial_balance()
-        assert trial[0].debit == trial[1].credit == (workers + 1) * 1001
+        trial = await ledger.balance()
+        assert trial[0].debit == trial[1].credit == (workers + 1) * Decimal("10.01")
         assert trial[0].credit == trial[1].debit == 0
         assert len(await ledger.journal()) == workers + 1
         with pytest.raises(ValueError, match="Entry ID"):
@@ -210,8 +211,8 @@ async def test_concurrent_conflicting_payloads_have_one_winner(engine: AsyncEngi
         assert await ledger.journal() == (winner,)
         assert await session.scalar(select(func.count()).select_from(models.Entry)) == 1
         assert await session.scalar(select(func.count()).select_from(models.Posting)) == len(winner.postings)
-        cash, sales = await ledger.trial_balance()
-        assert cash.debit == sales.credit == winner.postings[0].amount
+        cash, sales = await ledger.balance()
+        assert cash.debit == sales.credit == Decimal(winner.postings[0].amount) / 100
         assert cash.credit == sales.debit == 0
 
 

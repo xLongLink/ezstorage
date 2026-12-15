@@ -12,7 +12,7 @@ FEB = date(2026, 2, 1)
 async def test_taxable_sale_trial_balance(session: AsyncSession) -> None:
     """Reconcile a tax-inclusive receipt without counting tax as revenue."""
     ledger = Ledger(session)
-    assert await ledger.trial_balance() == ()
+    assert await ledger.balance() == ()
     bank = "till"
     vat = "tax-due"
     sales = "meals"
@@ -29,11 +29,11 @@ async def test_taxable_sale_trial_balance(session: AsyncSession) -> None:
     transaction = (ledger[sales](10_000) + ledger[vat](810)) >> ledger[bank](10_810)
     retry = await ledger.record(transaction @ JAN, id=sale.id, description="Cash sale")
     assert retry.id == sale.id
-    balances = await ledger.trial_balance()
+    balances = await ledger.balance()
     assert {row.account: row.net for row in balances} == {
-        bank: 10_810,
-        sales: -10_000,
-        vat: -810,
+        bank: Decimal("108.10"),
+        sales: Decimal("-100.00"),
+        vat: Decimal("-8.10"),
     }
 
 

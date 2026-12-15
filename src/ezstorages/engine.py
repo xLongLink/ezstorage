@@ -1,4 +1,5 @@
 from uuid import UUID
+from typing import overload
 from decimal import Decimal
 from datetime import date
 from pydantic import TypeAdapter
@@ -9,7 +10,7 @@ from ezstorages import models, schemas, expressions
 from sqlalchemy import ColumnElement, exists
 from sqlalchemy.orm import Session
 from collections.abc import Sequence, Generator
-from ezstorages.types import DateInput, AccountCode, AmountInput, AccountingDate
+from ezstorages.types import DateInput, AccountCode, AmountInput, AccountingDate, major_units
 from ezstorages.services import periods, balances, journals
 
 _ACCOUNT = TypeAdapter(AccountCode)
@@ -157,18 +158,38 @@ class Ledger:
         self._require_transaction()
         return journals.find(self._session, entry_id)
 
-    def balance(self, account: str, *, start: DateInput | None = None, end: DateInput = date.max) -> Decimal:
-        """Calculate movement for a code, returning zero when no postings match.
+    @overload
+    def balance(self, account: str, *, start: DateInput | None = None, end: DateInput = date.max) -> Decimal: ...
+
+    @overload
+    def balance(
+        self,
+        account: None = None,
+        *,
+        start: DateInput | None = None,
+        end: DateInput = date.max,
+    ) -> tuple[schemas.Balance, ...]: ...
+
+    def balance(
+        self,
+        account: str | None = None,
+        *,
+        start: DateInput | None = None,
+        end: DateInput = date.max,
+    ) -> Decimal | tuple[schemas.Balance, ...]:
+        """Calculate balances over the inclusive date range.
 
         Returns:
-            Debits minus credits in major units with two decimal places.
+            One account's net movement or the trial balance in account code order.
+            All amounts use major units with two decimal places.
 
         """
         dates = _dates(start, end)
-        code = _ACCOUNT.validate_python(account)
         self._require_transaction()
-        units = balances.balance(self._session, code, dates)
-        return Decimal(f"{units}e-2")
+        if account is None:
+            return balances.report(self._session, dates)
+        code = _ACCOUNT.validate_python(account)
+        return major_units(balances.balance(self._session, code, dates))
 
     def journal(self, *, account: str | None = None, start: DateInput | None = None, end: DateInput = date.max) -> tuple[models.Entry, ...]:
         """Read journals within the inclusive date range.
@@ -183,14 +204,3 @@ class Ledger:
             dates.append(exists().where(col(models.Posting.entry_id) == col(models.Entry.id), col(models.Posting.account) == code))
         self._require_transaction()
         return journals.read(self._session, dates)
-
-    def trial_balance(self, *, start: DateInput | None = None, end: DateInput = date.max) -> tuple[schemas.Balance, ...]:
-        """Aggregate movements in exact minor units.
-
-        Returns:
-            Gross debits, gross credits and net movement for each account in code order.
-
-        """
-        dates = _dates(start, end)
-        self._require_transaction()
-        return balances.trial_balance(self._session, dates)

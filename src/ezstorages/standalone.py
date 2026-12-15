@@ -1,5 +1,5 @@
 from uuid import UUID, uuid4
-from typing import Self
+from typing import Self, overload
 from decimal import Decimal
 from datetime import date
 from pydantic import TypeAdapter
@@ -165,11 +165,30 @@ class Ledger:
         with self._transaction() as ledger:
             return ledger.closed_periods()
 
-    def balance(self, account: str, *, start: DateInput | None = None, end: DateInput = date.max) -> Decimal:
-        """Calculate account movement.
+    @overload
+    def balance(self, account: str, *, start: DateInput | None = None, end: DateInput = date.max) -> Decimal: ...
+
+    @overload
+    def balance(
+        self,
+        account: None = None,
+        *,
+        start: DateInput | None = None,
+        end: DateInput = date.max,
+    ) -> tuple[schemas.Balance, ...]: ...
+
+    def balance(
+        self,
+        account: str | None = None,
+        *,
+        start: DateInput | None = None,
+        end: DateInput = date.max,
+    ) -> Decimal | tuple[schemas.Balance, ...]:
+        """Calculate balances over the inclusive date range.
 
         Returns:
-            Debits minus credits in major units with two decimal places.
+            One account's net movement or the trial balance in account code order.
+            All amounts use major units with two decimal places.
 
         """
         with self._transaction() as ledger:
@@ -194,13 +213,3 @@ class Ledger:
         """
         with self._transaction() as ledger:
             return ledger.journal(account=account, start=start, end=end)
-
-    def trial_balance(self, *, start: DateInput | None = None, end: DateInput = date.max) -> tuple[schemas.Balance, ...]:
-        """Aggregate postings by account.
-
-        Returns:
-            Debit, credit and net totals in account order.
-
-        """
-        with self._transaction() as ledger:
-            return ledger.trial_balance(start=start, end=end)

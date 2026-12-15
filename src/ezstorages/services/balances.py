@@ -2,6 +2,7 @@ from sqlmodel import col
 from ezstorages import models, schemas
 from sqlalchemy import Select, ColumnElement, select
 from sqlalchemy.orm import Session
+from ezstorages.types import major_units
 
 
 def _movements(dates: list[ColumnElement[bool]]) -> Select[tuple[str, int]]:
@@ -22,7 +23,7 @@ def balance(session: Session, account: str, dates: list[ColumnElement[bool]]) ->
     return sum(session.scalars(query))
 
 
-def trial_balance(session: Session, dates: list[ColumnElement[bool]]) -> tuple[schemas.Balance, ...]:
+def report(session: Session, dates: list[ColumnElement[bool]]) -> tuple[schemas.Balance, ...]:
     """Aggregate gross movements for codes with postings in the selected period.
 
     Returns:
@@ -33,4 +34,7 @@ def trial_balance(session: Session, dates: list[ColumnElement[bool]]) -> tuple[s
     for account, units in session.execute(_movements(dates)):
         debit, credit = movements.get(account, (0, 0))
         movements[account] = (debit + units, credit) if units > 0 else (debit, credit - units)
-    return tuple(schemas.Balance(account=account, debit=debit, credit=credit) for account, (debit, credit) in sorted(movements.items()))
+    return tuple(
+        schemas.Balance(account=account, debit=major_units(debit), credit=major_units(credit), net=major_units(debit - credit))
+        for account, (debit, credit) in sorted(movements.items())
+    )

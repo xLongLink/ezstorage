@@ -63,8 +63,8 @@ def test_string_dates() -> None:
         fee = ledger.post(date="January 3, 2026", description="Fee", postings=[("cash", -cost), ("fees", cost)])
         assert cash.balance(start="2026-01-03", end="3 January 2026") == Decimal("-2.00")
         assert cash.journal(start="January 3, 2026") == (fee,)
-        rows = ledger.trial_balance(start="2026-01-03", end="2026-01-03")
-        assert next(row.net for row in rows if row.account == "fees") == cost
+        rows = ledger.balance(start="2026-01-03", end="2026-01-03")
+        assert next(row.net for row in rows if row.account == "fees") == Decimal("2.00")
         ledger.reverse(fee.id, date="4 January 2026", description="Cancel fee")
         assert cash.balance() == Decimal("12.00")
         period = ledger.close_period("2 January 2026", "January 4, 2026")
@@ -124,6 +124,9 @@ def test_account_movements() -> None:
         assert str(cash.balance()) == "7.00"
         assert str(ledger["bank"].balance()) == "4.80"
         assert str(ledger["income"].balance()) == "-12.00"
+        bank, drawer, fees, income = ledger.balance()
+        assert (drawer.debit, drawer.credit, drawer.net) == (Decimal("12.00"), Decimal("5.00"), cash.balance())
+        assert [str(row.net) for row in (bank, drawer, fees, income)] == ["4.80", "7.00", "0.20", "-12.00"]
         entries = {entry.id: entry.postings for entry in cash.journal()}
         assert entries == {sale.id: sale.postings, deposit.id: deposit.postings}
 

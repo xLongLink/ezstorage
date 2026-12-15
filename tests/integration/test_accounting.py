@@ -22,8 +22,8 @@ async def test_accounting_with_autoflush_disabled(engine: AsyncEngine) -> None:
         entry = await ledger.post(**request)
         assert await ledger.journal(end=END) == (entry,)
         assert await ledger.post(**request) == entry
-        cash, sales = await ledger.trial_balance(end=END)
-        assert cash.debit == sales.credit == request["postings"][0][1]
+        cash, sales = await ledger.balance(end=END)
+        assert cash.debit == sales.credit == Decimal("10.01")
         assert cash.credit == sales.debit == 0
     async with AsyncSession(engine, autoflush=False) as session, session.begin():
         ledger = Ledger(session)
@@ -37,7 +37,7 @@ async def test_reads_and_writes_require_a_host_transaction(engine: AsyncEngine) 
         async with session.begin():
             ledger = Ledger(session)
             original = await ledger.post(**helpers.sale())
-        for report in (ledger.journal, ledger.trial_balance):
+        for report in (ledger.journal, ledger.balance):
             with pytest.raises(ValueError, match="Begin a host transaction"):
                 await report(end=END)
             assert not session.in_transaction()
@@ -87,21 +87,21 @@ async def test_journal_balances_dates_and_corrections(session: AsyncSession) -> 
     later = await ledger.post(**(helpers.sale(amount=2_500) | {"date": date(2026, 2, 1)}))
     assert await ledger.journal(start=later.date, end=later.date) == (later,)
     assert await ledger.journal(end=date(2026, 1, 31)) == (original,)
-    trial = await ledger.trial_balance(start=later.date, end=later.date)
+    trial = await ledger.balance(start=later.date, end=later.date)
     cash, sales = trial
-    assert (cash.debit, cash.credit, cash.net) == (2500, 0, 2500)
-    assert (sales.debit, sales.credit, sales.net) == (0, 2500, -2500)
+    assert (cash.debit, cash.credit, cash.net) == (25, 0, 25)
+    assert (sales.debit, sales.credit, sales.net) == (0, 25, -25)
     assert await ledger.balance(cash.account, start=later.date) == Decimal("25.00")
     before = date(2025, 12, 31)
     assert await ledger.journal(end=before) == ()
-    assert await ledger.trial_balance(end=before) == ()
+    assert await ledger.balance(end=before) == ()
     assert str(await ledger.balance("Bank")) == "0.00"
     correction = helpers.sale(amount=-10_000)
     correction.update(date=date(2026, 3, 1), description="Correct sale")
     corrected = await ledger.post(**correction)
     assert await ledger.post(**correction) == corrected
-    cash_row = next(row for row in await ledger.trial_balance(end=END) if row.account == "Cash")
-    assert (cash_row.debit, cash_row.credit, cash_row.net) == (12500, 10000, 2500)
+    cash_row = next(row for row in await ledger.balance(end=END) if row.account == "Cash")
+    assert (cash_row.debit, cash_row.credit, cash_row.net) == (125, 100, 25)
     assert (await ledger.journal(end=END))[0] == original
 
 
@@ -126,7 +126,7 @@ async def test_rejections_and_retries_preserve_the_transaction(session: AsyncSes
     assert await ledger.post(**request) == original
     assert await ledger.journal(end=END) == (original,)
     await ledger.post(**(request | {"id": uuid4(), "date": date(1900, 1, 1)}))
-    assert next(row.debit for row in await ledger.trial_balance(end=END) if row.account == "Cash") == 2 * request["postings"][0][1]
+    assert next(row.debit for row in await ledger.balance(end=END) if row.account == "Cash") == Decimal("24.68")
 
 
 async def test_repeated_accounts_keep_journal_order_and_gross_movements(session: AsyncSession) -> None:
@@ -147,20 +147,20 @@ async def test_repeated_accounts_keep_journal_order_and_gross_movements(session:
     entry = await ledger.post(**request)
     assert [(p.account, p.amount) for p in entry.postings] == list(request["postings"])
     assert await ledger.journal(end=END) == (entry,)
-    balances = {row.account: row for row in await ledger.trial_balance(end=END)}
+    balances = {row.account: row for row in await ledger.balance(end=END)}
     cash = balances["Cash"]
     sales = balances["Sales"]
     bank_balance = balances[bank]
-    assert (cash.debit, cash.credit, cash.net) == (10000, 1000, 9000)
-    assert (sales.debit, sales.credit, sales.net) == (0, 6000, -6000)
-    assert (bank_balance.debit, bank_balance.credit, bank_balance.net) == (0, 3000, -3000)
+    assert (cash.debit, cash.credit, cash.net) == (100, 10, 90)
+    assert (sales.debit, sales.credit, sales.net) == (0, 60, -60)
+    assert (bank_balance.debit, bank_balance.credit, bank_balance.net) == (0, 30, -30)
 
 
 async def test_database_isolation(session: AsyncSession) -> None:
     """Reuse codes and event IDs independently without mixing accounts, locks or reports."""
     ledger = Ledger(session)
     original = await ledger.post(**helpers.sale())
-    before = await ledger.trial_balance(end=END)
+    before = await ledger.balance(end=END)
     engine = create_async_engine("sqlite+aiosqlite:///:memory:")
     sqlite.configure(engine)
     try:
@@ -170,18 +170,18 @@ async def test_database_isolation(session: AsyncSession) -> None:
             other = Ledger(second)
             foreign_amount = 5_000
             foreign_entry = await other.post(**helpers.sale(original.id, amount=foreign_amount))
-            foreign_trial = await other.trial_balance()
+            foreign_trial = await other.balance()
             await other.close_period(original.date, original.date)
             assert await other.balance("Cash") == Decimal("50.00")
             assert await ledger.balance("Cash") == Decimal("10.01")
             assert await other.entry(original.id) == foreign_entry
             assert await ledger.entry(original.id) == original
-            assert foreign_trial[0].net == foreign_amount
+            assert foreign_trial[0].net == Decimal("50.00")
             assert await other.journal() == (foreign_entry,)
     finally:
         await engine.dispose()
     request = helpers.sale()
-    assert await ledger.trial_balance(end=END) == before
+    assert await ledger.balance(end=END) == before
     assert await ledger.journal(end=END) == (original,)
     assert {row.account for row in before} == {"Cash", "Sales"}
     recovered = await ledger.post(**request)
@@ -195,8 +195,8 @@ async def test_balances_across_batches(session: AsyncSession) -> None:
     sale = helpers.sale(amount=1)
     sale["postings"] *= count
     await ledger.post(**sale)
-    cash, sales = await ledger.trial_balance()
-    assert cash.debit == sales.credit == count
+    cash, sales = await ledger.balance()
+    assert cash.debit == sales.credit == Decimal("12.50")
     assert await ledger.balance(cash.account) == Decimal("12.50")
 
 
@@ -204,15 +204,15 @@ async def test_large_aggregate_reports_and_corrections_exceed_storage_range(sess
     """Keep totals exact beyond posting bounds and signed 64-bit storage."""
     ledger = Ledger(session)
     limit = 9_000_000_000_000_000_000
-    total = 2 * limit
+    total = Decimal("180000000000000000.00")
     request = helpers.sale(amount=limit)
     first = await ledger.post(**request)
     second = await ledger.post(**helpers.sale(amount=limit))
-    trial = await ledger.trial_balance(end=END)
+    trial = await ledger.balance(end=END)
     assert trial[0].debit == trial[1].credit == total
-    assert await ledger.balance(trial[0].account) == Decimal("180000000000000000.00")
+    assert await ledger.balance(trial[0].account) == total
     assert trial[0].credit == trial[1].debit == 0
     assert {row.net for row in trial} == {total, -total}
     for entry in (first, second):
         await ledger.reverse(entry.id, id=uuid4(), date=entry.date, description="Correct sale")
-    assert all(row.debit == row.credit == total and row.net == 0 for row in await ledger.trial_balance(end=END))
+    assert all(row.debit == row.credit == total and row.net == 0 for row in await ledger.balance(end=END))

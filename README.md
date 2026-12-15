@@ -27,7 +27,7 @@ Start in memory or use your application's synchronous or asynchronous session.
 - 💱 **Amounts**: For €75, pass `75.00` as a float or `7500` as integer cents. The ledger stores integer amounts.
 - 🔁 **Retries and corrections**: Retry a request without duplicating it. Reverse mistakes while keeping the original entry.
 - 🔒 **Period locks**: Close a date range to prevent new postings after review.
-- 📊 **Balances**: Check balances, inspect journal entries and prepare a trial balance by date.
+- 📊 **Balances**: Use `cash.balance()` for one account or `ledger.balance()` for the trial balance. Both accept `start` and `end` dates.
 
 <br />
 
