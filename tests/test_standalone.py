@@ -80,7 +80,7 @@ def test_invalid_string_dates() -> None:
         cash = ledger["cash"]
         with pytest.raises(ValueError, match="Unknown string format"):
             ledger.record(ledger["income"] >> cash(100), date="not a date", description="Invalid sale")
-        with pytest.raises(ValueError, match="day is out of range"):
+        with pytest.raises(ValueError, match="2026-02-30"):
             ledger.close_period("2026-02-30", "2026-03-01")
         with pytest.raises(ValueError, match="Period start must not exceed end"):
             ledger.close_period("January 10, 2026", "January 2, 2026")
