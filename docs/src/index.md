@@ -12,9 +12,9 @@ import { features } from '../.vitepress/sections'
 
 <Landing :features="features">
   <template #background><LedgerBackground /></template>
-  <template #title>Accounting <span>Engine</span></template>
+  <template #title>EZ<span>Storages</span></template>
 
-Record what your business owns, owes and earns in Python.
+A double-entry accounting engine written in Python.
 
 <template #install>
 

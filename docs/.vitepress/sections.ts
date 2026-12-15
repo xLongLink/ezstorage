@@ -8,7 +8,7 @@ export const sections = [
         items: [{ text: 'Introduction', link: '/introduction', icon: Compass }]
     },
     {
-        text: 'Accounting fundamentals',
+        text: 'Foundamentals',
         icon: BookOpen,
         description: 'Record payments and expenses, correct mistakes and check balances.',
         items: [

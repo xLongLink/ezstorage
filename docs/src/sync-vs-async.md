@@ -1,14 +1,12 @@
 # Sync vs Async
 
-Choose the ledger that matches your application’s database session. Both examples read the same cash balance using a [database engine](./databases) connected to an existing ledger.
-
 ## Sync
 
 With a synchronous session, Python waits for the database to return the balance before continuing.
 
 ```python
-from ezstorages.sync import Ledger
 from sqlmodel import Session
+from ezstorages.sync import Ledger
 
 
 def cash_balance(engine):

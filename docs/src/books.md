@@ -2,16 +2,30 @@
 
 ## Ledger
 
+```mermaid
+flowchart TD
+    ledger[Ledger]:::primary --> accounts[Accounts]
+    ledger --> journal[Journal]
+    ledger --> periods[Periods]
+```
+
 A **ledger** is a record of a business’s transactions, grouped by account.
 
 ```python
 from ezstorages import Ledger
 
-ledger = Ledger()
-print(ledger)  # Ledger(database='sqlite')
+ledger = Ledger()  # Ledger(database='sqlite')
 ```
 
 ## Accounts
+
+```mermaid
+flowchart TD
+    accounts[Accounts]:::primary --> cash[Cash]
+    accounts --> bank[Bank]
+    accounts --> repairs[Repairs]
+    accounts --> rent[Rent]
+```
 
 An **account** tracks financial changes in one category. The cash account tracks money received and paid.
 
@@ -21,21 +35,24 @@ repairs = ledger["repairs"]
 print(cash)  # Account(code='cash', balance=0.00)
 ```
 
-## Credits & Debits
+## Postings
 
-A **debit** increases assets and expenses. It decreases liabilities, equity and income.
+A **posting** is a debit or credit to one account.
 
-A **credit** increases liabilities, equity and income. It decreases assets and expenses.
+- A **debit** increases assets and expenses.
+- A **credit** increases liabilities, equity and income.
 
-When a customer pays €80 for a repair, the shop records both sides:
+Total debits must equal total credits.
 
-- **Debit Cash:** The shop has €80 more in cash.
-- **Credit Repairs:** The shop earned €80 in repair income.
+| Account | Debit | Credit |
+| --- | ---: | ---: |
+| Cash | €80.00 | |
+| Repairs | | €80.00 |
+| **Total** | **€80.00** | **€80.00** |
 
 ### Today's transaction
 
 ```python
-# Receive €80 for repairs
 ledger += repairs >> cash(80.00)
 print(cash.balance())  # 80.00
 print(repairs.balance())  # -80.00

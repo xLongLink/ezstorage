@@ -1,4 +1,5 @@
 from uuid import UUID
+from decimal import Decimal
 from sqlmodel import Field, SQLModel
 from sqlalchemy import Column, BigInteger, CheckConstraint
 from ezstorages.types import MAX_UNITS
@@ -20,3 +21,13 @@ class Posting(SQLModel, table=True):
     position: int = Field(primary_key=True)
     account: str = Field(index=True)
     amount: int = Field(sa_column=Column("units", BigInteger, nullable=False))
+
+    def __str__(self) -> str:
+        """Summarize the posting.
+
+        Returns:
+            The account code and signed amount in major units.
+
+        """
+        amount = Decimal(f"{self.amount}e-2")
+        return f"Posting(account={self.account!r}, amount={amount})"

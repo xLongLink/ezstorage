@@ -18,3 +18,12 @@ class Entry(SQLModel, table=True):
     postings: list[Posting] = Relationship(
         sa_relationship_kwargs={"order_by": Posting.position, "cascade": "save-update, expunge", "lazy": "joined"},
     )
+
+    def __str__(self) -> str:
+        """Summarize the journal entry.
+
+        Returns:
+            The entry date and number of postings.
+
+        """
+        return f"Entry(date='{self.date}', postings={len(self.postings)})"

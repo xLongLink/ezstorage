@@ -29,7 +29,7 @@ jobs:
       - name: Shared SQLite and PostgreSQL contracts, property, and migration tests
         run: |
           mkdir -p artifacts
-          uv run pytest --basetemp=artifacts/pytest --junitxml=artifacts/results.xml
+          uv run python -m pytest --basetemp=artifacts/pytest --junitxml=artifacts/results.xml
       # Keep py.typed generation in CI to validate the same package we publish.
       - run: touch src/ezstorages/py.typed
       - run: uv build
@@ -38,7 +38,7 @@ jobs:
           uv export --locked --no-dev --no-emit-project --format requirements-txt > artifacts/runtime.txt
           uv venv artifacts/installed --python "${{ matrix.python }}"
           uv pip install --python artifacts/installed/bin/python -r artifacts/runtime.txt dist/*.whl
-          artifacts/installed/bin/python -c "from ezstorages import Accounting, schemas, asyncio, database; database.create_engine('sqlite://').dispose()"
+          artifacts/installed/bin/python -c "from ezstorages import Ledger, asyncio, sync; Ledger().close()"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:

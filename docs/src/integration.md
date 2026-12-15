@@ -26,7 +26,7 @@ SQLModel.metadata.create_all(engine)
 
 ## Record a payment
 
-Sam leaves a €50 [refundable deposit](./postings#find-the-original-payment). The shop receives 5,000 cents in cash and owes Sam the same amount.
+Sam leaves a €50 refundable deposit. The shop receives 5,000 cents in cash and owes Sam the same amount.
 
 ```python
 payment_id = uuid4()
