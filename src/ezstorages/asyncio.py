@@ -2,7 +2,7 @@ from typing import Concatenate, overload
 from decimal import Decimal
 from datetime import date
 from functools import wraps
-from ezstorages import engine, schemas, expressions
+from ezstorages import sync, schemas, expressions
 from collections.abc import Callable, Awaitable
 from ezstorages.types import DateInput
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 __all__ = ["Ledger"]
 
 
-def _async[**P, T](operation: Callable[Concatenate[engine.Ledger, P], T]) -> Callable[Concatenate["Ledger", P], Awaitable[T]]:
+def _async[**P, T](operation: Callable[Concatenate[sync.Ledger, P], T]) -> Callable[Concatenate["Ledger", P], Awaitable[T]]:
     @wraps(operation)
     async def call(self: "Ledger", *args: P.args, **kwargs: P.kwargs) -> T:
         return await self._session.run_sync(lambda _session: operation(self._ledger, *args, **kwargs))
@@ -24,9 +24,9 @@ class Ledger:
     def __init__(self, session: AsyncSession) -> None:
         """Bind a caller-owned async session."""
         self._session = session
-        self._ledger = engine.Ledger(session.sync_session)
+        self._ledger = sync.Ledger(session.sync_session)
 
-    def __getitem__(self, account: str) -> expressions.Account[engine.Ledger]:
+    def __getitem__(self, account: str) -> expressions.Account[sync.Ledger]:
         """Select an account by code.
 
         Returns:
@@ -62,10 +62,10 @@ class Ledger:
         """
         return await self._session.run_sync(lambda _: self._ledger.balance(account, start=start, end=end))
 
-    record = _async(engine.Ledger.record)
-    close_period = _async(engine.Ledger.close_period)
-    closed_periods = _async(engine.Ledger.closed_periods)
-    reverse = _async(engine.Ledger.reverse)
-    post = _async(engine.Ledger.post)
-    entry = _async(engine.Ledger.entry)
-    journal = _async(engine.Ledger.journal)
+    record = _async(sync.Ledger.record)
+    close_period = _async(sync.Ledger.close_period)
+    closed_periods = _async(sync.Ledger.closed_periods)
+    reverse = _async(sync.Ledger.reverse)
+    post = _async(sync.Ledger.post)
+    entry = _async(sync.Ledger.entry)
+    journal = _async(sync.Ledger.journal)

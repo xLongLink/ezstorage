@@ -5,11 +5,10 @@ from sqlalchemy.orm import Session
 from ezstorages.types import major_units
 
 
-def _movements(dates: list[ColumnElement[bool]]) -> Select[tuple[str, int]]:
-    query = select(col(models.Posting.account), col(models.Posting.amount)).execution_options(yield_per=1000)
+def _movements[T: tuple](query: Select[T], dates: list[ColumnElement[bool]]) -> Select[T]:
     if dates:
         query = query.join(models.Entry).where(*dates)
-    return query
+    return query.execution_options(yield_per=1000)
 
 
 def balance(session: Session, account: str, dates: list[ColumnElement[bool]]) -> int:
@@ -19,8 +18,8 @@ def balance(session: Session, account: str, dates: list[ColumnElement[bool]]) ->
         Net movement in minor units.
 
     """
-    query = _movements(dates).where(col(models.Posting.account) == account).with_only_columns(col(models.Posting.amount))
-    return sum(session.scalars(query))
+    query = select(col(models.Posting.amount)).where(col(models.Posting.account) == account)
+    return sum(session.scalars(_movements(query, dates)))
 
 
 def report(session: Session, dates: list[ColumnElement[bool]]) -> tuple[schemas.Balance, ...]:
@@ -31,7 +30,8 @@ def report(session: Session, dates: list[ColumnElement[bool]]) -> tuple[schemas.
 
     """
     movements: dict[str, tuple[int, int]] = {}
-    for account, units in session.execute(_movements(dates)):
+    query = select(col(models.Posting.account), col(models.Posting.amount))
+    for account, units in session.execute(_movements(query, dates)):
         debit, credit = movements.get(account, (0, 0))
         movements[account] = (debit + units, credit) if units > 0 else (debit, credit - units)
     return tuple(

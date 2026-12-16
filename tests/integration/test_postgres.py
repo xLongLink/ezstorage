@@ -2,13 +2,27 @@ import pytest
 import asyncio
 from uuid import UUID, uuid4
 from tests import helpers, conftest
+from typing import Never
 from decimal import Decimal
+from contextlib import contextmanager
 from ezstorages import models
 from sqlalchemy import Uuid, Table, Column, Integer, MetaData, func, text, select
 from sqlalchemy.exc import IntegrityError, PendingRollbackError
+from collections.abc import Callable, Generator
 from ezstorages.asyncio import Ledger
 from sqlmodel.ext.asyncio import session as sqlmodel
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine
+
+
+@contextmanager
+def _host_failure() -> Generator[Callable[[], Never]]:
+    message = "simulated host failure"
+
+    def fail() -> Never:
+        raise RuntimeError(message)
+
+    with pytest.raises(RuntimeError, match=message):
+        yield fail
 
 
 async def test_overlapping_period_closes(engine: AsyncEngine) -> None:
@@ -66,18 +80,15 @@ async def test_business_and_accounting_rollback_together(engine: AsyncEngine) ->
     operation_id = uuid4()
     request = helpers.sale(operation_id)
 
-    async def fail_host_transaction() -> None:
+    with _host_failure() as fail:
         async with sqlmodel.AsyncSession(engine) as session:
             assert await session.scalar(select(business.c.id)) is None
             await session.exec(business.insert().values(id=operation_id, amount=1001))
             ledger = Ledger(session)
             await ledger.post(**request)
             assert session.in_transaction()
-            msg = "business failure"
-            raise RuntimeError(msg)
+            fail()
 
-    with pytest.raises(RuntimeError, match="business failure"):
-        await fail_host_transaction()
     async with sqlmodel.AsyncSession(engine) as session, session.begin():
         assert await session.scalar(select(func.count()).select_from(business)) == 0
         ledger = Ledger(session)
@@ -106,15 +117,12 @@ async def test_host_savepoint_rollback_preserves_outer_work(engine: AsyncEngine)
         await session.execute(business.insert().values(id=earlier_id))
         original = await ledger.post(**helpers.sale(earlier_id))
 
-        async def fail_host_savepoint() -> None:
+        with _host_failure() as fail:
             async with session.begin_nested():
                 await session.execute(business.insert().values(id=retried_id))
                 await ledger.post(**request)
-                msg = "host savepoint failed"
-                raise RuntimeError(msg)
+                fail()
 
-        with pytest.raises(RuntimeError, match="host savepoint failed"):
-            await fail_host_savepoint()
         assert session.in_transaction()
         surviving_operations = await session.scalars(select(business.c.id))
         assert surviving_operations.all() == [earlier_id]
@@ -271,17 +279,11 @@ async def test_failed_line_insert_preserves_outer_transaction(engine: AsyncEngin
 
 async def test_schema_cleanup_after_dependent_setup_failure(postgres_url: str) -> None:
     """Remove the real fixture schema when a dependent fixture fails during setup."""
-    schema = None
-
-    async def fail_setup() -> None:
-        nonlocal schema
+    with _host_failure() as fail:
         async with conftest.postgres_engine(postgres_url) as engine, engine.connect() as connection:
             schema = await connection.scalar(text("SELECT current_schema()"))
-            msg = "dependent setup failed"
-            raise RuntimeError(msg)
+            fail()
 
-    with pytest.raises(RuntimeError, match="dependent setup failed"):
-        await fail_setup()
     assert schema is not None
     assert schema.startswith("test_")
     administration = create_async_engine(postgres_url)

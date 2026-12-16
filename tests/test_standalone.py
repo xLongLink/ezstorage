@@ -147,7 +147,7 @@ def test_independent_ledgers() -> None:
     other = Ledger()
     amount = 1200
     request = helpers.sale(amount=amount)
-    try:
+    with closing(ledger), closing(other):
         original = ledger.post(**request)
         assert other.entry(original.id) is None
         with pytest.raises(ValueError, match="Entry ID"):
@@ -156,9 +156,6 @@ def test_independent_ledgers() -> None:
         reversal = ledger.reverse(original.id, date=original.date, description="Correction")
         assert ledger.entry(reversal.id) == reversal
         assert ledger.balance("Cash") == 0
-    finally:
-        ledger.close()
-        other.close()
     with pytest.raises(RuntimeError, match="closed"):
         ledger.journal()
 
@@ -168,10 +165,8 @@ def test_shared_ledger_retries() -> None:
     ledger = Ledger()
     amount = 7500
     request = helpers.sale(amount=amount)
-    try:
+    with closing(ledger):
         with ThreadPoolExecutor(max_workers=2) as workers:
             results = [workers.submit(ledger.post, **request) for _ in range(2)]
         assert results[0].result() == results[1].result()
         assert ledger.balance("Cash") == Decimal("75.00")
-    finally:
-        ledger.close()

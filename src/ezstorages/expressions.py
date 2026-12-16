@@ -1,4 +1,5 @@
 import datetime as dt
+from itertools import chain
 from ezstorages import schemas
 from dataclasses import field, replace, dataclass
 from ezstorages.types import DateInput, AccountCode, AmountInput
@@ -120,13 +121,13 @@ class Allocation:
         _same_ledger(self.ledger, debit.ledger)
         if isinstance(debit, Account):
             debit = debit(self.total)
-        if self.total != debit.total:
+        elif self.total != debit.total:
             msg = "Debit and credit totals must match"
             raise ValueError(msg)
         credit_codes = {line.account for line in self.lines}
         if any(line.account in credit_codes for line in debit.lines):
             msg = "Debits and credits require distinct accounts"
             raise ValueError(msg)
-        positive = tuple((line.account, line.amount) for line in debit.lines)
-        negative = tuple((line.account, -line.amount) for line in self.lines)
-        return Transaction(self.ledger, positive + negative)
+        positive = ((line.account, line.amount) for line in debit.lines)
+        negative = ((line.account, -line.amount) for line in self.lines)
+        return Transaction(self.ledger, tuple(chain(positive, negative)))
