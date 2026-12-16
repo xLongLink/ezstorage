@@ -4,20 +4,20 @@ from decimal import Decimal
 from datetime import date
 from pydantic import Field, TypeAdapter, BeforeValidator, StringConstraints
 
-_MONTHS: tuple[str, ...] = (
-    "January",
-    "February",
-    "March",
-    "April",
-    "May",
-    "June",
-    "July",
-    "August",
-    "September",
-    "October",
-    "November",
-    "December",
-)
+_MONTHS = {
+    "January": 1,
+    "February": 2,
+    "March": 3,
+    "April": 4,
+    "May": 5,
+    "June": 6,
+    "July": 7,
+    "August": 8,
+    "September": 9,
+    "October": 10,
+    "November": 11,
+    "December": 12,
+}
 
 
 def _date(value: object) -> date:
@@ -29,8 +29,9 @@ def _date(value: object) -> date:
         value = re.sub(r"^([A-Za-z]+) ([0-9]{1,2}), ", r"\2 \1 ", value)
         if match := re.fullmatch(r"([0-9]{1,2}) ([A-Za-z]+) ([0-9]{4})", value):
             day, month, year = match.groups()
-            if month in _MONTHS:
-                return date(int(year), _MONTHS.index(month) + 1, int(day))
+            month_number = _MONTHS.get(month)
+            if month_number is not None:
+                return date(int(year), month_number, int(day))
     msg = "Expected a complete accounting date"
     raise ValueError(msg)
 
@@ -39,8 +40,9 @@ type DateInput = date | str
 type AccountingDate = Annotated[date, BeforeValidator(_date)]
 
 MAX_UNITS = 9_000_000_000_000_000_000
+MAX_ACCOUNT_LENGTH = 255
 
-type AccountCode = Annotated[str, StringConstraints(strict=True, strip_whitespace=True, min_length=1, max_length=255)]
+type AccountCode = Annotated[str, StringConstraints(strict=True, strip_whitespace=True, min_length=1, max_length=MAX_ACCOUNT_LENGTH)]
 type Money = Annotated[int, Field(strict=True, ge=-MAX_UNITS, le=MAX_UNITS)]
 type AmountInput = Money | float
 

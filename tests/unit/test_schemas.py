@@ -1,4 +1,5 @@
 import pytest
+from uuid import uuid4
 from tests import helpers
 from datetime import date
 from ezstorages import schemas
@@ -11,7 +12,7 @@ def test_numeric_date_is_not_a_timestamp() -> None:
     with pytest.raises(ValueError, match="date"):
         schemas.Journal.model_validate(
             {
-                **helpers.sale(),
+                "id": uuid4(),
                 "date": 0,
                 "postings": [{"account": "Cash", "amount": 100}, {"account": "Sales", "amount": -100}],
             },

@@ -1,7 +1,7 @@
 from uuid import UUID
 from sqlmodel import Field, SQLModel
 from sqlalchemy import Column, BigInteger, CheckConstraint
-from ezstorages.types import MAX_UNITS, major_units
+from ezstorages.types import MAX_UNITS, MAX_ACCOUNT_LENGTH, major_units
 
 
 class Posting(SQLModel, table=True):
@@ -10,7 +10,7 @@ class Posting(SQLModel, table=True):
     __tablename__ = "accounting_postings"
     __table_args__ = (
         CheckConstraint("position >= 0"),
-        CheckConstraint("length(account) BETWEEN 1 AND 255 AND account = trim(account)"),
+        CheckConstraint(f"length(account) BETWEEN 1 AND {MAX_ACCOUNT_LENGTH} AND account = trim(account)"),
         CheckConstraint(
             f"units != 0 AND units = CAST(units AS BIGINT) AND units BETWEEN -{MAX_UNITS} AND {MAX_UNITS}",
         ),

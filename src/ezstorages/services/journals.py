@@ -19,7 +19,7 @@ def find(session: Session, entry_id: UUID) -> models.Entry | None:
     return detach(session, record) if record is not None else None
 
 
-def read(session: Session, dates: list[ColumnElement[bool]]) -> tuple[models.Entry, ...]:
+def read(session: Session, filters: list[ColumnElement[bool]]) -> tuple[models.Entry, ...]:
     """Load complete entries with ordered postings.
 
     Returns:
@@ -28,7 +28,7 @@ def read(session: Session, dates: list[ColumnElement[bool]]) -> tuple[models.Ent
     """
     query = (
         select(models.Entry)
-        .where(*dates)
+        .where(*filters)
         .execution_options(populate_existing=True)
         .order_by(col(models.Entry.date), col(models.Entry.recorded_at), col(models.Entry.id))
     )

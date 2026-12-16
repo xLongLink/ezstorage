@@ -204,9 +204,9 @@ class Ledger:
             Complete entries in chronological order.
 
         """
-        dates = _dates(start, end)
+        filters = _dates(start, end)
         if account is not None:
             code = ACCOUNT_CODE.validate_python(account)
-            dates.append(col(models.Entry.postings).any(col(models.Posting.account) == code))
+            filters.append(col(models.Entry.postings).any(col(models.Posting.account) == code))
         self._require_transaction()
-        return journals.read(self._session, dates)
+        return journals.read(self._session, filters)

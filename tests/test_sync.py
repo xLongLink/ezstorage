@@ -35,7 +35,7 @@ def test_sync_transaction_boundaries(tmp_path: Path) -> None:
 
         def correct(ledger: Ledger) -> None:
             ledger.reverse(entry.id, date=entry.date, id=uuid4(), description="Duplicate deposit")
-            assert all(balance.net == 0 for balance in ledger.balance())
+            assert {row.account: row.net for row in ledger.balance()} == {"bank": 0, "capital": 0}
             ledger.close_period(date(2026, 2, 1), entry.date)
 
         with pytest.raises(ValueError, match="Period start must not exceed end"), Session(engine) as session, session.begin():

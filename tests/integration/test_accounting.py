@@ -81,9 +81,7 @@ async def test_cancelled_post_rolls_back_its_inserted_header(session: AsyncSessi
 async def test_journal_balances_dates_and_corrections(session: AsyncSession) -> None:
     """Read complete journals, filter inclusive dates, and post a correcting journal."""
     ledger = Ledger(session)
-    request = helpers.sale(amount=10_000)
-    original = await ledger.post(**request)
-    assert original == (await ledger.journal(end=END))[0]
+    original = await ledger.post(**helpers.sale(amount=10_000))
     later = await ledger.post(**(helpers.sale(amount=2_500) | {"date": date(2026, 2, 1)}))
     assert await ledger.journal(start=later.date, end=later.date) == (later,)
     assert await ledger.journal(end=date(2026, 1, 31)) == (original,)
@@ -111,12 +109,12 @@ async def test_rejections_and_retries_preserve_the_transaction(session: AsyncSes
     request = helpers.sale(amount=1_234)
     original = await ledger.post(**request)
     assert original.postings[0].amount == request["postings"][0][1]
-    assert await ledger.post(**helpers.sale(request["id"], amount=1_234)) == original
+    assert await ledger.post(**request) == original
     for changes in (
         {"description": "Changed"},
         {"date": date(2026, 2, 1)},
         {"postings": tuple(reversed(request["postings"]))},
-        {"postings": helpers.sale(amount=2_468)["postings"]},
+        {"postings": (("Cash", 2_468), ("Sales", -2_468))},
     ):
         with pytest.raises(ValueError, match="Entry ID"):
             await ledger.post(**(request | changes))
@@ -132,7 +130,6 @@ async def test_rejections_and_retries_preserve_the_transaction(session: AsyncSes
 async def test_repeated_accounts_keep_journal_order_and_gross_movements(session: AsyncSession) -> None:
     """Keep individual posting order while aggregating both signs for the same account."""
     ledger = Ledger(session)
-    bank = "Bank"
     request = helpers.Sale(
         id=uuid4(),
         date=date(2026, 1, 1),
@@ -141,19 +138,18 @@ async def test_repeated_accounts_keep_journal_order_and_gross_movements(session:
             ("Cash", 10_000),
             ("Sales", -6_000),
             ("Cash", -1_000),
-            (bank, -3_000),
+            ("Bank", -3_000),
         ),
     )
     entry = await ledger.post(**request)
     assert [(p.account, p.amount) for p in entry.postings] == list(request["postings"])
     assert await ledger.journal(end=END) == (entry,)
-    balances = {row.account: row for row in await ledger.balance(end=END)}
-    cash = balances["Cash"]
-    sales = balances["Sales"]
-    bank_balance = balances[bank]
-    assert (cash.debit, cash.credit, cash.net) == (100, 10, 90)
-    assert (sales.debit, sales.credit, sales.net) == (0, 60, -60)
-    assert (bank_balance.debit, bank_balance.credit, bank_balance.net) == (0, 30, -30)
+    balances = await ledger.balance(end=END)
+    assert {row.account: (row.debit, row.credit, row.net) for row in balances} == {
+        "Cash": (100, 10, 90),
+        "Sales": (0, 60, -60),
+        "Bank": (0, 30, -30),
+    }
 
 
 async def test_database_isolation(session: AsyncSession) -> None:
@@ -168,23 +164,21 @@ async def test_database_isolation(session: AsyncSession) -> None:
             await connection.run_sync(SQLModel.metadata.create_all)
         async with AsyncSession(engine) as second, second.begin():
             other = Ledger(second)
-            foreign_amount = 5_000
-            foreign_entry = await other.post(**helpers.sale(original.id, amount=foreign_amount))
+            foreign_entry = await other.post(**helpers.sale(original.id, amount=5_000))
             foreign_trial = await other.balance()
             await other.close_period(original.date, original.date)
             assert await other.balance("Cash") == Decimal("50.00")
             assert await ledger.balance("Cash") == Decimal("10.01")
             assert await other.entry(original.id) == foreign_entry
             assert await ledger.entry(original.id) == original
-            assert foreign_trial[0].net == Decimal("50.00")
+            assert {row.account: row.net for row in foreign_trial} == {"Cash": 50, "Sales": -50}
             assert await other.journal() == (foreign_entry,)
     finally:
         await engine.dispose()
-    request = helpers.sale()
     assert await ledger.balance(end=END) == before
     assert await ledger.journal(end=END) == (original,)
     assert {row.account for row in before} == {"Cash", "Sales"}
-    recovered = await ledger.post(**request)
+    recovered = await ledger.post(**helpers.sale())
     assert {entry.id for entry in await ledger.journal(end=END)} == {original.id, recovered.id}
 
 
@@ -205,8 +199,7 @@ async def test_large_aggregate_reports_and_corrections_exceed_storage_range(sess
     ledger = Ledger(session)
     limit = 9_000_000_000_000_000_000
     total = Decimal("180000000000000000.00")
-    request = helpers.sale(amount=limit)
-    first = await ledger.post(**request)
+    first = await ledger.post(**helpers.sale(amount=limit))
     second = await ledger.post(**helpers.sale(amount=limit))
     trial = await ledger.balance(end=END)
     assert trial[0].debit == trial[1].credit == total
@@ -215,4 +208,8 @@ async def test_large_aggregate_reports_and_corrections_exceed_storage_range(sess
     assert {row.net for row in trial} == {total, -total}
     for entry in (first, second):
         await ledger.reverse(entry.id, id=uuid4(), date=entry.date, description="Correct sale")
-    assert all(row.debit == row.credit == total and row.net == 0 for row in await ledger.balance(end=END))
+    corrected = await ledger.balance(end=END)
+    assert [row.account for row in corrected] == ["Cash", "Sales"]
+    for row in corrected:
+        assert row.debit == row.credit == total
+        assert row.net == 0

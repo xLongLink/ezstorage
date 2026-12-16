@@ -39,10 +39,10 @@ class Transaction:
 
         """
         _same_ledger(self.ledger, ledger)
+        if date is not None and self.date is not None:
+            msg = "Specify the transaction date only once"
+            raise ValueError(msg)
         if date is not None:
-            if self.date is not None:
-                msg = "Specify the transaction date only once"
-                raise ValueError(msg)
             return date
         return self.date if self.date is not None else dt.date.today()  # ruff: ignore[call-date-today]
 

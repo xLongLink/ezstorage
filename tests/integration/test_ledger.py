@@ -83,14 +83,13 @@ async def test_compound_reversal(session: AsyncSession) -> None:
             (bank, -13_500),
         ),
     )
-    expense_total = 13_500
     assert await ledger.balance(expense) == Decimal("135.00")
     with pytest.raises(ValueError, match="not found"):
         await ledger.reverse(uuid4(), date=FEB, id=uuid4(), description="Unknown entry")
     await ledger.reverse(entry.id, date=FEB, id=uuid4(), description="Returned")
     original, reversal = await ledger.journal()
     assert original == entry
-    assert [item.amount for item in reversal.postings] == [-9000, -4500, expense_total]
+    assert [item.amount for item in reversal.postings] == [-9_000, -4_500, 13_500]
     assert await ledger.balance(expense) == 0
 
 
