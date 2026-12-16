@@ -24,7 +24,7 @@ Start in memory or use your application's synchronous or asynchronous session.
 
 - 📒 **Account codes**: Use codes from your application’s chart of accounts directly in postings.
 - ⚖️ **Balanced entries**: Record simple transfers or split an entry across several accounts.
-- 💱 **Amounts**: For €75, pass `75.00` as a float or `7500` as integer cents. The ledger stores integer amounts.
+- 💱 **Amounts**: For €75, pass `75`, `75.0`, or `Decimal("75.00")`. The ledger rounds each line to cents, with ties rounded away from zero.
 - 🔁 **Retries and corrections**: Retry a request without duplicating it. Reverse mistakes while keeping the original entry.
 - 🔒 **Period locks**: Close a date range to prevent new postings after review.
 - 📊 **Balances**: Use `cash.balance()` for one account or `ledger.balance()` for the trial balance. Both accept `start` and `end` dates.
@@ -54,6 +54,8 @@ ledger.close()
 `>>` credits the left side and debits the right. The €80 receipt less the €30 bill leaves €50 in cash. Use `+=` for a standalone entry or `record()` to supply a description and get the entry back.
 
 `Ledger()` stores entries in memory. Use `Ledger("sqlite:///books.db")` to keep them between runs. To use your own session, import `Ledger` from `ezstorages.sync` or `ezstorages.asyncio`.
+
+**Upgrading from 0.2.1:** `post()` and account expressions now interpret integers as major units. Replace integer cents such as `7500` with `75` before replaying requests or sending new ones. Stored entries and `posting.amount` still use integer cents. No database conversion is needed.
 
 Run the [first example](https://xlonglink.github.io/ezstorage/books.html#ledger) or
 [integrate EZstorages into your application](https://xlonglink.github.io/ezstorage/integration.html).

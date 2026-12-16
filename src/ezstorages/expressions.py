@@ -1,8 +1,9 @@
 import datetime as dt
+from decimal import Decimal
 from itertools import chain
 from ezstorages import schemas
 from dataclasses import field, replace, dataclass
-from ezstorages.types import DateInput, AccountCode, AmountInput
+from ezstorages.types import DateInput, AccountCode, AmountInput, major_units
 
 
 def _same_ledger(left: object, right: object) -> None:
@@ -16,7 +17,7 @@ class Transaction:
     """Hold a pending entry with debit lines first."""
 
     ledger: object = field(repr=False)
-    postings: tuple[tuple[str, int], ...]
+    postings: tuple[tuple[str, Decimal], ...]
     date: DateInput | None = None
 
     def __matmul__(self, date: DateInput) -> "Transaction":
@@ -55,7 +56,7 @@ class Account[T]:
     code: AccountCode
 
     def __call__(self, amount: AmountInput) -> "Allocation":
-        """Assign a positive amount to this account.
+        """Assign a positive amount in major units to this account.
 
         Returns:
             An allocation in minor units.
@@ -94,9 +95,9 @@ class Allocation:
     lines: tuple[schemas.Posting, ...]
 
     @property
-    def total(self) -> int:
+    def total(self) -> Decimal:
         """Sum of the individually rounded amounts."""
-        return sum(line.amount for line in self.lines)
+        return major_units(sum(line.amount for line in self.lines))
 
     def __add__(self, other: "Allocation") -> "Allocation":
         """Combine allocations on the same side.
@@ -128,6 +129,6 @@ class Allocation:
         if any(line.account in credit_codes for line in debit.lines):
             msg = "Debits and credits require distinct accounts"
             raise ValueError(msg)
-        positive = ((line.account, line.amount) for line in debit.lines)
-        negative = ((line.account, -line.amount) for line in self.lines)
+        positive = ((line.account, major_units(line.amount)) for line in debit.lines)
+        negative = ((line.account, major_units(-line.amount)) for line in self.lines)
         return Transaction(self.ledger, tuple(chain(positive, negative)))

@@ -235,7 +235,7 @@ async def test_concurrent_conflicting_payloads_have_one_winner(engine: AsyncEngi
     """Commit one payload and reject the competing payload without extra rows."""
     ready = asyncio.Barrier(2)
     event_id = uuid4()
-    requests = (helpers.sale(event_id, amount=1_001), helpers.sale(event_id, amount=2_002))
+    requests = (helpers.sale(event_id), helpers.sale(event_id, amount=Decimal("20.02")))
 
     async def post(request: helpers.Sale) -> models.Entry:
         async with AsyncSession(engine) as session, session.begin():
@@ -269,7 +269,7 @@ async def test_failed_line_insert_preserves_outer_transaction(engine: AsyncEngin
         rejected_id = uuid4()
         entry = await ledger.post(**helpers.sale())
         with pytest.raises(IntegrityError):
-            await ledger.post(**helpers.sale(rejected_id, amount=13))
+            await ledger.post(**helpers.sale(rejected_id, amount=Decimal("0.13")))
         assert await ledger.journal() == (entry,)
         recovered = await ledger.post(**helpers.sale(rejected_id))
     async with AsyncSession(engine) as session, session.begin():

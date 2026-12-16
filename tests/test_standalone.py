@@ -1,8 +1,10 @@
 import pytest
+import sqlite3
 from tests import helpers
 from decimal import Decimal
 from pathlib import Path
 from datetime import date
+from pydantic import ValidationError
 from contextlib import closing
 from ezstorages import Ledger
 from concurrent.futures import ThreadPoolExecutor
@@ -16,10 +18,10 @@ def test_transaction_expressions() -> None:
         sale = (ledger["repairs"](80.005) + ledger["vat"](20.005)) >> cash
         assert ledger.journal() == ()
         ledger += sale @ "2026-01-02"
-        ledger += (cash >> (ledger["power"](3_000) + ledger["rent"](5_000))) @ "2026-01-03"
+        ledger += (cash >> (ledger["power"](30) + ledger["rent"](50))) @ "2026-01-03"
         assert cash.balance(end="2026-01-02") == Decimal("100.02")
         assert cash.balance() == Decimal("20.02")
-        ledger += ledger["repairs"] >> cash(100)
+        ledger += ledger["repairs"] >> cash(1)
         assert cash.balance() == Decimal("21.02")
 
 
@@ -53,13 +55,13 @@ def test_string_dates() -> None:
     """Normalize dates before retries, filtering, reversals and period locks."""
     with closing(Ledger()) as ledger:
         cash = ledger["cash"]
-        amount = 1200
+        amount = 12
         payment = ledger["income"] >> cash(amount)
         sale = ledger.record(payment @ "2 January 2026")
         assert sale.date == date(2026, 1, 2)
         retry = ledger.record(payment, date="2026-01-02", id=sale.id)
         assert retry.id == sale.id
-        cost = 200
+        cost = 2
         fee = ledger.post(date="January 3, 2026", description="Fee", postings=[("cash", -cost), ("fees", cost)])
         assert cash.balance(start="2026-01-03", end="3 January 2026") == Decimal("-2.00")
         assert cash.journal(start="January 3, 2026") == (fee,)
@@ -96,9 +98,8 @@ def test_float_amounts() -> None:
     with closing(Ledger()) as ledger:
         cash = ledger["cash"]
         sale = ledger.record(ledger["income"] >> cash(1.005))
-        cents = 101
         assert cash.balance() == Decimal("1.01")
-        ledger.record(ledger["income"] >> cash(cents), date=sale.date, id=sale.id)
+        ledger.record(ledger["income"] >> cash(Decimal("1.01")), date=sale.date, id=sale.id)
         ledger.post(date=sale.date, description="Refund", postings=[("income", 1.005), ("cash", -1.005)])
         assert cash.balance() == 0
         assert ledger["income"].balance() == 0
@@ -117,10 +118,10 @@ def test_account_movements() -> None:
     """Filter complete entries by account and preserve the debit and credit signs."""
     with closing(Ledger()) as ledger:
         cash = ledger["cash"]
-        payment = ledger["income"] >> cash(1200)
+        payment = ledger["income"] >> cash(12)
         sale = ledger.record(payment, description="Sale")
-        deposit = ledger.record(cash >> ledger["bank"](500), description="Deposit")
-        ledger.post(date=sale.date, description="Fee", postings=[("fees", 20), ("bank", -20)])
+        deposit = ledger.record(cash >> ledger["bank"](5), description="Deposit")
+        ledger.post(date=sale.date, description="Fee", postings=[("fees", 0.20), ("bank", -0.20)])
         ledger.record(payment, description="Sale", id=sale.id, date=sale.date)
         assert str(cash.balance()) == "7.00"
         assert str(ledger["bank"].balance()) == "4.80"
@@ -141,11 +142,52 @@ def test_reopen_ledger(tmp_path: Path) -> None:
         assert reopened.entry(entry.id) == entry
 
 
+def test_incomplete_restore(tmp_path: Path) -> None:
+    """Do not replace missing period history with an empty table."""
+    path = tmp_path / "books.db"
+    url = f"sqlite:///{path}"
+    with closing(Ledger(url)) as ledger:
+        entry = ledger.post(**helpers.sale())
+        ledger.close_period(entry.date, entry.date)
+    with closing(sqlite3.connect(path)) as connection:
+        connection.execute("DROP TABLE accounting_closed_periods")
+        with pytest.raises(ValueError, match="accounting_closed_periods"):
+            Ledger(url)
+        assert not connection.execute("SELECT 1 FROM sqlite_master WHERE name='accounting_closed_periods'").fetchone()
+        assert connection.execute("SELECT id FROM accounting_entries").fetchone() == (entry.id.hex,)
+
+
+def test_unsupported_database() -> None:
+    """Reject unsupported standalone databases before loading a driver."""
+    with pytest.raises(ValueError, match="SQLite or PostgreSQL"):
+        Ledger("mysql://")
+
+
+def test_major_unit_retries() -> None:
+    """Use the same amount for integer, float and decimal inputs across posting paths."""
+    with closing(Ledger()) as ledger:
+        sale = ledger.post(**helpers.sale(amount=50))
+        for amount in (50.0, Decimal("50.00")):
+            retry = ledger.record(ledger["Sales"](amount) >> ledger["Cash"], date=sale.date, id=sale.id, description=sale.description)
+            assert retry.id == sale.id
+        assert ledger.balance("Cash") == Decimal("50.00")
+        assert ledger.journal() == (sale,)
+
+
+def test_nonportable_text() -> None:
+    """Reject embedded null characters before storing a journal."""
+    with closing(Ledger()) as ledger:
+        for account, description in (("a\x00b", "sale"), ("Cash", "a\x00b")):
+            with pytest.raises(ValidationError):
+                ledger.post(date="2026-01-01", description=description, postings=[(account, 100), ("Sales", -100)])
+        assert ledger.journal() == ()
+
+
 def test_independent_ledgers() -> None:
     """Keep committed entries across calls and isolate separate instances."""
     ledger = Ledger()
     other = Ledger()
-    amount = 1200
+    amount = 12
     request = helpers.sale(amount=amount)
     with closing(ledger), closing(other):
         original = ledger.post(**request)
@@ -163,7 +205,7 @@ def test_independent_ledgers() -> None:
 def test_shared_ledger_retries() -> None:
     """Concurrent callers using the same object record one event once."""
     ledger = Ledger()
-    amount = 7500
+    amount = 75
     request = helpers.sale(amount=amount)
     with closing(ledger):
         with ThreadPoolExecutor(max_workers=2) as workers:

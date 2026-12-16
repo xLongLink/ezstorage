@@ -51,17 +51,33 @@ class Ledger:
     """Manage a standalone ledger with one transaction per call."""
 
     def __init__(self, database_url: str = "sqlite://") -> None:
-        """Open a database and create missing accounting tables."""
+        """Initialize new books or open an existing complete set of accounting tables."""
         self._lock = Lock()
         self._closed = False
         url = make_url(database_url)
-        if url.get_backend_name() == "sqlite":
+        backend = url.get_backend_name()
+        sync.require_backend(backend)
+        if backend == "sqlite":
             self._engine = create_engine(url, poolclass=StaticPool, connect_args={"check_same_thread": False})
             sqlite.configure(self._engine)
         else:
             self._engine = create_engine(url)
+        try:
+            self._initialize()
+        except Exception:
+            self._engine.dispose()
+            raise
+
+    def _initialize(self) -> None:
         tables = [inspect(model).local_table for model in (models.Entry, models.Posting, models.ClosedPeriod)]
-        SQLModel.metadata.create_all(self._engine, tables=tables)
+        with self._engine.begin() as connection:
+            expected = {table.name for table in tables}
+            present = expected.intersection(inspect(connection).get_table_names())
+            if not present:
+                SQLModel.metadata.create_all(connection, tables=tables)
+            elif present != expected:
+                msg = f"Incomplete accounting schema; missing: {', '.join(sorted(expected - present))}"
+                raise ValueError(msg)
 
     def __repr__(self) -> str:
         """Summarize the ledger without querying the database.
@@ -132,7 +148,7 @@ class Ledger:
         postings: Sequence[tuple[str, AmountInput]],
         id: UUID | None = None,  # ruff: ignore[builtin-argument-shadowing]
     ) -> models.Entry:
-        """Post signed amounts in the supplied order.
+        """Post signed major units, rounding each line to cents before balancing.
 
         Returns:
             The balanced entry with the supplied or generated event ID.

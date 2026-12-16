@@ -11,7 +11,7 @@ from ezstorages.sync import Ledger
 def _deposit(ledger: Ledger) -> models.Entry:
     bank = "bank"
     capital = "capital"
-    amount = 100_000
+    amount = 1_000
     entry = ledger.post(
         postings=[(bank, amount), (capital, -amount)],
         date=date(2026, 1, 1),
@@ -22,6 +22,22 @@ def _deposit(ledger: Ledger) -> models.Entry:
     assert retry.id == entry.id
     assert ledger.balance(bank) == Decimal("1000.00")
     return entry
+
+
+def test_unsupported_host_backend(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Never post without a supported locking strategy."""
+    engine = create_engine("sqlite://")
+    try:
+        SQLModel.metadata.create_all(engine)
+        with Session(engine) as session, session.begin():
+            ledger = Ledger(session)
+            with monkeypatch.context() as patch:
+                patch.setattr(engine.dialect, "name", "unsupported")
+                with pytest.raises(ValueError, match="SQLite or PostgreSQL"):
+                    _deposit(ledger)
+            assert ledger.journal() == ()
+    finally:
+        engine.dispose()
 
 
 def test_sync_transaction_boundaries(tmp_path: Path) -> None:

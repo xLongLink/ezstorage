@@ -7,7 +7,7 @@ from sqlmodel import col
 from itertools import starmap
 from contextlib import contextmanager
 from ezstorages import models, schemas, expressions
-from sqlalchemy import ColumnElement
+from sqlalchemy import Connection, ColumnElement
 from sqlalchemy.orm import Session
 from collections.abc import Sequence, Generator
 from ezstorages.types import ACCOUNT_CODE, DateInput, AmountInput, AccountingDate, major_units
@@ -16,6 +16,18 @@ from ezstorages.services import periods, balances, journals
 __all__ = ["Ledger"]
 
 _DATE = TypeAdapter(AccountingDate)
+
+
+def require_backend(name: str) -> None:
+    """Require a database with supported ledger locking.
+
+    Raises:
+        ValueError: The database dialect is unsupported.
+
+    """
+    if name not in {"sqlite", "postgresql"}:
+        msg = "Accounting requires SQLite or PostgreSQL"
+        raise ValueError(msg)
 
 
 def _dates(start: DateInput | None, end: DateInput) -> list[ColumnElement[bool]]:
@@ -64,15 +76,17 @@ class Ledger:
         """
         return self.post(id=id, date=transaction.date_for(self, date), description=description, postings=transaction.postings)
 
-    def _require_transaction(self) -> None:
+    def _require_transaction(self) -> Connection:
         if not self._session.in_transaction():
             msg = "Begin a host transaction before using accounting"
             raise ValueError(msg)
+        connection = self._session.connection()
+        require_backend(connection.dialect.name)
+        return connection
 
     @contextmanager
     def _operation(self) -> Generator[None]:
-        self._require_transaction()
-        connection = self._session.connection()
+        connection = self._require_transaction()
         if connection.dialect.name == "sqlite":
             driver = connection.connection.driver_connection
             if driver is not None and not driver.in_transaction:
@@ -143,7 +157,7 @@ class Ledger:
         description: str,
         postings: Sequence[tuple[str, AmountInput]],
     ) -> models.Entry:
-        """Append a balanced journal to this ledger.
+        """Post signed major units, rounding each line to cents before balancing.
 
         Returns:
             The posted entry or the original entry on an identical retry.

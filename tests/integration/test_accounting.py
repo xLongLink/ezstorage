@@ -81,8 +81,8 @@ async def test_cancelled_post_rolls_back_its_inserted_header(session: AsyncSessi
 async def test_journal_balances_dates_and_corrections(session: AsyncSession) -> None:
     """Read complete journals, filter inclusive dates, and post a correcting journal."""
     ledger = Ledger(session)
-    original = await ledger.post(**helpers.sale(amount=10_000))
-    later = await ledger.post(**(helpers.sale(amount=2_500) | {"date": date(2026, 2, 1)}))
+    original = await ledger.post(**helpers.sale(amount=100))
+    later = await ledger.post(**(helpers.sale(amount=25) | {"date": date(2026, 2, 1)}))
     assert await ledger.journal(start=later.date, end=later.date) == (later,)
     assert await ledger.journal(end=date(2026, 1, 31)) == (original,)
     trial = await ledger.balance(start=later.date, end=later.date)
@@ -94,7 +94,7 @@ async def test_journal_balances_dates_and_corrections(session: AsyncSession) -> 
     assert await ledger.journal(end=before) == ()
     assert await ledger.balance(end=before) == ()
     assert str(await ledger.balance("Bank")) == "0.00"
-    correction = helpers.sale(amount=-10_000)
+    correction = helpers.sale(amount=-100)
     correction.update(date=date(2026, 3, 1), description="Correct sale")
     corrected = await ledger.post(**correction)
     assert await ledger.post(**correction) == corrected
@@ -106,9 +106,9 @@ async def test_journal_balances_dates_and_corrections(session: AsyncSession) -> 
 async def test_rejections_and_retries_preserve_the_transaction(session: AsyncSession) -> None:
     """Retain exact retries and earlier writes after validation or idempotency failures."""
     ledger = Ledger(session)
-    request = helpers.sale(amount=1_234)
+    request = helpers.sale(amount=Decimal("12.34"))
     original = await ledger.post(**request)
-    assert original.postings[0].amount == request["postings"][0][1]
+    assert original.postings[0].amount == request["postings"][0][1] * 100
     assert await ledger.post(**request) == original
     for changes in (
         {"description": "Changed"},
@@ -135,14 +135,14 @@ async def test_repeated_accounts_keep_journal_order_and_gross_movements(session:
         date=date(2026, 1, 1),
         description="Split settlement",
         postings=(
-            ("Cash", 10_000),
-            ("Sales", -6_000),
-            ("Cash", -1_000),
-            ("Bank", -3_000),
+            ("Cash", 100),
+            ("Sales", -60),
+            ("Cash", -10),
+            ("Bank", -30),
         ),
     )
     entry = await ledger.post(**request)
-    assert [(p.account, p.amount) for p in entry.postings] == list(request["postings"])
+    assert [(p.account, p.amount) for p in entry.postings] == [(code, amount * 100) for code, amount in request["postings"]]
     assert await ledger.journal(end=END) == (entry,)
     balances = await ledger.balance(end=END)
     assert {row.account: (row.debit, row.credit, row.net) for row in balances} == {
@@ -164,7 +164,7 @@ async def test_database_isolation(session: AsyncSession) -> None:
             await connection.run_sync(SQLModel.metadata.create_all)
         async with AsyncSession(engine) as second, second.begin():
             other = Ledger(second)
-            foreign_entry = await other.post(**helpers.sale(original.id, amount=5_000))
+            foreign_entry = await other.post(**helpers.sale(original.id, amount=50))
             foreign_trial = await other.balance()
             await other.close_period(original.date, original.date)
             assert await other.balance("Cash") == Decimal("50.00")
@@ -186,7 +186,7 @@ async def test_balances_across_batches(session: AsyncSession) -> None:
     """Count every movement even when a single account spans multiple batches."""
     ledger = Ledger(session)
     count = 1_250
-    sale = helpers.sale(amount=1)
+    sale = helpers.sale(amount=Decimal("0.01"))
     sale["postings"] *= count
     await ledger.post(**sale)
     cash, sales = await ledger.balance()
@@ -197,7 +197,7 @@ async def test_balances_across_batches(session: AsyncSession) -> None:
 async def test_large_aggregate_reports_and_corrections_exceed_storage_range(session: AsyncSession) -> None:
     """Keep totals exact beyond posting bounds and signed 64-bit storage."""
     ledger = Ledger(session)
-    limit = 9_000_000_000_000_000_000
+    limit = 90_000_000_000_000_000
     total = Decimal("180000000000000000.00")
     first = await ledger.post(**helpers.sale(amount=limit))
     second = await ledger.post(**helpers.sale(amount=limit))

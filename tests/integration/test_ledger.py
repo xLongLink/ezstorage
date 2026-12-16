@@ -21,12 +21,12 @@ async def test_taxable_sale_trial_balance(session: AsyncSession) -> None:
         id=uuid4(),
         description="Cash sale",
         postings=(
-            (bank, 10_810),
-            (sales, -10_000),
-            (vat, -810),
+            (bank, Decimal("108.10")),
+            (sales, -100),
+            (vat, Decimal("-8.10")),
         ),
     )
-    transaction = (ledger[sales](10_000) + ledger[vat](810)) >> ledger[bank](10_810)
+    transaction = (ledger[sales](100) + ledger[vat](8.10)) >> ledger[bank](108.10)
     retry = await ledger.record(transaction @ JAN, id=sale.id, description="Cash sale")
     assert retry.id == sale.id
     balances = await ledger.balance()
@@ -42,7 +42,7 @@ async def test_close_retry_and_correct(session: AsyncSession) -> None:
     ledger = Ledger(session)
     rent = "6000"
     bank = "1000"
-    amount = 15_001
+    amount = Decimal("150.01")
     rent_id, undo_id = uuid4(), uuid4()
     assert await ledger.entry(rent_id) is None
     payment = ledger[bank] >> ledger[rent](amount)
@@ -78,9 +78,9 @@ async def test_compound_reversal(session: AsyncSession) -> None:
         id=uuid4(),
         description="Shared expense",
         postings=(
-            (expense, 9_000),
-            (expense, 4_500),
-            (bank, -13_500),
+            (expense, 90),
+            (expense, 45),
+            (bank, -135),
         ),
     )
     assert await ledger.balance(expense) == Decimal("135.00")

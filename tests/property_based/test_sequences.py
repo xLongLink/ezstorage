@@ -18,7 +18,7 @@ async def test_posting_sequences_preserve_identities_and_corrections(session: As
         entry = await ledger.post(**journal)
         originals.append(entry)
         assert (await ledger.post(**journal)).id == entry.id
-        expected += Decimal(amount) / 100
+        expected += amount
         trial = await ledger.balance()
         assert sum(row.debit for row in trial) == sum(row.credit for row in trial) == expected
         assert next(row.net for row in trial if row.account == "Cash") == expected
