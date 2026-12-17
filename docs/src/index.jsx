@@ -1,4 +1,4 @@
-import { CodeBlock, DocsLayout } from '@xlonglink/core/docs';
+import { DocsLayout, GuideCard, GuideCards, Hero, InstallCommand, Landing } from '@xlonglink/core/docs';
 import { paper } from '@xlonglink/core/ink';
 import { Hatch, Sketch, Stroke } from '@xlonglink/core/react';
 
@@ -61,16 +61,14 @@ export function LandingPage(layout) {
                     </g>
                 </svg>
             </svg>
-            <main className="m-auto w-[calc(100%-48px)] max-w-[1390px] pt-[clamp(48px,12vh,144px)] pb-16
-                [&>.ll-example]:max-w-[320px] [&>.ll-example]:mb-[clamp(60px,11vh,124px)]
-                [&_pre]:p-[10px_44px_10px_16px] [&_pre]:overflow-auto">
-                <h1 className="m-0 text-[clamp(44px,10vw,110px)] leading-[1.1]">
-                    EZ<span className="text-(--accent)">Storages</span>
-                </h1>
-                <p className="text-[clamp(18px,3vw,26px)]">A double-entry accounting engine written in Python.</p>
-                <CodeBlock><code>pip install ezstorages</code></CodeBlock>
-                <nav className="ll-guides" aria-label="Guides">
-                    <a className="ll-guide" href={`${base}introduction`}>
+            <Landing>
+                <Hero>
+                    <h1>EZ<span>Storages</span></h1>
+                    <p>A double-entry accounting engine written in Python.</p>
+                    <InstallCommand>pip install ezstorages</InstallCommand>
+                </Hero>
+                <GuideCards>
+                    <GuideCard href={`${base}introduction`}>
                         <Sketch viewBox="0 0 264 152" aria-hidden="true">
                             <Hatch d="M33 35Q86 22 131 43Q178 22 230 35V126Q178 113 131 135Q84 113 33 126Z" />
                             <Stroke fill={paper} d="M41 23Q88 13 131 34Q175 13 222 23V114Q175 104 131 125Q88 104 41 114Z" />
@@ -80,8 +78,8 @@ export function LandingPage(layout) {
                         </Sketch>
                         <strong>Getting started</strong>
                         Learn how a ledger tracks transactions.
-                    </a>
-                    <a className="ll-guide" href={`${base}books`}>
+                    </GuideCard>
+                    <GuideCard href={`${base}books`}>
                         <Sketch viewBox="0 0 264 152" aria-hidden="true">
                             <Hatch d="M91 132L103 119H161L174 132ZM127 119L131 40L137 119Z" />
                             <Stroke d="M50 46Q88 31 132 35Q177 31 214 46M132 19V34
@@ -92,8 +90,8 @@ export function LandingPage(layout) {
                         </Sketch>
                         <strong>Fundamentals</strong>
                         Record payments and check balances.
-                    </a>
-                    <a className="ll-guide" href={`${base}integration`}>
+                    </GuideCard>
+                    <GuideCard href={`${base}integration`}>
                         <Sketch viewBox="0 0 264 152" aria-hidden="true">
                             <Hatch d="M26 42H132V121H26Z" />
                             <Stroke fill={paper} d="M33 34H139V113H33Z" />
@@ -106,9 +104,9 @@ export function LandingPage(layout) {
                         </Sketch>
                         <strong>Application development</strong>
                         Use EZStorages with SQLite or PostgreSQL.
-                    </a>
-                </nav>
-            </main>
+                    </GuideCard>
+                </GuideCards>
+            </Landing>
         </DocsLayout>
     );
 }
