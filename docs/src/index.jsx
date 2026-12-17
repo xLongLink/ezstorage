@@ -7,7 +7,7 @@ export function LandingPage(layout) {
     return (
         <DocsLayout {...layout}>
             <svg
-                className="absolute inset-0 -z-1 size-full text-(--accent) opacity-60 max-[641px]:opacity-40
+                className="absolute inset-0 -z-1 size-full text-(--primary) opacity-60 max-[641px]:opacity-40
                     [mask-image:radial-gradient(ellipse_30%_29%_at_31%_30%,#0001,black)]"
                 aria-hidden="true" fill="none" stroke="currentColor"
             >

@@ -8,9 +8,10 @@
         "preview": "vite preview"
     },
     "dependencies": {
-        "@xlonglink/core": "0.3.11",
+        "@xlonglink/core": "0.4.0",
         "fumadocs-core": "^17.0.1",
         "fumadocs-mdx": "^16.1.4",
+        "lucide-react": "0.468.0",
         "react": "^19.2.0",
         "react-dom": "^19.2.0",
         "shiki": "^4.6.1"
