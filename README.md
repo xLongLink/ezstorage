@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="https://raw.githubusercontent.com/xLongLink/ezstorage/main/docs/src/public/hero-mark.svg" alt="" width="120" />
+<img src="https://raw.githubusercontent.com/xLongLink/ezstorage/main/docs/public/hero-mark.svg" alt="" width="120" />
 
 <h1>EZstorages</h1>
 

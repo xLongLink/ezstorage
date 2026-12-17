@@ -4,7 +4,6 @@ import { fumadocsMdx } from 'fumadocs-mdx/vite';
 
 export default {
     base: '/ezstorage/',
-    publicDir: 'src/public',
     plugins: [
         tailwindcss(),
         fumadocsMdx({
