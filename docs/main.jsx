@@ -5,9 +5,9 @@ import { LandingPage } from './src/index.jsx';
 import './style.css';
 
 const base = import.meta.env.BASE_URL;
-const files = import.meta.glob('./*.md', { base: './src', eager: true });
+const files = import.meta.glob('./**/*.{md,mdx}', { base: './src', eager: true });
 const pages = createPages(files, base);
-const pathname = location.pathname.replace(/(?:index)?\.html$/, '');
+const pathname = location.pathname.replace(/\/index\.html$/, '/');
 const layout = {
     variant: 'library',
     pages,
