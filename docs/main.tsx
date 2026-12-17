@@ -1,7 +1,8 @@
 import { createRoot } from 'react-dom/client';
-import { CodeBlock, createPages, DocsLayout, Documentation, type DocumentModule } from '@xlonglink/core/docs';
+import { CodeBlock, createPages, DocsLayout, Documentation, GuideCards, type DocumentModule } from '@xlonglink/core/docs';
 import '@xlonglink/core/styles.css';
 import { Background } from './background';
+import { illustrations } from './illustrations';
 import './style.css';
 
 const base = import.meta.env.BASE_URL;
@@ -26,15 +27,10 @@ createRoot(document.getElementById('root')!).render(
                 <h1>EZ<span>Storages</span></h1>
                 <p>A double-entry accounting engine written in Python.</p>
                 <CodeBlock><code>pip install ezstorages</code></CodeBlock>
-                <nav aria-label="Guides">
-                    {pages.map(({ source, url }) => {
-                        const { guide } = files[`./${source}`].frontmatter;
-                        return guide && <a key={url} href={url}>
-                            <strong>{guide.title}</strong>
-                            {guide.description}
-                        </a>;
-                    })}
-                </nav>
+                <GuideCards guides={pages.flatMap(({ source, url }) => {
+                    const { guide } = files[`./${source}`].frontmatter;
+                    return guide ? [{ ...guide, href: url, illustration: illustrations[source] }] : [];
+                })} />
             </main>
         </DocsLayout>
     ) : (

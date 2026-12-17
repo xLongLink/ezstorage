@@ -4,7 +4,7 @@ section: Fundamentals
 order: 2
 guide:
   title: "Fundamentals"
-  description: "Record payments and expenses, correct mistakes and check balances."
+  description: "Record payments and check balances."
 ---
 
 ## Ledger
