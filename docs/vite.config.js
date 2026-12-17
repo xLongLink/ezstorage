@@ -1,10 +1,12 @@
 import { readdir } from 'node:fs/promises';
+import tailwindcss from '@tailwindcss/vite';
 import { fumadocsMdx } from 'fumadocs-mdx/vite';
 
 export default {
     base: '/ezstorage/',
     publicDir: 'src/public',
     plugins: [
+        tailwindcss(),
         fumadocsMdx({
             globalOptions: { mdxOptions: { rehypeCodeOptions: { addLanguageClass: true } } }
         }),

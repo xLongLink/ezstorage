@@ -2,9 +2,6 @@
 title: "Ledger and accounts"
 section: Fundamentals
 order: 2
-guide:
-  title: "Fundamentals"
-  description: "Record payments and check balances."
 ---
 
 ## Ledger

@@ -4,11 +4,11 @@
     "type": "module",
     "scripts": {
         "dev": "vite",
-        "build": "tsc --noEmit && vite build",
+        "build": "vite build",
         "preview": "vite preview"
     },
     "dependencies": {
-        "@xlonglink/core": "0.3.2",
+        "@xlonglink/core": "0.3.6",
         "fumadocs-core": "^17.0.1",
         "fumadocs-mdx": "^16.1.4",
         "react": "^19.2.0",
@@ -16,10 +16,8 @@
         "shiki": "^4.6.1"
     },
     "devDependencies": {
-        "@types/mdx": "^2.0.13",
-        "@types/react": "^19.2.0",
-        "@types/react-dom": "^19.2.0",
-        "typescript": "^5.9.3",
+        "@tailwindcss/vite": "^4.3.5",
+        "tailwindcss": "^4.3.5",
         "vite": "^8.4.4"
     }
 }
