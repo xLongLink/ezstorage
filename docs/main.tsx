@@ -1,7 +1,6 @@
 import { createRoot } from 'react-dom/client';
 import { CodeBlock, createPages, DocsLayout, Documentation, type DocumentModule } from '@xlonglink/core/docs';
 import '@xlonglink/core/styles.css';
-import { DiagramBlock } from './mermaid';
 import { Background } from './background';
 import './style.css';
 
@@ -39,6 +38,6 @@ createRoot(document.getElementById('root')!).render(
             </main>
         </DocsLayout>
     ) : (
-        <Documentation {...layout} pathname={pathname} components={{ pre: DiagramBlock }} />
+        <Documentation {...layout} pathname={pathname} />
     )
 );

@@ -1,28 +1,4 @@
 .ll-docs { --ll-accent: light-dark(#1856b5, #79baff); }
-.ll-diagram {
-    position: relative;
-    margin: 28px 0;
-    padding: 20px 4%;
-    background: var(--panel);
-    border-radius: 12px;
-}
-.ll-diagram svg { display: block; height: auto; margin-inline: auto; }
-.ll-diagram .rough-node { color: var(--muted); }
-.ll-diagram .rough-node.primary { color: var(--accent); }
-.ll-diagram .rough-node .label-container path { stroke: currentColor; }
-.ll-diagram .label-container path:first-child:not(:last-child) {
-    stroke-width: 7px;
-    mask: var(--longlink-hatching);
-    opacity: .4;
-}
-.ll-diagram .rough-node :is(text, tspan) {
-    font-family: var(--longlink-handwriting) !important;
-    font-weight: 600;
-    fill: var(--text) !important;
-}
-.ll-diagram .primary :is(text, tspan) { fill: var(--accent) !important; }
-.ll-diagram .flowchart-link { stroke: var(--muted) !important; stroke-width: 1.8px !important; }
-.ll-diagram marker path { fill: var(--muted) !important; stroke: var(--muted) !important; }
 .overview {
     width: min(1160px, 100% - 40px);
     margin: auto;
