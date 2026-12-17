@@ -1,4 +1,11 @@
-# Application integration
+---
+title: "Application integration"
+section: Application development
+order: 5
+guide:
+  title: "Application development"
+  description: "Save payments and ledger entries together in SQLite or PostgreSQL."
+---
 
 Pass your application’s database session to `Ledger` to save a payment and its ledger entry together.
 

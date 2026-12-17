@@ -1,4 +1,8 @@
-# Databases
+---
+title: "Databases"
+section: Application development
+order: 7
+---
 
 ## SQLite
 

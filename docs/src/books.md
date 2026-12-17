@@ -1,4 +1,11 @@
-# Ledger and accounts
+---
+title: "Ledger and accounts"
+section: Fundamentals
+order: 2
+guide:
+  title: "Fundamentals"
+  description: "Record payments and expenses, correct mistakes and check balances."
+---
 
 ## Ledger
 

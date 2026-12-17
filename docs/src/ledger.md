@@ -1,4 +1,8 @@
-# Balances and periods
+---
+title: "Balances and periods"
+section: Fundamentals
+order: 4
+---
 
 ```mermaid
 flowchart TD

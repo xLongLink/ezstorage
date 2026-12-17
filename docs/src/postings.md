@@ -1,4 +1,8 @@
-# Journal entries
+---
+title: "Journal entries"
+section: Fundamentals
+order: 3
+---
 
 ```mermaid
 flowchart TD
@@ -9,7 +13,7 @@ flowchart TD
 
 ## Journal
 
-A **journal** lists transactions in date order. Each `Entry` groups the [postings](./books#postings) for one transaction.
+A **journal** lists transactions in date order. Each `Entry` groups the [postings](/ezstorage/books#postings) for one transaction.
 
 ```python
 for entry in ledger.journal():

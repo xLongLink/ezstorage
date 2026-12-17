@@ -1,8 +1,11 @@
 ---
-editLink: false
+title: "Introduction"
+section: Getting started
+order: 1
+guide:
+  title: "Getting started"
+  description: "Learn what a ledger does and why your application might need one."
 ---
-
-# Introduction
 
 **EZStorages** is a double-entry accounting engine for Python. It provides a simple, Pythonic API and is designed to serve as an extensible accounting core for other applications.
 

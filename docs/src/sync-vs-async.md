@@ -1,4 +1,8 @@
-# Sync vs Async
+---
+title: "Sync vs Async"
+section: Application development
+order: 6
+---
 
 ## Sync
 
@@ -30,4 +34,4 @@ async def cash_balance(engine):
         return await ledger.balance("cash")
 ```
 
-After the €50 deposit in [Application integration](./integration#record-a-payment), both versions return `Decimal("50.00")`.
+After the €50 deposit in [Application integration](/ezstorage/integration#record-a-payment), both versions return `Decimal("50.00")`.
